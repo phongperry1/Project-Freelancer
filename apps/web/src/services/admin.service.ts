@@ -289,21 +289,15 @@ async function requestWithAuth<T>(
   body?: unknown,
   errorMessage: string = 'Đã có lỗi xảy ra.',
 ): Promise<T> {
-  const token = authService.getStoredToken();
-  if (!token) {
-    throw new Error('Chưa đăng nhập hoặc thiếu token xác thực.');
+  const isFormData = body instanceof FormData;
+  const headers: Record<string, string> = {};
+  if (!isFormData) {
+    headers['Content-Type'] = 'application/json';
   }
 
-  const makeReq = async (tk: string) => {
-    const isFormData = body instanceof FormData;
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${tk}`,
-    };
-    if (!isFormData) {
-      headers['Content-Type'] = 'application/json';
-    }
-
-    return fetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await authService.fetchWithAuth(
+    `${API_BASE_URL}${endpoint}`,
+    {
       method,
       headers,
       body: isFormData
@@ -311,18 +305,12 @@ async function requestWithAuth<T>(
         : body
           ? JSON.stringify(body)
           : undefined,
-    });
-  };
-
-  let response = await makeReq(token);
+    },
+    { unauthenticatedMessage: 'Chưa đăng nhập hoặc thiếu token xác thực.' },
+  );
 
   if (response.status === 401) {
-    const refreshed = await authService.refreshTokens();
-    if (refreshed?.accessToken) {
-      response = await makeReq(refreshed.accessToken);
-    } else {
-      throw new Error('Phiên đăng nhập đã hết hạn.');
-    }
+    throw new Error('Phiên đăng nhập đã hết hạn.');
   }
 
   if (response.status === 403) {
