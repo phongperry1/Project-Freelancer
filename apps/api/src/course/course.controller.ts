@@ -7,13 +7,12 @@ import {
   Param,
   Query,
   Body,
-  Headers,
   HttpCode,
   HttpStatus,
-  UnauthorizedException,
   BadRequestException,
   ForbiddenException,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -24,12 +23,17 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
 import { IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Min, MinLength } from 'class-validator';
 
 import { CourseService } from './course.service.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { JwtAuthGuard, RolesGuard } from '../auth/guards/index.js';
+import {
+  CurrentUser,
+  OptionalAuth,
+  Public,
+  Roles,
+  type RequestUser,
+} from '../auth/decorators/index.js';
 
 export class EnrollWithKeyDto {
   @ApiProperty({
@@ -70,7 +74,6 @@ export class CreateCommentDto {
   @Min(0, { message: 'Mốc thời gian video không được là số âm.' })
   videoTimestamp?: number;
 }
-
 
 export class CreateLessonNoteDto {
   @ApiProperty({
@@ -115,21 +118,11 @@ export class UpdateLessonNoteDto {
 
 @ApiTags('Courses')
 @Controller('api/v1/courses')
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class CourseController {
-  constructor(
-    private readonly courseService: CourseService,
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
-    private readonly prisma: PrismaService,
-  ) {}
+  constructor(private readonly courseService: CourseService) {}
 
-  /**
-   * Helper giải mã token của học sinh (tái sử dụng getUserFromHeader)
-   */
-  private async getStudentIdFromHeader(
-    authorization?: string,
-  ): Promise<string | null> {
-    const user = await this.getUserFromHeader(authorization);
+  private extractOptionalStudentId(user?: RequestUser): string | null {
     if (!user) return null;
     if (user.role !== 'STUDENT') {
       throw new ForbiddenException(
@@ -139,49 +132,7 @@ export class CourseController {
     return user.id;
   }
 
-  /**
-   * Helper giải mã token người dùng (bao gồm id và role)
-   */
-  private async getUserFromHeader(
-    authorization?: string,
-  ): Promise<{ id: string; role?: string } | null> {
-    if (!authorization) return null;
-
-    const match = authorization.match(/^Bearer\s+(.+)$/i);
-    if (!match || !match[1]?.trim()) return null;
-    const token = match[1].trim();
-
-    const secret =
-      this.configService.get<string>('JWT_SECRET') ??
-      'tku-learning-platform-secret-jwt-key-2026';
-
-    try {
-      const payload = await this.jwtService.verifyAsync<{
-        sub?: string;
-        role?: string;
-      }>(token, { secret });
-      if (!payload?.sub) return null;
-
-      if (payload.sub === '11111111-1111-1111-1111-111111111111') {
-        return { id: payload.sub, role: 'STUDENT' };
-      }
-
-      // Kiểm tra trạng thái khóa tài khoản thời gian thực từ Database
-      const dbUser = await this.prisma.user.findUnique({
-        where: { id: payload.sub },
-        select: { id: true, role: true, status: true },
-      });
-
-      if (!dbUser || dbUser.status === 'SUSPENDED') {
-        return null;
-      }
-
-      return { id: dbUser.id, role: dbUser.role };
-    } catch {
-      return null;
-    }
-  }
-
+  @OptionalAuth()
   @Get()
   @ApiOperation({ summary: 'Lấy danh sách các khóa học công khai đang hoạt động' })
   @ApiQuery({
@@ -198,12 +149,12 @@ export class CourseController {
   async getPublicCourses(
     @Query('grade') grade?: string,
     @Query('search') search?: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user?: RequestUser,
   ) {
-    const user = await this.getUserFromHeader(authorization);
     return this.courseService.getPublicCourses({ grade, search }, user?.id, user?.role);
   }
 
+  @OptionalAuth()
   @Get('student/lessons')
   @ApiOperation({ summary: 'Lấy dữ liệu tổng quan kho bài giảng dành cho học sinh' })
   @ApiQuery({
@@ -226,9 +177,9 @@ export class CourseController {
     @Query('grade') grade?: string,
     @Query('courseId') courseId?: string,
     @Query('search') search?: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user?: RequestUser,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
+    const studentId = this.extractOptionalStudentId(user);
     return this.courseService.getStudentLessonsOverview(studentId, {
       grade,
       courseId,
@@ -236,6 +187,7 @@ export class CourseController {
     });
   }
 
+  @OptionalAuth()
   @Get('discussions')
   @ApiOperation({ summary: 'Lấy danh sách các câu hỏi thảo luận công khai (Student Q&A Hub)' })
   @ApiQuery({
@@ -264,12 +216,13 @@ export class CourseController {
     @Query('courseId') courseId?: string,
     @Query('search') search?: string,
     @Query('status') status?: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user?: RequestUser,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
+    const studentId = this.extractOptionalStudentId(user);
     return this.courseService.getPublicDiscussions({ grade, courseId, search, status }, studentId);
   }
 
+  @Public()
   @Get(':id')
   @ApiOperation({ summary: 'Xem chi tiết khóa học công khai theo ID' })
   @ApiParam({ name: 'id', description: 'Mã UUID của khóa học' })
@@ -279,18 +232,19 @@ export class CourseController {
     return this.courseService.getPublicCourseById(id);
   }
 
+  @OptionalAuth()
   @Get(':id/my-enrollment')
   @ApiOperation({ summary: 'Kiểm tra trạng thái tham gia khóa học của học sinh' })
   @ApiParam({ name: 'id', description: 'Mã UUID của khóa học' })
   @ApiResponse({ status: 200, description: 'Thông tin trạng thái ghi danh' })
   async checkMyEnrollment(
     @Param('id', ParseUUIDPipe) id: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user?: RequestUser,
   ) {
-    const user = await this.getUserFromHeader(authorization);
     return this.courseService.checkStudentEnrollment(id, user?.id, user?.role);
   }
 
+  @Roles('STUDENT')
   @Post(':id/enroll-with-key')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Học sinh kích hoạt mã Key 1 lần để tham gia khóa học' })
@@ -303,28 +257,16 @@ export class CourseController {
   async enrollWithKey(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: EnrollWithKeyDto,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const user = await this.getUserFromHeader(authorization);
-    if (!user) {
-      throw new UnauthorizedException(
-        'Vui lòng đăng nhập tài khoản học sinh để kích hoạt mã Key tham gia khóa học.',
-      );
-    }
-
-    if (user.role !== 'STUDENT') {
-      throw new ForbiddenException(
-        'Tài khoản Giảng viên / Quản trị viên không áp dụng kích hoạt bằng mã Key dành cho học sinh.',
-      );
-    }
-
     if (!body?.key?.trim()) {
       throw new BadRequestException('Vui lòng nhập mã Key kích hoạt.');
     }
 
-    return this.courseService.enrollWithKey(id, user.id, body.key);
+    return this.courseService.enrollWithKey(id, studentId, body.key);
   }
 
+  @Roles('STUDENT')
   @Post(':id/enroll-free')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
@@ -336,24 +278,12 @@ export class CourseController {
   @ApiResponse({ status: 404, description: 'Khóa học không tồn tại' })
   async enrollFree(
     @Param('id', ParseUUIDPipe) id: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const user = await this.getUserFromHeader(authorization);
-    if (!user) {
-      throw new UnauthorizedException(
-        'Vui lòng đăng nhập tài khoản học sinh để đăng ký tham gia khóa học.',
-      );
-    }
-
-    if (user.role !== 'STUDENT') {
-      throw new ForbiddenException(
-        'Tài khoản Giảng viên / Quản trị viên không áp dụng đăng ký tham gia khóa học dưới tư cách học sinh.',
-      );
-    }
-
-    return this.courseService.enrollFree(id, user.id);
+    return this.courseService.enrollFree(id, studentId);
   }
 
+  @Roles('STUDENT')
   @Get(':id/learn')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy dữ liệu phòng học và danh mục bài giảng của khóa học' })
@@ -363,16 +293,12 @@ export class CourseController {
   @ApiResponse({ status: 403, description: 'Chưa ghi danh khóa học' })
   async getCourseLearningRoom(
     @Param('id', ParseUUIDPipe) id: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
-    if (!studentId) {
-      throw new UnauthorizedException('Vui lòng đăng nhập tài khoản học sinh để vào học.');
-    }
-
     return this.courseService.getCourseLearningRoom(id, studentId);
   }
 
+  @Roles('STUDENT')
   @Post(':id/lessons/:lessonId/progress')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lưu tiến độ học tập của bài giảng (thời gian xem / hoàn thành)' })
@@ -384,16 +310,12 @@ export class CourseController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @Body() body: { isCompleted?: boolean; lastPosition?: number; progressPercent?: number },
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
-    if (!studentId) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để lưu tiến độ học tập.');
-    }
-
     return this.courseService.updateLessonProgress(id, lessonId, studentId, body);
   }
 
+  @Roles('STUDENT')
   @Get(':id/assessments')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy danh sách bài tập và đề thi của khóa học cho học sinh' })
@@ -403,16 +325,13 @@ export class CourseController {
   @ApiResponse({ status: 401, description: 'Chưa đăng nhập' })
   async getStudentAssessments(
     @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('id') studentId: string,
     @Query('lessonId') lessonId?: string,
-    @Headers('authorization') authorization?: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
-    if (!studentId) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để xem danh sách bài kiểm tra.');
-    }
     return this.courseService.getStudentAssessments(id, studentId, lessonId);
   }
 
+  @Roles('STUDENT')
   @Get(':id/assessments/:assessmentId/take')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy dữ liệu đề thi để học sinh làm bài trực tuyến (bảo mật)' })
@@ -423,15 +342,12 @@ export class CourseController {
   async getAssessmentForTake(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
-    if (!studentId) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để làm bài thi.');
-    }
     return this.courseService.getAssessmentForTake(id, assessmentId, studentId);
   }
 
+  @Roles('STUDENT')
   @Post(':id/assessments/:assessmentId/submit')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Nộp bài thi trực tuyến và tự động chấm điểm' })
@@ -443,15 +359,12 @@ export class CourseController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
     @Body() body: { answers: Array<{ questionId: string; selectedOptionId?: string; answerText?: string }> },
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
-    if (!studentId) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để nộp bài thi.');
-    }
     return this.courseService.submitAssessment(id, assessmentId, studentId, body);
   }
 
+  @Roles('STUDENT')
   @Get(':id/assessments/:assessmentId/results/:submissionId')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Xem kết quả bài làm, lời giải chi tiết và file viết tay của đề thi' })
@@ -464,15 +377,12 @@ export class CourseController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
     @Param('submissionId', ParseUUIDPipe) submissionId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
-    if (!studentId) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để xem kết quả bài thi.');
-    }
     return this.courseService.getAssessmentResult(id, assessmentId, submissionId, studentId);
   }
 
+  @Roles('STUDENT')
   @Get(':id/assessments/:assessmentId/history')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Xem lịch sử các lần thi của học sinh cho đề thi này' })
@@ -483,19 +393,12 @@ export class CourseController {
   async getAssessmentHistory(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
-    if (!studentId) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để xem lịch sử thi.');
-    }
     return this.courseService.getAssessmentHistory(id, assessmentId, studentId);
   }
 
-  // ==========================================================================
-  // BƯỚC 4.1: THẢO LUẬN / BÌNH LUẬN BÀI HỌC (COMMUNITY Q&A)
-  // ==========================================================================
-
+  @Public()
   @Get(':id/lessons/:lessonId/comments')
   @ApiOperation({ summary: 'Lấy danh sách thảo luận / Q&A cộng đồng của bài học' })
   @ApiParam({ name: 'id', description: 'Mã UUID của khóa học' })
@@ -519,12 +422,8 @@ export class CourseController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @Body() body: CreateCommentDto,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const user = await this.getUserFromHeader(authorization);
-    if (!user) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để tham gia thảo luận.');
-    }
     return this.courseService.createLessonComment(
       id,
       lessonId,
@@ -534,6 +433,7 @@ export class CourseController {
     );
   }
 
+  @Roles('TEACHER', 'ADMIN')
   @Patch(':id/lessons/:lessonId/comments/:commentId/pin')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Ghim / Bỏ ghim câu trả lời chuẩn xác (Chỉ Giảng viên / Admin)' })
@@ -547,12 +447,8 @@ export class CourseController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @Param('commentId', ParseUUIDPipe) commentId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const user = await this.getUserFromHeader(authorization);
-    if (!user) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để thực hiện thao tác này.');
-    }
     return this.courseService.togglePinComment(
       id,
       lessonId,
@@ -575,12 +471,8 @@ export class CourseController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @Param('commentId', ParseUUIDPipe) commentId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const user = await this.getUserFromHeader(authorization);
-    if (!user) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để thực hiện thao tác này.');
-    }
     return this.courseService.deleteLessonComment(
       id,
       lessonId,
@@ -590,10 +482,7 @@ export class CourseController {
     );
   }
 
-  // ==========================================================================
-  // BƯỚC 4.3: GHI CHÚ BÀI HỌC & ĐÁNH DẤU MỐC THỜI GIAN (LESSON TIMELINE NOTES)
-  // ==========================================================================
-
+  @Roles('STUDENT')
   @Get(':id/lessons/:lessonId/notes')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy danh sách ghi chú của học sinh trong bài học' })
@@ -602,15 +491,12 @@ export class CourseController {
   @ApiResponse({ status: 200, description: 'Danh sách ghi chú kèm mốc thời gian video' })
   async getLessonNotes(
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
-    if (!studentId) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để xem ghi chú cá nhân.');
-    }
     return this.courseService.getLessonNotes(lessonId, studentId);
   }
 
+  @Roles('STUDENT')
   @Post(':id/lessons/:lessonId/notes')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Tạo mới ghi chú / đánh dấu mốc thời gian bài giảng' })
@@ -621,15 +507,12 @@ export class CourseController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @Body() dto: CreateLessonNoteDto,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
-    if (!studentId) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để lưu ghi chú.');
-    }
     return this.courseService.createLessonNote(id, lessonId, studentId, dto);
   }
 
+  @Roles('STUDENT')
   @Patch(':id/lessons/:lessonId/notes/:noteId')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Cập nhật nội dung hoặc mốc thời gian ghi chú' })
@@ -640,15 +523,12 @@ export class CourseController {
   async updateLessonNote(
     @Param('noteId', ParseUUIDPipe) noteId: string,
     @Body() dto: UpdateLessonNoteDto,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
-    if (!studentId) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để sửa ghi chú.');
-    }
     return this.courseService.updateLessonNote(noteId, studentId, dto);
   }
 
+  @Roles('STUDENT')
   @Delete(':id/lessons/:lessonId/notes/:noteId')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Xóa ghi chú bài học' })
@@ -658,12 +538,8 @@ export class CourseController {
   @ApiResponse({ status: 200, description: 'Đã xóa ghi chú' })
   async deleteLessonNote(
     @Param('noteId', ParseUUIDPipe) noteId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
-    if (!studentId) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để xóa ghi chú.');
-    }
     return this.courseService.deleteLessonNote(noteId, studentId);
   }
 }

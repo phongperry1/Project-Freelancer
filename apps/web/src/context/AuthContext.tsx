@@ -27,11 +27,101 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [token, setToken] = useState<string | null>(() =>
     authService.getStoredToken(),
   );
-  const [isLoading] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(() => {
+    return authService.hasSession();
+  });
   const [isSessionTerminated, setIsSessionTerminated] =
     useState<boolean>(false);
   const [sessionTerminatedReason, setSessionTerminatedReason] =
     useState<string>('');
+
+  useEffect(() => {
+    let isMounted = true;
+    const initializeAuth = async () => {
+      if (authService.hasSession()) {
+        try {
+          const res = await authService.refreshTokens();
+          if (isMounted) {
+            if (res?.accessToken) {
+              setToken(res.accessToken);
+              if (res.user) {
+                setUser(res.user);
+              }
+            } else {
+              setToken(null);
+              setUser(null);
+            }
+          }
+        } catch {
+          authService.logout();
+          if (isMounted) {
+            setToken(null);
+            setUser(null);
+          }
+        }
+      }
+      if (isMounted) {
+        setIsLoading(false);
+      }
+    };
+
+    void initializeAuth();
+
+    const handleAuthRefreshed = (e: Event) => {
+      if (!isMounted) return;
+      const data = (e as CustomEvent<AuthResponse>).detail;
+      if (data?.accessToken) {
+        setToken(data.accessToken);
+        if (data.user) {
+          setUser(data.user);
+        }
+      }
+    };
+
+    const handleAuthCleared = () => {
+      if (!isMounted) return;
+      setToken(null);
+      setUser(null);
+    };
+
+    window.addEventListener('tku:auth-refreshed', handleAuthRefreshed);
+    window.addEventListener('tku:auth-cleared', handleAuthCleared);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('tku:auth-refreshed', handleAuthRefreshed);
+      window.removeEventListener('tku:auth-cleared', handleAuthCleared);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+
+    const expSeconds = authService.getTokenExpiry(token);
+    if (!expSeconds) return;
+
+    const expMs = expSeconds * 1000;
+    const now = Date.now();
+    const delayMs = Math.max(expMs - now - 60_000, 5_000);
+
+    const timerId = setTimeout(async () => {
+      try {
+        const res = await authService.refreshTokens();
+        if (res?.accessToken) {
+          setToken(res.accessToken);
+          if (res.user) {
+            setUser(res.user);
+          }
+        }
+      } catch (err) {
+        void err;
+      }
+    }, delayMs);
+
+    return () => {
+      clearTimeout(timerId);
+    };
+  }, [token]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -51,7 +141,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     },
     [],
   );
-
 
   const loginWithGoogle = useCallback(
     async (payload: GoogleAuthPayload): Promise<AuthResponse> => {
@@ -94,9 +183,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     setUser((prev) => {
       if (!prev) return null;
       const merged = { ...prev, ...updatedUser };
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('tku_user', JSON.stringify(merged));
-      }
+      authService.setStoredUser(merged);
       return merged;
     });
   }, []);
@@ -105,11 +192,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       const freshUser = await authService.getProfile();
       setUser(freshUser);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('tku_user', JSON.stringify(freshUser));
-      }
-    } catch {
-      // Ignored
+    } catch (err) {
+      void err;
     }
   }, []);
 
@@ -221,19 +305,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     };
 
     const handleStorageChange = (e: StorageEvent) => {
-      if (
-        e.key === 'tku_access_token' ||
-        e.key === 'tku_refresh_token' ||
-        e.key === 'tku_token'
-      ) {
-        const storedToken = authService.getStoredToken();
-        if (!storedToken) {
-          setToken(null);
-          setUser(null);
-        } else if (storedToken !== token) {
-          setToken(storedToken);
-          setUser(authService.getStoredUser());
-        }
+      if (e.key === authService.sessionFlagKey && !e.newValue) {
+        authService.logout();
+        setToken(null);
+        setUser(null);
       } else if (e.key === 'tku_device_id') {
         void performSessionCheck(true);
       }

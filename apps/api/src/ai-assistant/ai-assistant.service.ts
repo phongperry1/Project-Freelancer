@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -29,12 +34,47 @@ export class AiAssistantService {
     private readonly youtubeTranscriptService: YouTubeTranscriptService,
   ) {}
 
-  /**
-   * Lấy danh sách các phiên trò chuyện (Sessions / Threads) của học sinh trong bài học này
-   */
+  private async ensureStudentEnrolled(courseId: string, studentId: string): Promise<void> {
+    const enrollment = await this.prisma.courseEnrollment.findUnique({
+      where: {
+        courseId_studentId: {
+          courseId,
+          studentId,
+        },
+      },
+      select: { courseId: true },
+    });
+
+    if (!enrollment) {
+      throw new ForbiddenException(
+        'Bạn cần ghi danh vào khóa học này để sử dụng Trợ lý Gia sư AI.',
+      );
+    }
+  }
+
+  private async verifyEnrolledLesson(
+    courseId: string,
+    lessonId: string,
+    studentId: string,
+  ): Promise<{ id: string; title: string }> {
+    const [, lesson] = await Promise.all([
+      this.ensureStudentEnrolled(courseId, studentId),
+      this.prisma.lesson.findFirst({
+        where: { id: lessonId, chapter: { courseId } },
+        select: { id: true, title: true },
+      }),
+    ]);
+
+    if (!lesson) {
+      throw new NotFoundException('Không tìm thấy bài học tương ứng trong khóa học.');
+    }
+
+    return lesson;
+  }
+
   async getLessonAiSessions(courseId: string, lessonId: string, studentId: string) {
-    // Tối ưu hóa: Chạy song song kiểm tra bài học và truy vấn danh sách tin nhắn
-    const [lesson, messages] = await Promise.all([
+    const [, lesson, messages] = await Promise.all([
+      this.ensureStudentEnrolled(courseId, studentId),
       this.prisma.lesson.findFirst({
         where: { id: lessonId, chapter: { courseId } },
         select: { id: true, title: true },
@@ -55,7 +95,6 @@ export class AiAssistantService {
       throw new NotFoundException('Không tìm thấy bài học tương ứng.');
     }
 
-    // Nhóm theo sessionId (nếu null thì coi là phiên cũ legacy_session)
     const sessionMap = new Map<
       string,
       {
@@ -80,7 +119,6 @@ export class AiAssistantService {
       } else {
         const existing = sessionMap.get(sId)!;
         existing.messageCount += 1;
-        // Cập nhật câu hỏi mở đầu (câu hỏi sớm nhất của phiên)
         if (msg.createdAt < existing.createdAt) {
           existing.createdAt = msg.createdAt;
           existing.title =
@@ -101,27 +139,16 @@ export class AiAssistantService {
     };
   }
 
-  /**
-   * Lấy lịch sử trò chuyện của một phiên cụ thể (hoặc phiên mới nhất)
-   */
   async getLessonAiHistory(
     courseId: string,
     lessonId: string,
     studentId: string,
     sessionId?: string,
   ) {
-    const lesson = await this.prisma.lesson.findFirst({
-      where: { id: lessonId, chapter: { courseId } },
-      select: { id: true, title: true },
-    });
-
-    if (!lesson) {
-      throw new NotFoundException('Không tìm thấy bài học tương ứng trong khóa học.');
-    }
+    const lesson = await this.verifyEnrolledLesson(courseId, lessonId, studentId);
 
     let targetSessionId = sessionId;
 
-    // Nếu không truyền sessionId, tìm sessionId của tin nhắn gần nhất
     if (!targetSessionId) {
       const latestMsg = await this.prisma.aiHistory.findFirst({
         where: { studentId, lessonId },
@@ -171,23 +198,13 @@ export class AiAssistantService {
     };
   }
 
-  /**
-   * Xóa một phiên trò chuyện cụ thể (không làm mất các phiên khác)
-   */
   async deleteLessonAiSession(
     courseId: string,
     lessonId: string,
     studentId: string,
     sessionId: string,
   ) {
-    const lesson = await this.prisma.lesson.findFirst({
-      where: { id: lessonId, chapter: { courseId } },
-      select: { id: true },
-    });
-
-    if (!lesson) {
-      throw new NotFoundException('Không tìm thấy bài học tương ứng.');
-    }
+    await this.verifyEnrolledLesson(courseId, lessonId, studentId);
 
     await this.prisma.aiHistory.deleteMany({
       where: {
@@ -203,18 +220,8 @@ export class AiAssistantService {
     };
   }
 
-  /**
-   * Xóa toàn bộ lịch sử trò chuyện AI của bài học
-   */
   async clearLessonAiHistory(courseId: string, lessonId: string, studentId: string) {
-    const lesson = await this.prisma.lesson.findFirst({
-      where: { id: lessonId, chapter: { courseId } },
-      select: { id: true },
-    });
-
-    if (!lesson) {
-      throw new NotFoundException('Không tìm thấy bài học tương ứng.');
-    }
+    await this.verifyEnrolledLesson(courseId, lessonId, studentId);
 
     await this.prisma.aiHistory.deleteMany({
       where: {
@@ -229,9 +236,6 @@ export class AiAssistantService {
     };
   }
 
-  /**
-   * Đặt câu hỏi và nhận câu trả lời hướng dẫn sư phạm từ Gia sư AI trong phiên hiện tại
-   */
   async askAiAssistant(
     courseId: string,
     lessonId: string,
@@ -239,31 +243,32 @@ export class AiAssistantService {
     question: string,
     sessionId?: string,
   ) {
-    const lesson = await this.prisma.lesson.findFirst({
-      where: { id: lessonId, chapter: { courseId } },
-      include: {
-        chapter: {
-          include: {
-            course: {
-              select: {
-                id: true,
-                title: true,
-                grade: true,
+    const [, lesson] = await Promise.all([
+      this.ensureStudentEnrolled(courseId, studentId),
+      this.prisma.lesson.findFirst({
+        where: { id: lessonId, chapter: { courseId } },
+        include: {
+          chapter: {
+            include: {
+              course: {
+                select: {
+                  id: true,
+                  title: true,
+                  grade: true,
+                },
               },
             },
           },
         },
-      },
-    });
+      }),
+    ]);
 
     if (!lesson) {
       throw new NotFoundException('Không tìm thấy bài học tương ứng trong khóa học.');
     }
 
-    // Xác định Session ID (nếu chưa có thì sinh session mới)
     const effectiveSessionId = sessionId?.trim() || `session_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-    // Tối ưu hóa: Chạy song song bóc tách phụ đề video YouTube và truy vấn 4 tin nhắn gần nhất
     const [videoTranscript, recentHistory] = await Promise.all([
       lesson.videoUrl
         ? this.youtubeTranscriptService.fetchTranscript(lesson.videoUrl).catch((err: unknown) => {
@@ -288,7 +293,6 @@ export class AiAssistantService {
     ]);
     const chronologicalHistory = recentHistory.reverse();
 
-    // Sinh câu trả lời từ Groq hoặc Gemini hoặc Fallback sư phạm
     const answer = await this.generateAnswer({
       courseTitle: lesson.chapter.course.title,
       grade: lesson.chapter.course.grade,
@@ -300,7 +304,6 @@ export class AiAssistantService {
       history: chronologicalHistory,
     });
 
-    // Lưu phiên chat vào CSDL (bảng AiHistory) kèm sessionId
     const savedRecord = await this.prisma.aiHistory.create({
       data: {
         studentId,
@@ -321,9 +324,6 @@ export class AiAssistantService {
     return savedRecord;
   }
 
-  /**
-   * Bộ điều phối gọi Groq LPU hoặc Google Gemini LLM kèm cơ chế fallback an toàn
-   */
   private async generateAnswer(context: {
     courseTitle: string;
     grade: string;
@@ -338,7 +338,6 @@ export class AiAssistantService {
     const geminiApiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
     const systemPrompt = this.buildPedagogicalPrompt(context);
 
-    // 1. ƯU TIÊN 1: GROQ LPU (Tốc độ nhanh nhất thế giới ~0.5s, không bao giờ 503 high demand)
     if (groqApiKey) {
       try {
         this.logger.log('Đang gửi yêu cầu tới Groq LPU (llama-3.3-70b-versatile)...');
@@ -352,17 +351,15 @@ export class AiAssistantService {
       }
     }
 
-    // 2. ƯU TIÊN 2: GOOGLE GEMINI (Sử dụng các model siêu tốc ~680ms)
     if (geminiApiKey) {
       const configuredModel =
         this.configService.get<string>('GEMINI_MODEL')?.trim() || 'gemini-flash-lite-latest';
 
-      // Ưu tiên các model phản hồi dưới 1 giây đã được kiểm chứng thực tế
       const modelsToTry = [
-        'gemini-flash-lite-latest', // Phản hồi ~680ms, không bị 503
+        'gemini-flash-lite-latest',
         configuredModel,
-        'gemini-3-flash-preview',  // Phản hồi ~1.6s
-        'gemini-3.5-flash-lite',   // Phản hồi ~2.0s
+        'gemini-3-flash-preview',
+        'gemini-3.5-flash-lite',
       ].filter((m, i, arr) => arr.indexOf(m) === i);
 
       for (const model of modelsToTry) {
@@ -378,13 +375,9 @@ export class AiAssistantService {
       }
     }
 
-    // 3. ƯU TIÊN 3: Fallback sư phạm thông minh kết hợp bóc tách từ video
     return this.generateSmartPedagogicalFallback(context);
   }
 
-  /**
-   * Gọi API REST của Groq Cloud LPU (Tốc độ ~500 tokens/s, độ trễ < 0.2s)
-   */
   private async callGroqApi(
     apiKey: string,
     systemInstruction: string,
@@ -449,9 +442,6 @@ export class AiAssistantService {
     return null;
   }
 
-  /**
-   * Gọi API REST của Google Gemini với timeout ngắn (6 giây) để failover siêu tốc
-   */
   private async callGeminiApi(
     model: string,
     apiKey: string,
@@ -478,7 +468,7 @@ export class AiAssistantService {
     };
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000); // 6s timeout cho failover nhanh
+    const timeout = setTimeout(() => controller.abort(), 6000);
 
     try {
       const response = await fetch(url, {
@@ -506,9 +496,6 @@ export class AiAssistantService {
     }
   }
 
-  /**
-   * Xây dựng Prompt Sư phạm Socratic chuyên sâu kết hợp Video Transcript
-   */
   private buildPedagogicalPrompt(context: {
     courseTitle: string;
     grade: string;
@@ -568,9 +555,6 @@ QUY TẮC BẮT BUỘC TUÂN THỦ (QUAN TRỌNG NHẤT):
    - Tránh viết văn bản thành một khối đặc dồn dập; luôn xuống dòng giữa các bước để người học cảm thấy dễ hiểu, chuẩn mực sư phạm.`;
   }
 
-  /**
-   * Bộ tạo phản hồi sư phạm thông minh Fallback khi không có API Key hoặc mất kết nối
-   */
   private generateSmartPedagogicalFallback(context: {
     courseTitle: string;
     grade: string;
@@ -582,13 +566,11 @@ QUY TẮC BẮT BUỘC TUÂN THỦ (QUAN TRỌNG NHẤT):
   }): string {
     const q = context.question.toLowerCase().trim();
 
-    // 1. Nếu chỉ là câu chào hỏi xã giao
     const greetings = ['xin chào', 'chào', 'chào thầy', 'hello', 'hi', 'hey', 'thầy ơi', 'alo', 'chào bạn', 'halo'];
     if (greetings.includes(q) || q.length <= 4) {
       return `Chào em! Thầy là **Gia sư AI TKU**, rất vui được đồng hành cùng em trong bài học **"${context.lessonTitle}"** (${context.courseTitle}).\n\nEm đang có thắc mắc hay gặp khó khăn ở phần nào trong bài học này không? Cứ nhắn cho thầy nhé!`;
     }
 
-    // 2. Nhóm câu hỏi về Tóm tắt / Công thức bài học
     if (
       q.includes('công thức') ||
       q.includes('tóm tắt') ||
@@ -598,7 +580,6 @@ QUY TẮC BẮT BUỘC TUÂN THỦ (QUAN TRỌNG NHẤT):
       return `### 💡 Kiến thức & công thức trọng tâm: "${context.lessonTitle}"\n\nChào em! Dưới đây là các điểm mấu chốt của bài học **"${context.lessonTitle}"** (${context.courseTitle}):\n\n1. **Khái niệm trọng tâm:** Nắm vững định nghĩa và bản chất của hiện tượng trong bài học.\n2. **Các công thức cần nhớ:** Ôn kỹ các biểu thức liên hệ và đơn vị chuẩn trong hệ SI.\n3. **Lưu ý:** Ghi nhớ điều kiện áp dụng của từng công thức để tránh nhầm lẫn khi giải bài tập.\n\n> 💬 Em cần thầy giải thích chi tiết hơn về công thức nào không?`;
     }
 
-    // 3. Nhóm câu hỏi về Video bài giảng
     if (q.includes('video') || q.includes('bài giảng') || q.includes('clip')) {
       if (context.videoTranscript) {
         const transcriptLines = context.videoTranscript.split('\n').filter((l) => l.trim().length > 0);
@@ -607,7 +588,6 @@ QUY TẮC BẮT BUỘC TUÂN THỦ (QUAN TRỌNG NHẤT):
       }
     }
 
-    // 4. Nhóm câu hỏi về bài tập
     if (
       q.includes('bài tập') ||
       q.includes('cách giải') ||
@@ -618,7 +598,6 @@ QUY TẮC BẮT BUỘC TUÂN THỦ (QUAN TRỌNG NHẤT):
       return `### 🔍 Hướng dẫn phương pháp giải bài tập: "${context.lessonTitle}"\n\nChào em! Để giải dạng bài này, em thực hiện theo 3 bước:\n\n1. **Tóm tắt dữ kiện:** Đổi đơn vị về chuẩn SI và xác định đại lượng cần tính.\n2. **Chọn công thức phù hợp:** Vận dụng các định luật và công thức của bài học "${context.lessonTitle}".\n3. **Biến đổi và tính toán:** Rút đại lượng cần tìm ra và thay số.\n\n> 💬 Em hãy gửi chi tiết đề bài hoặc câu hỏi cụ thể, thầy sẽ cùng em phân tích từng bước nhé!`;
     }
 
-    // 5. Mặc định
     return `Chào em! Thầy đã nhận được câu hỏi: **"${context.question}"** trong bài học **"${context.lessonTitle}"**.\n\nĐể thầy hỗ trợ em chính xác nhất, em có thể nêu rõ hơn phần em đang chưa hiểu hoặc gửi trực tiếp câu hỏi cụ thể vào đây nhé!`;
   }
 }

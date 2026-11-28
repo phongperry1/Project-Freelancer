@@ -85,10 +85,6 @@ export interface AssignmentItem {
   assignSettings?: AssignSettings;
 }
 
-/**
- * Automatically distributes totalTarget points (default: 10.0) equally among questions,
- * adjusting minor rounding remainders so the sum is guaranteed to equal exactly 10.00.
- */
 export function distributeScoresEqually(
   questions: QuestionItem[],
   totalTarget = 10,
@@ -96,9 +92,7 @@ export function distributeScoresEqually(
   const count = questions.length;
   if (count === 0) return [];
 
-  // Calculate base score with 2 decimal places
   const baseScore = Math.floor((totalTarget / count) * 100) / 100;
-  // Calculate remainder to distribute cent by cent
   let remainderCents = Math.round((totalTarget - baseScore * count) * 100);
 
   return questions.map((q) => {
@@ -273,7 +267,7 @@ export interface QuestionAccuracyStat {
   type: QuestionType;
   correctCount: number;
   totalAttempts: number;
-  correctRate: number; // 0 - 100
+  correctRate: number;
   difficulty: 'EASY' | 'MEDIUM' | 'HARD';
   difficultyText: string;
 }
@@ -291,11 +285,11 @@ export interface AssessmentResultsSummary {
   totalStudents: number;
   submittedCount: number;
   unsubmittedCount: number;
-  submissionRate: number; // 0 - 100
+  submissionRate: number;
   averageScore: number;
   highestScore: number;
   lowestScore: number;
-  passRate: number; // 0 - 100
+  passRate: number;
   passedCount: number;
   failedCount: number;
   gradeDistribution: GradeDistributionItem[];
@@ -395,19 +389,46 @@ const emptyCoursesResponse: LecturerCoursesResponse = {
 };
 
 class LecturerService {
-  /**
-   * Helper fetch with automatic retry on network errors (e.g., when NestJS backend is still booting up).
-   */
+  private hasAuthSession(): boolean {
+    return Boolean(authService.getStoredToken() || authService.hasSession());
+  }
+
   private async fetchWithBootRetry(
     input: string,
     init?: RequestInit,
     maxRetries = 6,
     delayMs = 1500,
   ): Promise<Response> {
+    let hasRetried401 = false;
+    const headers = new Headers(init?.headers);
+    if (!headers.has('Authorization')) {
+      const validToken = await authService.getValidToken();
+      if (!validToken) {
+        throw new Error('Bạn chưa đăng nhập hoặc phiên làm việc đã hết hạn.');
+      }
+      headers.set('Authorization', `Bearer ${validToken}`);
+    }
+    let requestInit: RequestInit = {
+      ...init,
+      headers,
+      credentials: init?.credentials ?? 'include',
+    };
+
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const res = await fetch(input, init);
-        // Retry on 500 (transient DB connection/pool initialization during boot) and 502/503/504 gateway errors
+        const res = await fetch(input, requestInit);
+
+        if (res.status === 401 && !hasRetried401) {
+          hasRetried401 = true;
+          const refreshRes = await authService.refreshTokens();
+          if (refreshRes?.accessToken) {
+            const newHeaders = new Headers(requestInit.headers);
+            newHeaders.set('Authorization', `Bearer ${refreshRes.accessToken}`);
+            requestInit = { ...requestInit, headers: newHeaders };
+            continue;
+          }
+        }
+
         if ([500, 502, 503, 504].includes(res.status) && attempt < maxRetries) {
           await new Promise((resolve) => setTimeout(resolve, delayMs));
           continue;
@@ -424,28 +445,43 @@ class LecturerService {
     throw new Error('Connection timeout to backend server');
   }
 
-  async getDashboardData(): Promise<LecturerDashboardData> {
-    const token = authService.getStoredToken();
-    if (!token) {
-      throw new Error('Chưa có token xác thực');
+  private async requestLecturerJson<T>(
+    input: string,
+    init: RequestInit,
+    fallbackError: string,
+    maxRetries = 6,
+  ): Promise<T> {
+    const headers = new Headers(init.headers);
+    if (
+      init.body !== undefined &&
+      !(init.body instanceof FormData) &&
+      !headers.has('Content-Type')
+    ) {
+      headers.set('Content-Type', 'application/json');
     }
 
     const res = await this.fetchWithBootRetry(
-      `${API_BASE_URL}/lecturer/dashboard`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-      },
+      input,
+      { ...init, headers },
+      maxRetries,
     );
 
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể tải dữ liệu bảng điều khiển.');
+      const err = (await res.json().catch(() => null)) as {
+        message?: string;
+      } | null;
+      throw new Error(err?.message || fallbackError);
     }
 
-    const json = await res.json();
+    return (await res.json()) as T;
+  }
+
+  async getDashboardData(): Promise<LecturerDashboardData> {
+    const json = await this.requestLecturerJson<LecturerDashboardData | null>(
+      `${API_BASE_URL}/lecturer/dashboard`,
+      { method: 'GET' },
+      'Không thể tải dữ liệu bảng điều khiển.',
+    );
     if (!json) {
       throw new Error('Dữ liệu bảng điều khiển không hợp lệ.');
     }
@@ -453,27 +489,11 @@ class LecturerService {
   }
 
   async getAssignedCourses(): Promise<LecturerCoursesResponse> {
-    const token = authService.getStoredToken();
-    if (!token) {
-      throw new Error('Chưa có token xác thực');
-    }
-
-    const res = await this.fetchWithBootRetry(
+    const json = await this.requestLecturerJson<LecturerCoursesResponse | null>(
       `${API_BASE_URL}/lecturer/courses`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-      },
+      { method: 'GET' },
+      'Không thể tải danh sách khóa học.',
     );
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể tải danh sách khóa học.');
-    }
-
-    const json = await res.json();
     return json || emptyCoursesResponse;
   }
 
@@ -482,75 +502,44 @@ class LecturerService {
   }
 
   async getCourseDetail(courseId: string): Promise<LecturerCourseItem> {
-    const token = authService.getStoredToken();
-    if (!token) {
-      throw new Error('Bạn chưa đăng nhập hoặc phiên làm việc đã hết hạn.');
-    }
-
-    const res = await this.fetchWithBootRetry(
+    return this.requestLecturerJson<LecturerCourseItem>(
       `${API_BASE_URL}/lecturer/courses/${courseId}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-      },
+      { method: 'GET' },
+      'Không thể tải thông tin khóa học và giáo trình.',
     );
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể tải thông tin khóa học và giáo trình.');
-    }
-    return await res.json();
   }
 
   async addChapter(courseId: string, title: string): Promise<ChapterSummary> {
-    const token = authService.getStoredToken();
-    const res = await fetch(`${API_BASE_URL}/lecturer/courses/${courseId}/chapters`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
+    return this.requestLecturerJson<ChapterSummary>(
+      `${API_BASE_URL}/lecturer/courses/${courseId}/chapters`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ title }),
       },
-      body: JSON.stringify({ title }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể tạo chương mới.');
-    }
-    return await res.json();
+      'Không thể tạo chương mới.',
+      1,
+    );
   }
 
   async updateChapter(chapterId: string, title: string): Promise<ChapterSummary> {
-    const token = authService.getStoredToken();
-    const res = await fetch(`${API_BASE_URL}/lecturer/chapters/${chapterId}`, {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
+    return this.requestLecturerJson<ChapterSummary>(
+      `${API_BASE_URL}/lecturer/chapters/${chapterId}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ title }),
       },
-      body: JSON.stringify({ title }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể cập nhật chương.');
-    }
-    return await res.json();
+      'Không thể cập nhật chương.',
+      1,
+    );
   }
 
   async deleteChapter(chapterId: string): Promise<{ success: boolean; message?: string }> {
-    const token = authService.getStoredToken();
-    const res = await fetch(`${API_BASE_URL}/lecturer/chapters/${chapterId}`, {
-      method: 'DELETE',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể xóa chương học.');
-    }
-    return await res.json();
+    return this.requestLecturerJson<{ success: boolean; message?: string }>(
+      `${API_BASE_URL}/lecturer/chapters/${chapterId}`,
+      { method: 'DELETE' },
+      'Không thể xóa chương học.',
+      1,
+    );
   }
 
   async addLesson(
@@ -561,20 +550,15 @@ class LecturerService {
       videoUrl?: string | null;
     },
   ): Promise<LessonSummary> {
-    const token = authService.getStoredToken();
-    const res = await fetch(`${API_BASE_URL}/lecturer/chapters/${chapterId}/lessons`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
+    return this.requestLecturerJson<LessonSummary>(
+      `${API_BASE_URL}/lecturer/chapters/${chapterId}/lessons`,
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
       },
-      body: JSON.stringify(data),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể thêm bài học.');
-    }
-    return await res.json();
+      'Không thể thêm bài học.',
+      1,
+    );
   }
 
   async updateLesson(
@@ -585,54 +569,39 @@ class LecturerService {
       videoUrl?: string | null;
     },
   ): Promise<LessonSummary> {
-    const token = authService.getStoredToken();
-    const res = await fetch(`${API_BASE_URL}/lecturer/lessons/${lessonId}`, {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
+    return this.requestLecturerJson<LessonSummary>(
+      `${API_BASE_URL}/lecturer/lessons/${lessonId}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(data),
       },
-      body: JSON.stringify(data),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể cập nhật bài học.');
-    }
-    return await res.json();
+      'Không thể cập nhật bài học.',
+      1,
+    );
   }
 
   async deleteLesson(lessonId: string): Promise<{ success: boolean; message?: string }> {
-    const token = authService.getStoredToken();
-    const res = await fetch(`${API_BASE_URL}/lecturer/lessons/${lessonId}`, {
-      method: 'DELETE',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể xóa bài học.');
-    }
-    return await res.json();
+    return this.requestLecturerJson<{ success: boolean; message?: string }>(
+      `${API_BASE_URL}/lecturer/lessons/${lessonId}`,
+      { method: 'DELETE' },
+      'Không thể xóa bài học.',
+      1,
+    );
   }
 
   async uploadVideo(file: File): Promise<{ url: string }> {
-    const token = authService.getStoredToken();
     const formData = new FormData();
     formData.append('video', file);
 
-    const res = await fetch(`${API_BASE_URL}/lecturer/upload/video`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
+    return this.requestLecturerJson<{ url: string }>(
+      `${API_BASE_URL}/lecturer/upload/video`,
+      {
+        method: 'POST',
+        body: formData,
       },
-      body: formData,
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể tải lên video bài giảng.');
-    }
-    return await res.json();
+      'Không thể tải lên video bài giảng.',
+      1,
+    );
   }
 
   async uploadSolutionFile(file: File): Promise<{ url: string }> {
@@ -647,22 +616,18 @@ class LecturerService {
       throw new Error('Dung lượng tệp vượt quá giới hạn 10MB.');
     }
 
-    const token = authService.getStoredToken();
     const formData = new FormData();
     formData.append('file', file);
 
-    const res = await fetch(`${API_BASE_URL}/lecturer/upload/solution`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
+    return this.requestLecturerJson<{ url: string }>(
+      `${API_BASE_URL}/lecturer/upload/solution`,
+      {
+        method: 'POST',
+        body: formData,
       },
-      body: formData,
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể tải lên tệp lời giải viết tay.');
-    }
-    return await res.json();
+      'Không thể tải lên tệp lời giải viết tay.',
+      1,
+    );
   }
 
   async uploadDocument(file: File): Promise<{ url: string; originalname: string }> {
@@ -673,27 +638,19 @@ class LecturerService {
       throw new Error('Dung lượng tệp tài liệu vượt quá giới hạn cho phép (tối đa 30MB).');
     }
 
-    const token = authService.getStoredToken();
     const formData = new FormData();
     formData.append('file', file);
 
-    const res = await fetch(`${API_BASE_URL}/lecturer/upload/document`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
+    return this.requestLecturerJson<{ url: string; originalname: string }>(
+      `${API_BASE_URL}/lecturer/upload/document`,
+      {
+        method: 'POST',
+        body: formData,
       },
-      body: formData,
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể tải lên tệp tài liệu bài giảng.');
-    }
-    return await res.json();
+      'Không thể tải lên tệp tài liệu bài giảng.',
+      1,
+    );
   }
-
-  // ============================================================
-  // ASSESSMENTS & EXAMS (POSTGRESQL DATABASE VIA NESTJS API)
-  // ============================================================
 
   private mapApiToAssignment(item: {
     id: string;
@@ -784,17 +741,12 @@ class LecturerService {
   }
 
   async getAssessments(courseId?: string): Promise<AssignmentItem[]> {
-    const token = authService.getStoredToken();
-    if (!token) return [];
+    if (!this.hasAuthSession()) return [];
     const url = `${API_BASE_URL}/lecturer/assessments${
       courseId ? `?courseId=${encodeURIComponent(courseId)}` : ''
     }`;
     try {
-      const res = await this.fetchWithBootRetry(url, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const res = await this.fetchWithBootRetry(url, { method: 'GET' });
       if (!res.ok) {
         return [];
       }
@@ -806,13 +758,10 @@ class LecturerService {
   }
 
   async getAssessmentById(id: string): Promise<AssignmentItem | null> {
-    if (!id) return null;
-    const token = authService.getStoredToken();
+    if (!id || !this.hasAuthSession()) return null;
     try {
       const res = await this.fetchWithBootRetry(`${API_BASE_URL}/lecturer/assessments/${id}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        method: 'GET',
       });
       if (!res.ok) {
         return null;
@@ -825,14 +774,12 @@ class LecturerService {
   }
 
   async getCourseStudents(courseId: string): Promise<CourseStudentItem[]> {
-    if (!courseId) return [];
-    const token = authService.getStoredToken();
+    if (!courseId || !this.hasAuthSession()) return [];
     try {
-      const res = await this.fetchWithBootRetry(`${API_BASE_URL}/lecturer/courses/${courseId}/students`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const res = await this.fetchWithBootRetry(
+        `${API_BASE_URL}/lecturer/courses/${courseId}/students`,
+        { method: 'GET' },
+      );
       if (!res.ok) return [];
       const data = await res.json();
       return Array.isArray(data) ? data : [];
@@ -848,7 +795,6 @@ class LecturerService {
     lessonId?: string | null;
     durationMinutes?: number | null;
   }): Promise<AssignmentItem> {
-    const token = authService.getStoredToken();
     const payload = {
       title: data.title.trim(),
       type: data.type,
@@ -872,21 +818,15 @@ class LecturerService {
       ],
     };
 
-    const res = await fetch(`${API_BASE_URL}/lecturer/assessments`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+    const created = await this.requestLecturerJson<Parameters<LecturerService['mapApiToAssignment']>[0]>(
+      `${API_BASE_URL}/lecturer/assessments`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
       },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể tạo bài tập.');
-    }
-
-    const created = await res.json();
+      'Không thể tạo bài tập.',
+      1,
+    );
     return this.mapApiToAssignment(created);
   }
 
@@ -894,7 +834,6 @@ class LecturerService {
     assignment: AssignmentItem,
     options?: { notifyStudents?: boolean; targetStudentIds?: string[] },
   ): Promise<AssignmentItem> {
-    const token = authService.getStoredToken();
     const payload = {
       title: assignment.title.trim(),
       type: assignment.type,
@@ -920,24 +859,15 @@ class LecturerService {
       })),
     };
 
-    const res = await fetch(
+    const updated = await this.requestLecturerJson<Parameters<LecturerService['mapApiToAssignment']>[0]>(
       `${API_BASE_URL}/lecturer/assessments/${assignment.id}`,
       {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify(payload),
       },
+      'Không thể lưu bài tập.',
+      1,
     );
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể lưu bài tập.');
-    }
-
-    const updated = await res.json();
     return this.mapApiToAssignment(updated);
   }
 
@@ -953,35 +883,26 @@ class LecturerService {
       dueDate?: string | null;
     },
   ): Promise<AssignmentItem> {
-    const token = authService.getStoredToken();
-    const res = await fetch(`${API_BASE_URL}/lecturer/assessments/${id}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+    const updated = await this.requestLecturerJson<Parameters<LecturerService['mapApiToAssignment']>[0]>(
+      `${API_BASE_URL}/lecturer/assessments/${id}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(data),
       },
-      body: JSON.stringify(data),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể cập nhật bài tập.');
-    }
-
-    const updated = await res.json();
+      'Không thể cập nhật bài tập.',
+      1,
+    );
     return this.mapApiToAssignment(updated);
   }
 
   async deleteAssessment(id: string): Promise<boolean> {
-    if (!id) return false;
-    const token = authService.getStoredToken();
+    if (!id || !this.hasAuthSession()) return false;
     try {
-      const res = await fetch(`${API_BASE_URL}/lecturer/assessments/${id}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const res = await this.fetchWithBootRetry(
+        `${API_BASE_URL}/lecturer/assessments/${id}`,
+        { method: 'DELETE' },
+        1,
+      );
       return res.ok;
     } catch {
       return false;
@@ -992,44 +913,26 @@ class LecturerService {
     assessmentId: string,
     options?: { targetStudentIds?: string[]; force?: boolean; customMessage?: string },
   ): Promise<{ success: boolean; notifiedCount: number; message: string }> {
-    const token = authService.getStoredToken();
-    const res = await fetch(`${API_BASE_URL}/lecturer/assessments/${assessmentId}/notify`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+    return this.requestLecturerJson<{ success: boolean; notifiedCount: number; message: string }>(
+      `${API_BASE_URL}/lecturer/assessments/${assessmentId}/notify`,
+      {
+        method: 'POST',
+        body: JSON.stringify(options || {}),
       },
-      body: JSON.stringify(options || {}),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể gửi thông báo.');
-    }
-
-    return res.json();
+      'Không thể gửi thông báo.',
+      1,
+    );
   }
-
-  // ============================================================
-  // ASSESSMENT RESULTS & ANALYTICS
-  // ============================================================
 
   async getAssessmentResults(
     assessmentId: string,
   ): Promise<AssessmentResultsSummary | null> {
-    if (!assessmentId) return null;
-    const token = authService.getStoredToken();
-    if (!token) return null;
+    if (!assessmentId || !this.hasAuthSession()) return null;
 
     try {
       const res = await this.fetchWithBootRetry(
         `${API_BASE_URL}/lecturer/assessments/${assessmentId}/results`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-        },
+        { method: 'GET' },
       );
       if (!res.ok) {
         return null;
@@ -1044,7 +947,6 @@ class LecturerService {
   async getMonitoredStudents(
     courseId?: string,
   ): Promise<MonitoredStudentsResponse> {
-    const token = authService.getStoredToken();
     const emptyResponse: MonitoredStudentsResponse = {
       summary: {
         totalStudents: 0,
@@ -1055,7 +957,7 @@ class LecturerService {
       },
       students: [],
     };
-    if (!token) return emptyResponse;
+    if (!this.hasAuthSession()) return emptyResponse;
 
     const url = `${API_BASE_URL}/lecturer/students${
       courseId && courseId !== 'ALL'
@@ -1063,17 +965,11 @@ class LecturerService {
         : ''
     }`;
 
-    const res = await this.fetchWithBootRetry(url, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể tải danh sách học sinh.');
-    }
-    const data = await res.json();
+    const data = await this.requestLecturerJson<MonitoredStudentsResponse | null>(
+      url,
+      { method: 'GET' },
+      'Không thể tải danh sách học sinh.',
+    );
     return data || emptyResponse;
   }
 
@@ -1081,29 +977,15 @@ class LecturerService {
     studentId: string,
     courseId: string,
   ): Promise<StudentProgressDetailResponse | null> {
-    const token = authService.getStoredToken();
-    if (!token || !studentId || !courseId) return null;
+    if (!studentId || !courseId || !this.hasAuthSession()) return null;
 
-    const res = await this.fetchWithBootRetry(
+    return this.requestLecturerJson<StudentProgressDetailResponse>(
       `${API_BASE_URL}/lecturer/students/${encodeURIComponent(
         studentId,
       )}/progress?courseId=${encodeURIComponent(courseId)}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-      },
+      { method: 'GET' },
+      'Không thể tải tiến độ học tập của học sinh.',
     );
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(
-        err.message || 'Không thể tải tiến độ học tập của học sinh.',
-      );
-    }
-
-    return res.json();
   }
 
   async saveSubmissionFeedback(
@@ -1111,23 +993,20 @@ class LecturerService {
     feedback: string,
   ): Promise<boolean> {
     try {
-      const token = authService.getStoredToken();
-      const res = await fetch(
+      const res = await this.fetchWithBootRetry(
         `${API_BASE_URL}/lecturer/submissions/${submissionId}/feedback`,
         {
           method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ feedback: feedback.trim() }),
         },
+        1,
       );
       if (res.ok) {
         try {
           localStorage.setItem(`tku_feedback_${submissionId}`, feedback.trim());
-        } catch {
-          // ignore
+        } catch (err) {
+          void err;
         }
         return true;
       }
@@ -1142,16 +1021,12 @@ class LecturerService {
     }
   }
 
-  /**
-   * Lấy danh sách câu hỏi thảo luận của học sinh trong các khóa học của giảng viên
-   */
   async getLecturerDiscussions(params?: {
     courseId?: string;
     status?: string;
     search?: string;
   }): Promise<LecturerDiscussionsResponse> {
-    const token = authService.getStoredToken();
-    if (!token) {
+    if (!this.hasAuthSession()) {
       return {
         stats: {
           totalQuestions: 0,
@@ -1168,23 +1043,13 @@ class LecturerService {
     if (params?.status) query.append('status', params.status);
     if (params?.search) query.append('search', params.search);
 
-    const res = await this.fetchWithBootRetry(`${API_BASE_URL}/lecturer/discussions?${query.toString()}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!res.ok) {
-      throw new Error('Không thể tải danh sách thảo luận học sinh.');
-    }
-
-    return res.json();
+    return this.requestLecturerJson<LecturerDiscussionsResponse>(
+      `${API_BASE_URL}/lecturer/discussions?${query.toString()}`,
+      { method: 'GET' },
+      'Không thể tải danh sách thảo luận học sinh.',
+    );
   }
 
-  /**
-   * Giảng viên trả lời trực tiếp câu hỏi thảo luận của học sinh
-   */
   async replyDiscussion(
     courseId: string,
     lessonId: string,
@@ -1192,26 +1057,19 @@ class LecturerService {
     content: string,
     videoTimestamp?: number | null,
   ) {
-    const token = authService.getStoredToken();
-    const res = await fetch(`${API_BASE_URL}/courses/${courseId}/lessons/${lessonId}/comments`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
+    return this.requestLecturerJson(
+      `${API_BASE_URL}/courses/${courseId}/lessons/${lessonId}/comments`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          content,
+          parentId,
+          videoTimestamp: videoTimestamp ?? null,
+        }),
       },
-      body: JSON.stringify({
-        content,
-        parentId,
-        videoTimestamp: videoTimestamp ?? null,
-      }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Không thể gửi câu trả lời.');
-    }
-
-    return res.json();
+      'Không thể gửi câu trả lời.',
+      1,
+    );
   }
 }
 

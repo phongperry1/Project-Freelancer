@@ -1,6 +1,5 @@
 import {
   Controller,
-  ForbiddenException,
   Get,
   Post,
   Put,
@@ -8,11 +7,9 @@ import {
   Param,
   ParseUUIDPipe,
   Body,
-  Headers,
   HttpCode,
   HttpStatus,
   Query,
-  UnauthorizedException,
   UploadedFile,
   UseInterceptors,
   UseGuards,
@@ -24,10 +21,8 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { JwtService } from '@nestjs/jwt';
 import { JwtAuthGuard, RolesGuard } from '../auth/guards/index.js';
 import { Roles } from '../auth/decorators/index.js';
-import { ConfigService } from '@nestjs/config';
 
 import {
   AdminService,
@@ -64,14 +59,8 @@ import {
 export class AdminController {
   constructor(
     private readonly adminService: AdminService,
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
     private readonly cloudinaryService: CloudinaryService,
   ) {}
-
-  private async verifyAdmin(_authorization?: string): Promise<void> {
-    // Đã được bảo vệ tối ưu bởi JwtAuthGuard và RolesGuard cấp Controller
-  }
 
   @Get('dashboard')
   @HttpCode(HttpStatus.OK)
@@ -83,10 +72,7 @@ export class AdminController {
     status: 200,
     description: 'Thống kê tổng quan hệ thống.',
   })
-  async getDashboard(
-    @Headers('authorization') authorization?: string,
-  ): Promise<DashboardStatsResponse> {
-    await this.verifyAdmin(authorization);
+  async getDashboard(): Promise<DashboardStatsResponse> {
     return this.adminService.getDashboardStats();
   }
 
@@ -100,10 +86,7 @@ export class AdminController {
     status: 200,
     description: 'Danh sách khóa học và thống kê phân loại.',
   })
-  async getCourses(
-    @Headers('authorization') authorization?: string,
-  ): Promise<AdminCoursesResponse> {
-    await this.verifyAdmin(authorization);
+  async getCourses(): Promise<AdminCoursesResponse> {
     return this.adminService.getAdminCourses();
   }
 
@@ -117,11 +100,7 @@ export class AdminController {
     status: 201,
     description: 'Khóa học được tạo thành công.',
   })
-  async createCourse(
-    @Body() body: CreateCourseDto,
-    @Headers('authorization') authorization?: string,
-  ): Promise<AdminCourseItem> {
-    await this.verifyAdmin(authorization);
+  async createCourse(@Body() body: CreateCourseDto): Promise<AdminCourseItem> {
     return this.adminService.createCourse(body);
   }
 
@@ -138,9 +117,7 @@ export class AdminController {
   })
   async uploadCourseThumbnail(
     @UploadedFile() file: UploadedFileDto,
-    @Headers('authorization') authorization?: string,
   ): Promise<{ url: string }> {
-    await this.verifyAdmin(authorization);
     const url = await this.cloudinaryService.uploadImage(file, 'courses');
     return { url };
   }
@@ -155,11 +132,7 @@ export class AdminController {
     status: 200,
     description: 'Chi tiết thông tin khóa học kèm chương học và bài giảng.',
   })
-  async getCourseById(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Headers('authorization') authorization?: string,
-  ) {
-    await this.verifyAdmin(authorization);
+  async getCourseById(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.getCourseById(id);
   }
 
@@ -176,9 +149,7 @@ export class AdminController {
   async updateCourse(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateCourseDto,
-    @Headers('authorization') authorization?: string,
   ): Promise<AdminCourseItem> {
-    await this.verifyAdmin(authorization);
     return this.adminService.updateCourse(id, body);
   }
 
@@ -192,11 +163,7 @@ export class AdminController {
     status: 200,
     description: 'Kết quả xử lý xóa hoặc lưu trữ khóa học.',
   })
-  async deleteCourse(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Headers('authorization') authorization?: string,
-  ) {
-    await this.verifyAdmin(authorization);
+  async deleteCourse(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.deleteCourse(id);
   }
 
@@ -213,9 +180,7 @@ export class AdminController {
   async addChapter(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: CreateChapterDto,
-    @Headers('authorization') authorization?: string,
   ) {
-    await this.verifyAdmin(authorization);
     return this.adminService.addChapter(id, body);
   }
 
@@ -232,14 +197,12 @@ export class AdminController {
   async createCourseActivationKeys(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: CreateActivationKeysDto,
-    @Headers('authorization') authorization?: string,
   ): Promise<{
     message: string;
     totalCreated: number;
     expiresAt: Date;
     keys: AdminActivationKeyItem[];
   }> {
-    await this.verifyAdmin(authorization);
     return this.adminService.createCourseActivationKeys(id, body);
   }
 
@@ -255,9 +218,7 @@ export class AdminController {
   })
   async getCourseActivationKeys(
     @Param('id', ParseUUIDPipe) id: string,
-    @Headers('authorization') authorization?: string,
   ): Promise<AdminActivationKeysResponse> {
-    await this.verifyAdmin(authorization);
     return this.adminService.getCourseActivationKeys(id);
   }
 
@@ -275,9 +236,7 @@ export class AdminController {
     @Query('courseId') courseId?: string,
     @Query('status') status?: string,
     @Query('search') search?: string,
-    @Headers('authorization') authorization?: string,
   ) {
-    await this.verifyAdmin(authorization);
     return this.adminService.getAllActivationKeys({ courseId, status, search });
   }
 
@@ -293,9 +252,7 @@ export class AdminController {
   })
   async deleteActivationKey(
     @Param('keyId', ParseUUIDPipe) keyId: string,
-    @Headers('authorization') authorization?: string,
   ): Promise<{ message: string; id: string }> {
-    await this.verifyAdmin(authorization);
     return this.adminService.deleteActivationKey(keyId);
   }
 
@@ -309,10 +266,7 @@ export class AdminController {
     status: 200,
     description: 'Danh sách tài khoản người dùng và thống kê.',
   })
-  async getUsers(
-    @Headers('authorization') authorization?: string,
-  ): Promise<AdminUsersResponse> {
-    await this.verifyAdmin(authorization);
+  async getUsers(): Promise<AdminUsersResponse> {
     return this.adminService.getAdminUsers();
   }
 
@@ -328,9 +282,7 @@ export class AdminController {
   })
   async getUserById(
     @Param('id', ParseUUIDPipe) id: string,
-    @Headers('authorization') authorization?: string,
   ): Promise<AdminUserDetailResponse> {
-    await this.verifyAdmin(authorization);
     return this.adminService.getUserById(id);
   }
 
@@ -347,9 +299,7 @@ export class AdminController {
   async updateUserStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateUserStatusDto,
-    @Headers('authorization') authorization?: string,
   ): Promise<AdminUserItem> {
-    await this.verifyAdmin(authorization);
     return this.adminService.updateUserStatus(id, body.status);
   }
 
@@ -363,11 +313,7 @@ export class AdminController {
     status: 201,
     description: 'Tài khoản người dùng được tạo thành công.',
   })
-  async createUser(
-    @Body() body: CreateUserDto,
-    @Headers('authorization') authorization?: string,
-  ): Promise<AdminUserItem> {
-    await this.verifyAdmin(authorization);
+  async createUser(@Body() body: CreateUserDto): Promise<AdminUserItem> {
     return this.adminService.createUser(body);
   }
 
@@ -381,11 +327,7 @@ export class AdminController {
     status: 201,
     description: 'Kết quả tạo danh sách tài khoản người dùng.',
   })
-  async bulkCreateUsers(
-    @Body() body: BulkCreateUsersDto,
-    @Headers('authorization') authorization?: string,
-  ) {
-    await this.verifyAdmin(authorization);
+  async bulkCreateUsers(@Body() body: BulkCreateUsersDto) {
     return this.adminService.bulkCreateUsers(body);
   }
 }

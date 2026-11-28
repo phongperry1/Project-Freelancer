@@ -72,8 +72,12 @@ const HomeRoute: React.FC = () => {
 const PublicAuthRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const { user, token } = useAuth();
+  const { user, token, isLoading } = useAuth();
   const location = useLocation();
+
+  if (isLoading) {
+    return <LoadingSpinner />;
+  }
 
   if (token && user) {
     const searchParams = new URLSearchParams(location.search);
@@ -92,7 +96,6 @@ export const App: React.FC = () => {
           <RouteTransitionLoader />
           <Suspense fallback={<LoadingSpinner />}>
             <Routes>
-              {/* Trang công khai học sinh (Khách và Học sinh truy cập, chặn Admin và Giảng viên) */}
               <Route path="/" element={<HomeRoute />} />
               <Route
                 path="/courses"
@@ -155,7 +158,6 @@ export const App: React.FC = () => {
                 }
               />
 
-              {/* Trang học tập được bảo vệ (Bắt buộc đăng nhập với vai trò STUDENT, chặn ADMIN và TEACHER) */}
               <Route
                 path="/my-courses"
                 element={
@@ -205,7 +207,6 @@ export const App: React.FC = () => {
                 }
               />
 
-              {/* Trang xác thực */}
               <Route
                 path="/login"
                 element={
@@ -224,7 +225,6 @@ export const App: React.FC = () => {
               />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
-              {/* Hồ sơ cá nhân và thông báo (Chỉ dành cho STUDENT) */}
               <Route
                 path="/profile"
                 element={
@@ -253,7 +253,6 @@ export const App: React.FC = () => {
               <Route path="/student/profile" element={<Navigate to="/profile" replace />} />
               <Route path="/session-terminated" element={<SessionTerminatedPage />} />
 
-              {/* Khu vực Quản trị viên (Chỉ dành cho ADMIN) */}
               <Route
                 path="/admin"
                 element={
@@ -274,7 +273,6 @@ export const App: React.FC = () => {
                 <Route path="activation-keys" element={<AdminActivationKeysPage />} />
               </Route>
 
-              {/* Khu vực Giảng viên (Chỉ dành cho TEACHER) */}
               <Route
                 path="/lecturer"
                 element={

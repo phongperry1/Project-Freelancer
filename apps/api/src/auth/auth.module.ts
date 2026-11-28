@@ -7,6 +7,7 @@ import { CloudinaryModule } from '../cloudinary/cloudinary.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard, RolesGuard } from './guards/index.js';
+import { getJwtSecret } from './jwt-secret.util.js';
 
 @Global()
 @Module({
@@ -17,11 +18,9 @@ import { JwtAuthGuard, RolesGuard } from './guards/index.js';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
-        secret:
-          configService.get<string>('JWT_SECRET') ??
-          'tku-learning-platform-secret-jwt-key-2026',
+        secret: getJwtSecret(configService),
         signOptions: {
-          expiresIn: '1d',
+          expiresIn: '15m',
         },
       }),
     }),

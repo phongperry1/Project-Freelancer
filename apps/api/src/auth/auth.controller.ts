@@ -12,11 +12,14 @@ import {
   Patch,
   Post,
   Req,
+  Res,
+  UnauthorizedException,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import type { Request } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -27,6 +30,9 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+
+import { JwtAuthGuard } from './guards/index.js';
+import { CurrentUser, Public, type RequestUser } from './decorators/index.js';
 
 import { RegisterDto } from './dto/register.dto.js';
 import { VerifyOtpDto } from './dto/verify-otp.dto.js';
@@ -55,11 +61,71 @@ import {
   UserDeviceResponse,
 } from './auth.service.js';
 
+const REFRESH_COOKIE_NAME = 'refreshToken';
+
+const getRefreshCookieOptions = (): CookieOptions => {
+  const isProd = process.env.NODE_ENV === 'production';
+  const configuredSameSite = process.env.COOKIE_SAME_SITE?.toLowerCase();
+  const sameSite: CookieOptions['sameSite'] =
+    configuredSameSite === 'strict' || configuredSameSite === 'none' || configuredSameSite === 'lax'
+      ? configuredSameSite
+      : 'lax';
+
+  return {
+    httpOnly: true,
+    secure: isProd || sameSite === 'none',
+    sameSite,
+    path: '/',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  };
+};
+
+const setRefreshTokenCookie = (res: Response, token?: string) => {
+  if (!token) return;
+  res.cookie(REFRESH_COOKIE_NAME, token, getRefreshCookieOptions());
+};
+
+const attachRefreshCookieAndStrip = (
+  res: Response,
+  result: AuthResponse,
+): AuthResponse => {
+  setRefreshTokenCookie(res, result.refreshToken);
+  const { refreshToken: _refreshToken, ...safeResult } = result;
+  void _refreshToken;
+  return safeResult;
+};
+
+const clearRefreshTokenCookie = (res: Response) => {
+  const { maxAge: _, ...clearOptions } = getRefreshCookieOptions();
+  res.clearCookie(REFRESH_COOKIE_NAME, clearOptions);
+};
+
+const extractRefreshToken = (req?: Request): string | undefined => {
+  const parsedCookie = (req as Request & { cookies?: Record<string, string> })
+    ?.cookies?.[REFRESH_COOKIE_NAME];
+  if (parsedCookie) {
+    return parsedCookie;
+  }
+  const cookieHeader = req?.headers?.cookie;
+  if (cookieHeader) {
+    const match = cookieHeader
+      .split(';')
+      .map((c) => c.trim())
+      .find((c) => c.startsWith(`${REFRESH_COOKIE_NAME}=`));
+    if (match) {
+      return decodeURIComponent(match.substring(REFRESH_COOKIE_NAME.length + 1));
+    }
+  }
+  return undefined;
+};
+
 @ApiTags('Auth')
 @Controller('api/v1/auth')
+@UseGuards(JwtAuthGuard)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @Public()
   @Post('register')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -84,6 +150,7 @@ export class AuthController {
     return this.authService.initiateRegister(registerDto);
   }
 
+  @Public()
   @Post('verify-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -107,6 +174,7 @@ export class AuthController {
     return this.authService.verifyOtp(verifyOtpDto);
   }
 
+  @Public()
   @Post('resend-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -128,6 +196,7 @@ export class AuthController {
     return this.authService.resendOtp(resendOtpDto);
   }
 
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -150,6 +219,7 @@ export class AuthController {
   })
   async login(
     @Body() loginDto: LoginDto,
+    @Res({ passthrough: true }) res: Response,
     @Ip() ip?: string,
     @Req() req?: Request,
   ): Promise<AuthResponse> {
@@ -164,9 +234,11 @@ export class AuthController {
       req?.ip ||
       req?.socket?.remoteAddress ||
       '127.0.0.1';
-    return this.authService.login(loginDto, clientIp);
+    const result = await this.authService.login(loginDto, clientIp);
+    return attachRefreshCookieAndStrip(res, result);
   }
 
+  @Public()
   @Post('google')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -189,10 +261,13 @@ export class AuthController {
   })
   async loginWithGoogle(
     @Body() googleAuthDto: GoogleAuthDto,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponse> {
-    return this.authService.loginWithGoogle(googleAuthDto);
+    const result = await this.authService.loginWithGoogle(googleAuthDto);
+    return attachRefreshCookieAndStrip(res, result);
   }
 
+  @Public()
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -216,6 +291,7 @@ export class AuthController {
     return this.authService.initiateForgotPassword(forgotPasswordDto);
   }
 
+  @Public()
   @Post('verify-reset-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -239,6 +315,7 @@ export class AuthController {
     return this.authService.verifyResetOtp(verifyResetOtpDto);
   }
 
+  @Public()
   @Post('resend-reset-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -262,6 +339,7 @@ export class AuthController {
     return this.authService.resendResetOtp(resendResetOtpDto);
   }
 
+  @Public()
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -285,6 +363,7 @@ export class AuthController {
     return this.authService.resetPassword(resetPasswordDto);
   }
 
+  @Public()
   @Post('verify-device-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -302,10 +381,13 @@ export class AuthController {
   })
   async verifyDeviceOtp(
     @Body() verifyDeviceOtpDto: VerifyDeviceOtpDto,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponse> {
-    return this.authService.verifyDeviceOtp(verifyDeviceOtpDto);
+    const result = await this.authService.verifyDeviceOtp(verifyDeviceOtpDto);
+    return attachRefreshCookieAndStrip(res, result);
   }
 
+  @Public()
   @Post('resend-device-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -327,6 +409,7 @@ export class AuthController {
     return this.authService.resendDeviceOtp(resendDeviceOtpDto);
   }
 
+  @Public()
   @Get('check-session')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -338,6 +421,7 @@ export class AuthController {
     return this.authService.checkSession(authorization);
   }
 
+  @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -347,6 +431,7 @@ export class AuthController {
   })
   @ApiBody({
     type: RefreshTokenDto,
+    required: false,
   })
   @ApiResponse({
     status: 200,
@@ -356,21 +441,32 @@ export class AuthController {
     description: 'Refresh token không hợp lệ hoặc đã hết hạn sau 7 ngày.',
   })
   async refresh(
-    @Body() refreshTokenDto: RefreshTokenDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponse> {
-    return this.authService.refreshAccessToken(refreshTokenDto);
+    const token = extractRefreshToken(req);
+    if (!token) {
+      clearRefreshTokenCookie(res);
+      throw new UnauthorizedException('Thiếu refresh token.');
+    }
+    const result = await this.authService.refreshAccessToken({ refreshToken: token });
+    return attachRefreshCookieAndStrip(res, result);
   }
 
+  @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Đăng xuất khỏi thiết bị hiện tại',
   })
   async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
     @Headers('authorization') authorization?: string,
-    @Body('refreshToken') refreshToken?: string,
   ): Promise<{ message: string }> {
-    return this.authService.logout(authorization, refreshToken);
+    const token = extractRefreshToken(req);
+    clearRefreshTokenCookie(res);
+    return this.authService.logout(authorization, token);
   }
 
   @Get('devices')
@@ -384,10 +480,9 @@ export class AuthController {
     description: 'Danh sách thiết bị đăng nhập.',
   })
   async getDevices(
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ): Promise<UserDeviceResponse[]> {
-    const { userId, sessionId } = await this.authService.extractSessionInfo(authorization);
-    return this.authService.getUserDevices(userId, sessionId);
+    return this.authService.getUserDevices(user.id, user.sessionId);
   }
 
   @Delete('devices/others')
@@ -397,10 +492,9 @@ export class AuthController {
     summary: 'Đăng xuất khỏi tất cả các thiết bị khác',
   })
   async logoutOtherDevices(
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ): Promise<{ message: string; revokedCount: number }> {
-    const { userId, sessionId } = await this.authService.extractSessionInfo(authorization);
-    return this.authService.revokeOtherDevices(userId, sessionId);
+    return this.authService.revokeOtherDevices(user.id, user.sessionId);
   }
 
   @Delete('devices/:id')
@@ -411,9 +505,8 @@ export class AuthController {
   })
   async logoutDevice(
     @Param('id') id: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') userId: string,
   ): Promise<{ message: string }> {
-    const { userId } = await this.authService.extractSessionInfo(authorization);
     return this.authService.revokeDevice(userId, id);
   }
 
@@ -428,9 +521,8 @@ export class AuthController {
     description: 'Lấy thông tin người dùng thành công.',
   })
   async getProfile(
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') userId: string,
   ): Promise<UserResponse> {
-    const userId = await this.authService.extractUserIdFromHeader(authorization);
     return this.authService.getProfile(userId);
   }
 
@@ -449,12 +541,10 @@ export class AuthController {
   })
   async updateProfile(
     @Body() updateProfileDto: UpdateProfileDto,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') userId: string,
   ): Promise<UserResponse> {
-    const userId = await this.authService.extractUserIdFromHeader(authorization);
     return this.authService.updateProfile(userId, updateProfileDto);
   }
-
 
   @Post('set-initial-password')
   @HttpCode(HttpStatus.OK)
@@ -471,9 +561,8 @@ export class AuthController {
   })
   async setInitialPassword(
     @Body() setInitialPasswordDto: SetInitialPasswordDto,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') userId: string,
   ): Promise<{ message: string }> {
-    const userId = await this.authService.extractUserIdFromHeader(authorization);
     return this.authService.setInitialPassword(userId, setInitialPasswordDto);
   }
 
@@ -492,9 +581,8 @@ export class AuthController {
   })
   async changePassword(
     @Body() changePasswordDto: ChangePasswordDto,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') userId: string,
   ): Promise<{ message: string }> {
-    const userId = await this.authService.extractUserIdFromHeader(authorization);
     return this.authService.changePassword(userId, changePasswordDto);
   }
 
@@ -511,12 +599,11 @@ export class AuthController {
   })
   async uploadAvatar(
     @UploadedFile() file: UploadedFileDto,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') userId: string,
   ): Promise<{ avatarUrl: string; user: UserResponse }> {
     if (!file) {
       throw new BadRequestException('Vui lòng chọn tập tin ảnh hợp lệ.');
     }
-    const userId = await this.authService.extractUserIdFromHeader(authorization);
     return this.authService.uploadAvatar(userId, file);
   }
 }

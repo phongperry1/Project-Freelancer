@@ -2,6 +2,8 @@ import React, { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/useAuth';
 import { toast } from '../../context/useToast';
+import { LoadingSpinner } from '../common/LoadingSpinner';
+import { getRoleRedirectTarget } from '../../utils/authRedirect';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -12,7 +14,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
   allowedRoles = ['STUDENT'],
 }) => {
-  const { user, token, isAuthenticated, logout } = useAuth();
+  const { user, token, isLoading, logout } = useAuth();
   const location = useLocation();
 
   const isActuallyAuthenticated = Boolean(token && user);
@@ -37,7 +39,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     }
   }, [isActuallyAuthenticated, userStatus, userRole, allowedRoles, logout]);
 
-  if (!isActuallyAuthenticated && !isAuthenticated) {
+  if (isLoading) {
+    return <LoadingSpinner />;
+  }
+
+  if (!isActuallyAuthenticated) {
     const fullPath = location.pathname + location.search;
     const redirectParam =
       fullPath && !fullPath.startsWith('/login')
@@ -50,16 +56,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return <Navigate to="/login" replace />;
   }
 
-  if (userRole === 'ADMIN') {
-    return <Navigate to="/admin" replace />;
-  }
-
-  if (userRole === 'TEACHER') {
-    return <Navigate to="/lecturer/dashboard" replace />;
-  }
-
   if (user && !allowedRoles.includes(user.role)) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={getRoleRedirectTarget(user.role)} replace />;
   }
 
   return <>{children}</>;

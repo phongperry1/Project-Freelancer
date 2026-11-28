@@ -34,6 +34,7 @@ import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { SetInitialPasswordDto } from './dto/set-initial-password.dto.js';
 import { CloudinaryService, type UploadedFileDto } from '../cloudinary/cloudinary.service.js';
+import { getJwtSecret } from './jwt-secret.util.js';
 
 export interface UserDeviceResponse {
   id: string;
@@ -223,9 +224,8 @@ export class AuthService {
 
   private getRefreshSecret(): string {
     return (
-      this.configService.get<string>('JWT_REFRESH_SECRET') ||
-      ((this.configService.get<string>('JWT_SECRET') ??
-        'tku-learning-platform-secret-jwt-key-2026') + '-refresh')
+      this.configService.get<string>('JWT_REFRESH_SECRET')?.trim() ||
+      `${getJwtSecret(this.configService)}-refresh`
     );
   }
 
@@ -334,7 +334,7 @@ export class AuthService {
       sessionId,
     };
     const accessToken = await this.jwtService.signAsync(tokenPayload, {
-      expiresIn: '1d',
+      expiresIn: '15m',
     });
 
     const refreshSecret = this.getRefreshSecret();
@@ -636,36 +636,38 @@ export class AuthService {
       };
     }
 
-    if (normalizedEmail === 'admin@tku.edu.vn') {
-      if (password !== 'Admin@123' && password !== 'Password@123') {
-        this.handleFailedLoginAttempt(normalizedEmail);
+    if (process.env.NODE_ENV !== 'production') {
+      if (normalizedEmail === 'admin@tku.edu.vn') {
+        if (password !== 'Admin@123' && password !== 'Password@123') {
+          this.handleFailedLoginAttempt(normalizedEmail);
+        }
+
+        this.handleSuccessfulLogin(normalizedEmail);
+        return {
+          id: '00000000-0000-0000-0000-000000000001',
+          email: 'admin@tku.edu.vn',
+          fullName: 'Quản trị viên TKU',
+          role: 'ADMIN',
+          status: 'ACTIVE',
+          avatarUrl: null,
+        };
       }
 
-      this.handleSuccessfulLogin(normalizedEmail);
-      return {
-        id: '00000000-0000-0000-0000-000000000001',
-        email: 'admin@tku.edu.vn',
-        fullName: 'Quản trị viên TKU',
-        role: 'ADMIN',
-        status: 'ACTIVE',
-        avatarUrl: null,
-      };
-    }
+      if (normalizedEmail === 'student@tku.edu.vn') {
+        if (password !== 'Password@123') {
+          this.handleFailedLoginAttempt(normalizedEmail);
+        }
 
-    if (normalizedEmail === 'student@tku.edu.vn') {
-      if (password !== 'Password@123') {
-        this.handleFailedLoginAttempt(normalizedEmail);
+        this.handleSuccessfulLogin(normalizedEmail);
+        return {
+          id: '11111111-1111-1111-1111-111111111111',
+          email: 'student@tku.edu.vn',
+          fullName: 'Học sinh TKU (Demo)',
+          role: 'STUDENT',
+          status: 'ACTIVE',
+          avatarUrl: null,
+        };
       }
-
-      this.handleSuccessfulLogin(normalizedEmail);
-      return {
-        id: '11111111-1111-1111-1111-111111111111',
-        email: 'student@tku.edu.vn',
-        fullName: 'Học sinh TKU (Demo)',
-        role: 'STUDENT',
-        status: 'ACTIVE',
-        avatarUrl: null,
-      };
     }
 
     this.handleFailedLoginAttempt(normalizedEmail);
@@ -699,7 +701,12 @@ export class AuthService {
     const isAccessToken = credential.startsWith('ya29.');
     const isJwt = !isAccessToken && credential.split('.').length === 3;
 
-    if (credential === 'demo-google-credential' || credential.startsWith('mock-')) {
+    const isProduction = process.env.NODE_ENV === 'production';
+    const isDemoCredential =
+      !isProduction &&
+      (credential === 'demo-google-credential' || credential.startsWith('mock-'));
+
+    if (isDemoCredential) {
       email = demoEmail?.trim().toLowerCase() || 'google.student@tku.edu.vn';
       if (email.includes('lecturer') || email.includes('teacher')) {
         name = 'Nguyễn Minh Anh';
@@ -709,7 +716,6 @@ export class AuthService {
       picture =
         'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80';
     } else if (isAccessToken) {
-      // 1. Xác thực Google Access Token (ya29...) qua userinfo
       try {
         const userInfoRes = await fetch(
           'https://www.googleapis.com/oauth2/v3/userinfo',
@@ -736,7 +742,6 @@ export class AuthService {
         this.logger.warn(`Google userinfo endpoint failed: ${(err as Error)?.message}`);
       }
 
-      // 2. Dự phòng qua tokeninfo cho access_token
       if (!email) {
         try {
           const tokenInfoRes = await fetch(
@@ -759,7 +764,6 @@ export class AuthService {
         }
       }
     } else if (isJwt) {
-      // 1. Xác thực Google ID Token (JWT) qua OAuth2Client
       if (googleClientId) {
         try {
           const ticket = await this.googleClient.verifyIdToken({
@@ -777,7 +781,6 @@ export class AuthService {
         }
       }
 
-      // 2. Dự phòng qua tokeninfo cho id_token
       if (!email) {
         try {
           const tokenInfoRes = await fetch(
@@ -801,8 +804,7 @@ export class AuthService {
         }
       }
 
-      // 3. Fallback giải mã JWT nếu mạng nội bộ chặn gọi ngoài
-      if (!email) {
+      if (!email && !isProduction) {
         try {
           const decoded = this.jwtService.decode(credential) as {
             email?: string;
@@ -830,7 +832,6 @@ export class AuthService {
       );
     }
 
-
     const normalizedEmail = email.trim().toLowerCase();
     let userResponse: UserResponse | null = null;
 
@@ -840,7 +841,6 @@ export class AuthService {
       });
 
       if (user) {
-        // CASE 1: Tài khoản đã đăng ký trước đó -> Đồng bộ avatar và trạng thái
         if (user.status === 'SUSPENDED') {
           throw new ForbiddenException(
             'Tài khoản của bạn đã bị tạm khóa. Vui lòng liên hệ quản trị viên.',
@@ -875,8 +875,13 @@ export class AuthService {
           avatarUrl: user.avatarUrl,
         };
       } else {
-        // CASE 2: Tài khoản Google mới -> Tự động đăng ký
         const passwordHash = 'GOOGLE_NO_PASSWORD';
+
+        const assignedRole =
+          isDemoCredential &&
+          (normalizedEmail.includes('teacher') || normalizedEmail.includes('lecturer'))
+            ? 'TEACHER'
+            : 'STUDENT';
 
         const newUser = await this.prisma.user.create({
           data: {
@@ -884,7 +889,7 @@ export class AuthService {
             fullName: name || 'Người dùng Google',
             avatarUrl: picture || null,
             passwordHash,
-            role: (normalizedEmail.includes('teacher') || normalizedEmail.includes('lecturer')) ? 'TEACHER' : 'STUDENT',
+            role: assignedRole,
             status: 'ACTIVE',
           },
         });
@@ -1310,7 +1315,6 @@ export class AuthService {
       );
     }
 
-    // Dọn dẹp session đã hết hạn quá 7 ngày mà chưa bấm đăng xuất
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const staleDeviceIds = existingDevices
       .filter((d) => d.sessionToken !== null && d.lastLoginAt < sevenDaysAgo)
@@ -1324,7 +1328,6 @@ export class AuthService {
         .catch(() => {});
     }
 
-    // Kiểm tra xem hiện tại CÓ THIẾT BỊ KHÁC ĐANG THỰC SỰ ĐĂNG NHẬP (active session) hay không
     const activeOtherDevices = existingDevices.filter(
       (d) =>
         d.sessionToken !== null &&
@@ -1332,9 +1335,6 @@ export class AuthService {
         d.lastLoginAt >= sevenDaysAgo,
     );
 
-    // TRƯỜNG HỢP 1: Hiện tại KHÔNG CÓ thiết bị nào khác đang đăng nhập.
-    // (Bao gồm: Lần đầu đăng nhập, hoặc tài khoản đã từng đăng nhập ở thiết bị/trình duyệt khác nhưng hiện tại đã đăng xuất)
-    // -> Cho phép đăng nhập bình thường trực tiếp, không bắt buộc OTP.
     if (activeOtherDevices.length === 0) {
       const sessionToken = randomUUID();
       const currentDevice = existingDevices.find(
@@ -1382,9 +1382,6 @@ export class AuthService {
       };
     }
 
-    // TRƯỜNG HỢP 2: Hiện ĐANG CÓ THIẾT BỊ KHÁC ĐĂNG NHẬP VÀO TÀI KHOẢN NÀY
-    // (Và có 1 thiết bị hoặc trình duyệt khác đồng thời truy cập vào tài khoản)
-    // -> Chặn lại và yêu cầu xác thực OTP qua Email để bảo vệ tài khoản khỏi truy cập trái phép đồng thời.
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const key = `${user.email.toLowerCase()}_${resolvedDeviceId}`;
 
@@ -1451,7 +1448,6 @@ export class AuthService {
     const sessionToken = randomUUID();
 
     try {
-      // Khi thiết bị mới xác thực thành công OTP, ngắt kết nối các thiết bị khác đang đăng nhập
       await this.prisma.userDevice.updateMany({
         where: {
           userId: pending.userId,
@@ -1460,7 +1456,6 @@ export class AuthService {
         data: { sessionToken: null },
       });
 
-      // Revoke toàn bộ refresh token của các phiên trước đó
       await this.prisma.authToken.updateMany({
         where: {
           userId: pending.userId,
@@ -1775,28 +1770,33 @@ export class AuthService {
 
     if (tokenHeader) {
       const token = tokenHeader.replace(/^Bearer\s+/i, '').trim();
-      try {
-        const payload = this.jwtService.decode(token) as {
-          sub?: string;
-          sessionId?: string;
-        } | null;
-        if (payload?.sub && payload?.sessionId) {
-          await this.prisma.userDevice.updateMany({
-            where: { userId: payload.sub, sessionToken: payload.sessionId },
-            data: { sessionToken: null },
+      if (token) {
+        try {
+          const payload = await this.jwtService.verifyAsync<{
+            sub?: string;
+            sessionId?: string;
+          }>(token, {
+            secret: getJwtSecret(this.configService),
+            ignoreExpiration: true,
           });
-          await this.prisma.authToken.updateMany({
-            where: {
-              userId: payload.sub,
-              revokedAt: null,
-              type: 'REFRESH_TOKEN',
-            },
-            data: { revokedAt: new Date() },
-          });
-          this.revokeDevRefreshTokens(payload.sub);
+          if (payload?.sub && payload?.sessionId) {
+            await this.prisma.userDevice.updateMany({
+              where: { userId: payload.sub, sessionToken: payload.sessionId },
+              data: { sessionToken: null },
+            });
+            await this.prisma.authToken.updateMany({
+              where: {
+                userId: payload.sub,
+                revokedAt: null,
+                type: 'REFRESH_TOKEN',
+              },
+              data: { revokedAt: new Date() },
+            });
+            this.revokeDevRefreshTokens(payload.sub);
+          }
+        } catch (err: unknown) {
+          this.logger.warn(`Lỗi logout device: ${(err as Error)?.message}`);
         }
-      } catch (err: unknown) {
-        this.logger.warn(`Lỗi logout device: ${(err as Error)?.message}`);
       }
     }
 
@@ -2019,31 +2019,6 @@ async updateProfile(
     }
   }
 
-  async extractSessionInfo(
-    authorization?: string,
-  ): Promise<{ userId: string; sessionId?: string }> {
-    if (!authorization) {
-      throw new UnauthorizedException('Thiếu mã token xác thực.');
-    }
-    const token = authorization.replace(/^Bearer\s+/i, '').trim();
-    const secret =
-      this.configService.get<string>('JWT_SECRET') ??
-      'tku-learning-platform-secret-jwt-key-2026';
-
-    try {
-      const payload = await this.jwtService.verifyAsync<{
-        sub?: string;
-        sessionId?: string;
-      }>(token, { secret });
-      if (!payload?.sub) {
-        throw new UnauthorizedException('Token không hợp lệ.');
-      }
-      return { userId: payload.sub, sessionId: payload.sessionId };
-    } catch {
-      throw new UnauthorizedException('Phiên đăng nhập đã hết hạn.');
-    }
-  }
-
   computeHasPassword(passwordHash?: string | null): boolean {
     if (!passwordHash) return false;
     const trimmed = passwordHash.trim();
@@ -2159,7 +2134,6 @@ async updateProfile(
         where: { id: userId },
       });
     } catch {
-      // Prisma query fallback
     }
 
     const avatarUrl = await this.cloudinaryService.uploadImage(file, 'avatars');
@@ -2205,28 +2179,5 @@ async updateProfile(
         createdAt: updated.createdAt,
       },
     };
-  }
-
-  async extractUserIdFromHeader(authorization?: string): Promise<string> {
-    if (!authorization?.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để thực hiện thao tác này.');
-    }
-    const token = authorization.slice(7).trim();
-    const secret =
-      this.configService.get<string>('JWT_SECRET') ??
-      'tku-learning-platform-secret-jwt-key-2026';
-
-    try {
-      const payload = await this.jwtService.verifyAsync<{
-        sub?: string;
-        role?: string;
-      }>(token, { secret });
-      if (!payload?.sub) {
-        throw new UnauthorizedException('Token không hợp lệ.');
-      }
-      return payload.sub;
-    } catch {
-      throw new UnauthorizedException('Phiên đăng nhập đã hết hạn.');
-    }
   }
 }

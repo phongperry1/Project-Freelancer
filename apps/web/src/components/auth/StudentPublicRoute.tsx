@@ -2,13 +2,14 @@ import React, { useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/useAuth';
 import { toast } from '../../context/useToast';
+import { LoadingSpinner } from '../common/LoadingSpinner';
 
 interface StudentPublicRouteProps {
   children: React.ReactNode;
 }
 
 export const StudentPublicRoute: React.FC<StudentPublicRouteProps> = ({ children }) => {
-  const { user, token } = useAuth();
+  const { user, token, isLoading } = useAuth();
   const isActuallyAuthenticated = Boolean(token && user);
   const userRole = user?.role;
 
@@ -21,6 +22,10 @@ export const StudentPublicRoute: React.FC<StudentPublicRouteProps> = ({ children
       }
     }
   }, [isActuallyAuthenticated, userRole]);
+
+  if (isLoading) {
+    return <LoadingSpinner />;
+  }
 
   if (isActuallyAuthenticated && userRole === 'ADMIN') {
     return <Navigate to="/admin" replace />;
