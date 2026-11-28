@@ -6,11 +6,8 @@ import {
   Delete,
   Param,
   Body,
-  Headers,
   HttpCode,
   HttpStatus,
-  UnauthorizedException,
-  ForbiddenException,
   BadRequestException,
   UseInterceptors,
   UploadedFile,
@@ -24,10 +21,8 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { JwtService } from '@nestjs/jwt';
 import { JwtAuthGuard, RolesGuard } from '../auth/guards/index.js';
-import { Roles } from '../auth/decorators/index.js';
-import { ConfigService } from '@nestjs/config';
+import { CurrentUser, Roles, type RequestUser } from '../auth/decorators/index.js';
 
 import {
   CloudinaryService,
@@ -51,37 +46,8 @@ import {
 export class LecturerController {
   constructor(
     private readonly lecturerService: LecturerService,
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
     private readonly cloudinaryService: CloudinaryService,
   ) {}
-
-  private verifyLecturer(
-    authorization?: string,
-  ): { userId: string; role: string } {
-    if (!authorization) {
-      throw new UnauthorizedException('Thiếu mã token xác thực.');
-    }
-
-    const token = authorization.replace(/^Bearer\s+/i, '').trim();
-    if (!token) {
-      throw new UnauthorizedException('Token không hợp lệ.');
-    }
-
-    // Do JwtAuthGuard và RolesGuard đã xác thực chữ ký và kiểm tra DB,
-    // ta chỉ cần decode payload nhanh chóng mà không cần tính lại mã hash
-    const payload = this.jwtService.decode(token) as { sub?: string; role?: string } | null;
-
-    if (!payload?.sub) {
-      throw new UnauthorizedException('Token không hợp lệ.');
-    }
-
-    if (payload.role !== 'TEACHER') {
-      throw new ForbiddenException('Chỉ tài khoản Giảng viên mới có quyền truy cập vào Không gian Giảng viên.');
-    }
-
-    return { userId: payload.sub, role: 'TEACHER' };
-  }
 
   @Get('courses')
   @HttpCode(HttpStatus.OK)
@@ -94,10 +60,9 @@ export class LecturerController {
     description: 'Danh sách khóa học và các chỉ số thống kê phân công.',
   })
   async getAssignedCourses(
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ): Promise<LecturerCoursesResponse> {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.getAssignedCourses(userId, role);
+    return this.lecturerService.getAssignedCourses(user.id, user.role);
   }
 
   @Get('courses/:id')
@@ -112,10 +77,9 @@ export class LecturerController {
   })
   async getCourseDetail(
     @Param('id') courseId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ): Promise<LecturerCourseItem> {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.getCourseDetail(userId, courseId, role);
+    return this.lecturerService.getCourseDetail(user.id, courseId, user.role);
   }
 
   @Get('courses/:id/students')
@@ -130,10 +94,9 @@ export class LecturerController {
   })
   async getCourseStudents(
     @Param('id') courseId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.getCourseStudents(userId, courseId, role);
+    return this.lecturerService.getCourseStudents(user.id, courseId, user.role);
   }
 
   @Get('students')
@@ -147,11 +110,10 @@ export class LecturerController {
     description: 'Danh sách học sinh kèm tiến độ học tập, bài tập đã làm và tỷ lệ hoàn thành.',
   })
   async getMonitoredStudents(
+    @CurrentUser() user: RequestUser,
     @Query('courseId') courseId?: string,
-    @Headers('authorization') authorization?: string,
   ): Promise<MonitoredStudentsResponse> {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.getMonitoredStudents(userId, role, courseId);
+    return this.lecturerService.getMonitoredStudents(user.id, user.role, courseId);
   }
 
   @Get('students/:studentId/progress')
@@ -167,17 +129,16 @@ export class LecturerController {
   async getStudentProgress(
     @Param('studentId') studentId: string,
     @Query('courseId') courseId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ): Promise<StudentProgressDetailResponse> {
     if (!courseId) {
       throw new BadRequestException('Vui lòng cung cấp mã khóa học (courseId).');
     }
-    const { userId, role } = await this.verifyLecturer(authorization);
     return this.lecturerService.getStudentProgress(
-      userId,
+      user.id,
       studentId,
       courseId,
-      role,
+      user.role,
     );
   }
 
@@ -191,11 +152,8 @@ export class LecturerController {
     status: 200,
     description: 'Dữ liệu tổng quan và tiến trình khóa học giảng viên.',
   })
-  async getDashboardData(
-    @Headers('authorization') authorization?: string,
-  ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.getDashboardData(userId, role);
+  async getDashboardData(@CurrentUser() user: RequestUser) {
+    return this.lecturerService.getDashboardData(user.id, user.role);
   }
 
   @Post('courses/:id/chapters')
@@ -205,10 +163,9 @@ export class LecturerController {
   async addChapter(
     @Param('id') courseId: string,
     @Body() body: { title: string },
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.addChapter(userId, courseId, role, body?.title);
+    return this.lecturerService.addChapter(user.id, courseId, user.role, body?.title);
   }
 
   @Put('chapters/:id')
@@ -218,13 +175,12 @@ export class LecturerController {
   async updateChapter(
     @Param('id') chapterId: string,
     @Body() body: { title: string },
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
     return this.lecturerService.updateChapter(
-      userId,
+      user.id,
       chapterId,
-      role,
+      user.role,
       body?.title,
     );
   }
@@ -235,10 +191,9 @@ export class LecturerController {
   @ApiOperation({ summary: 'Xóa chương học' })
   async deleteChapter(
     @Param('id') chapterId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.deleteChapter(userId, chapterId, role);
+    return this.lecturerService.deleteChapter(user.id, chapterId, user.role);
   }
 
   @Post('chapters/:id/lessons')
@@ -253,10 +208,9 @@ export class LecturerController {
       content?: string;
       videoUrl?: string;
     },
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.addLesson(userId, chapterId, role, body);
+    return this.lecturerService.addLesson(user.id, chapterId, user.role, body);
   }
 
   @Put('lessons/:id')
@@ -271,10 +225,9 @@ export class LecturerController {
       content?: string;
       videoUrl?: string;
     },
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.updateLesson(userId, lessonId, role, body);
+    return this.lecturerService.updateLesson(user.id, lessonId, user.role, body);
   }
 
   @Delete('lessons/:id')
@@ -283,10 +236,9 @@ export class LecturerController {
   @ApiOperation({ summary: 'Xóa bài học' })
   async deleteLesson(
     @Param('id') lessonId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.deleteLesson(userId, lessonId, role);
+    return this.lecturerService.deleteLesson(user.id, lessonId, user.role);
   }
 
   @Post('upload/video')
@@ -294,11 +246,7 @@ export class LecturerController {
   @UseInterceptors(FileInterceptor('video'))
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Tải lên video bài giảng lên Cloudinary' })
-  async uploadVideo(
-    @UploadedFile() file: UploadedFileDto,
-    @Headers('authorization') authorization?: string,
-  ): Promise<{ url: string }> {
-    await this.verifyLecturer(authorization);
+  async uploadVideo(@UploadedFile() file: UploadedFileDto): Promise<{ url: string }> {
     const url = await this.cloudinaryService.uploadVideo(file, 'lessons');
     return { url };
   }
@@ -310,9 +258,7 @@ export class LecturerController {
   @ApiOperation({ summary: 'Tải lên hình ảnh lời giải bài tập / đề thi lên Cloudinary' })
   async uploadSolutionFile(
     @UploadedFile() file: UploadedFileDto,
-    @Headers('authorization') authorization?: string,
   ): Promise<{ url: string }> {
-    await this.verifyLecturer(authorization);
     if (!file) {
       throw new BadRequestException('Vui lòng chọn tệp hình ảnh hoặc tài liệu PDF lời giải.');
     }
@@ -327,18 +273,12 @@ export class LecturerController {
   @ApiOperation({ summary: 'Tải lên tài liệu hoặc slide bài giảng lên Cloudinary' })
   async uploadDocument(
     @UploadedFile() file: UploadedFileDto,
-    @Headers('authorization') authorization?: string,
   ): Promise<{ url: string; originalname: string }> {
-    await this.verifyLecturer(authorization);
     if (!file) {
       throw new BadRequestException('Vui lòng chọn tệp tài liệu để tải lên.');
     }
     return this.cloudinaryService.uploadDocument(file, 'documents');
   }
-
-  // ============================================================
-  // ASSESSMENT & ASSIGNMENT ENDPOINTS
-  // ============================================================
 
   @Get('assessments')
   @HttpCode(HttpStatus.OK)
@@ -346,11 +286,10 @@ export class LecturerController {
   @ApiOperation({ summary: 'Lấy danh sách bài tập / bài kiểm tra của giảng viên' })
   @ApiResponse({ status: 200, description: 'Danh sách bài tập.' })
   async getAssessments(
+    @CurrentUser() user: RequestUser,
     @Query('courseId') courseId?: string,
-    @Headers('authorization') authorization?: string,
   ): Promise<LecturerAssessmentItem[]> {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.getAssessments(userId, role, courseId);
+    return this.lecturerService.getAssessments(user.id, user.role, courseId);
   }
 
   @Get('assessments/:id')
@@ -360,10 +299,9 @@ export class LecturerController {
   @ApiResponse({ status: 200, description: 'Chi tiết bài tập và danh sách câu hỏi.' })
   async getAssessmentDetail(
     @Param('id') assessmentId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ): Promise<LecturerAssessmentItem> {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.getAssessmentById(userId, assessmentId, role);
+    return this.lecturerService.getAssessmentById(user.id, assessmentId, user.role);
   }
 
   @Get('assessments/:id/results')
@@ -373,10 +311,9 @@ export class LecturerController {
   @ApiResponse({ status: 200, description: 'Dữ liệu kết quả bài làm và thống kê.' })
   async getAssessmentResults(
     @Param('id') assessmentId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.getAssessmentResults(userId, assessmentId, role);
+    return this.lecturerService.getAssessmentResults(user.id, assessmentId, user.role);
   }
 
   @Put('submissions/:id/feedback')
@@ -387,14 +324,13 @@ export class LecturerController {
   async saveSubmissionFeedback(
     @Param('id') submissionId: string,
     @Body() body: { feedback: string },
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
     return this.lecturerService.saveSubmissionFeedback(
-      userId,
+      user.id,
       submissionId,
       body?.feedback ?? '',
-      role,
+      user.role,
     );
   }
 
@@ -405,10 +341,9 @@ export class LecturerController {
   @ApiResponse({ status: 201, description: 'Bài tập đã được tạo thành công.' })
   async createAssessment(
     @Body() body: CreateAssessmentDto,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ): Promise<LecturerAssessmentItem> {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.createAssessment(userId, body, role);
+    return this.lecturerService.createAssessment(user.id, body, user.role);
   }
 
   @Put('assessments/:id')
@@ -419,10 +354,9 @@ export class LecturerController {
   async updateAssessment(
     @Param('id') assessmentId: string,
     @Body() body: UpdateAssessmentDto,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ): Promise<LecturerAssessmentItem> {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.updateAssessment(userId, assessmentId, body, role);
+    return this.lecturerService.updateAssessment(user.id, assessmentId, body, user.role);
   }
 
   @Delete('assessments/:id')
@@ -432,10 +366,9 @@ export class LecturerController {
   @ApiResponse({ status: 200, description: 'Xóa bài tập thành công.' })
   async deleteAssessment(
     @Param('id') assessmentId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ): Promise<{ success: boolean }> {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.deleteAssessment(userId, assessmentId, role);
+    return this.lecturerService.deleteAssessment(user.id, assessmentId, user.role);
   }
 
   @Post('assessments/:id/notify')
@@ -446,10 +379,9 @@ export class LecturerController {
   async notifyAssessment(
     @Param('id') assessmentId: string,
     @Body() body: { targetStudentIds?: string[]; force?: boolean; customMessage?: string },
-    @Headers('authorization') authorization?: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.notifyStudentsAboutAssessment(assessmentId, userId, role, body);
+    return this.lecturerService.notifyStudentsAboutAssessment(assessmentId, user.id, user.role, body);
   }
 
   @Get('discussions')
@@ -458,13 +390,12 @@ export class LecturerController {
   @ApiOperation({ summary: 'Lấy danh sách các câu hỏi thảo luận của học sinh trong các khóa học do giảng viên phụ trách' })
   @ApiResponse({ status: 200, description: 'Danh sách thảo luận kèm thống kê.' })
   async getDiscussions(
+    @CurrentUser() user: RequestUser,
     @Query('courseId') courseId?: string,
     @Query('status') status?: 'ALL' | 'UNANSWERED' | 'ANSWERED',
     @Query('search') search?: string,
-    @Headers('authorization') authorization?: string,
   ) {
-    const { userId, role } = await this.verifyLecturer(authorization);
-    return this.lecturerService.getLecturerDiscussions(userId, role, {
+    return this.lecturerService.getLecturerDiscussions(user.id, user.role, {
       courseId,
       status,
       search,

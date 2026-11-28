@@ -7,6 +7,7 @@ export interface RequestUser {
   fullName: string;
   status: string;
   avatarUrl?: string | null;
+  sessionId?: string;
 }
 
 export const CurrentUser = createParamDecorator(

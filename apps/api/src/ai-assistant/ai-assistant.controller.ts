@@ -6,9 +6,8 @@ import {
   Param,
   Body,
   Query,
-  Headers,
-  UnauthorizedException,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -17,50 +16,18 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
 
 import { AiAssistantService } from './ai-assistant.service.js';
 import { AskAiQuestionDto } from './dto/ask-ai-question.dto.js';
+import { JwtAuthGuard, RolesGuard } from '../auth/guards/index.js';
+import { CurrentUser, Roles } from '../auth/decorators/index.js';
 
 @ApiTags('AI Learning Assistant')
 @Controller('api/v1/courses/:courseId/lessons/:lessonId/ai')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('STUDENT')
 export class AiAssistantController {
-  constructor(
-    private readonly aiAssistantService: AiAssistantService,
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
-  ) {}
-
-  /**
-   * Helper xác thực token và trích xuất ID học sinh
-   */
-  private async getStudentIdFromHeader(authorization?: string): Promise<string> {
-    if (!authorization) {
-      throw new UnauthorizedException('Vui lòng đăng nhập để sử dụng Trợ lý Gia sư AI.');
-    }
-
-    const token = authorization.replace(/^Bearer\s+/i, '').trim();
-    if (!token) {
-      throw new UnauthorizedException('Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
-    }
-
-    const secret =
-      this.configService.get<string>('JWT_SECRET') ??
-      'tku-learning-platform-secret-jwt-key-2026';
-
-    try {
-      const payload = await this.jwtService.verifyAsync<{ sub?: string }>(token, {
-        secret,
-      });
-      if (!payload?.sub) {
-        throw new UnauthorizedException('Không thể xác thực danh tính người dùng.');
-      }
-      return payload.sub;
-    } catch {
-      throw new UnauthorizedException('Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
-    }
-  }
+  constructor(private readonly aiAssistantService: AiAssistantService) {}
 
   @Get('sessions')
   @ApiBearerAuth('JWT')
@@ -69,13 +36,13 @@ export class AiAssistantController {
   @ApiParam({ name: 'lessonId', description: 'Mã UUID bài học' })
   @ApiResponse({ status: 200, description: 'Danh sách các phiên trò chuyện' })
   @ApiResponse({ status: 401, description: 'Chưa đăng nhập' })
+  @ApiResponse({ status: 403, description: 'Chưa ghi danh khóa học hoặc không có quyền' })
   @ApiResponse({ status: 404, description: 'Không tìm thấy bài học' })
   async getLessonAiSessions(
     @Param('courseId', ParseUUIDPipe) courseId: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
     return this.aiAssistantService.getLessonAiSessions(courseId, lessonId, studentId);
   }
 
@@ -86,14 +53,14 @@ export class AiAssistantController {
   @ApiParam({ name: 'lessonId', description: 'Mã UUID bài học' })
   @ApiResponse({ status: 200, description: 'Lịch sử đoạn chat theo thứ tự thời gian tăng dần' })
   @ApiResponse({ status: 401, description: 'Chưa đăng nhập' })
+  @ApiResponse({ status: 403, description: 'Chưa ghi danh khóa học hoặc không có quyền' })
   @ApiResponse({ status: 404, description: 'Không tìm thấy bài học' })
   async getLessonAiHistory(
     @Param('courseId', ParseUUIDPipe) courseId: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
+    @CurrentUser('id') studentId: string,
     @Query('sessionId') sessionId?: string,
-    @Headers('authorization') authorization?: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
     return this.aiAssistantService.getLessonAiHistory(courseId, lessonId, studentId, sessionId);
   }
 
@@ -106,14 +73,14 @@ export class AiAssistantController {
   @ApiParam({ name: 'lessonId', description: 'Mã UUID bài học' })
   @ApiResponse({ status: 201, description: 'Câu trả lời sư phạm kèm lưu vết CSDL' })
   @ApiResponse({ status: 401, description: 'Chưa đăng nhập' })
+  @ApiResponse({ status: 403, description: 'Chưa ghi danh khóa học hoặc không có quyền' })
   @ApiResponse({ status: 404, description: 'Không tìm thấy bài học' })
   async askAiAssistant(
     @Param('courseId', ParseUUIDPipe) courseId: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @Body() dto: AskAiQuestionDto,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
     return this.aiAssistantService.askAiAssistant(
       courseId,
       lessonId,
@@ -131,14 +98,14 @@ export class AiAssistantController {
   @ApiParam({ name: 'sessionId', description: 'Mã định danh phiên chat' })
   @ApiResponse({ status: 200, description: 'Xóa phiên chat thành công' })
   @ApiResponse({ status: 401, description: 'Chưa đăng nhập' })
+  @ApiResponse({ status: 403, description: 'Chưa ghi danh khóa học hoặc không có quyền' })
   @ApiResponse({ status: 404, description: 'Không tìm thấy bài học' })
   async deleteLessonAiSession(
     @Param('courseId', ParseUUIDPipe) courseId: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @Param('sessionId') sessionId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
     return this.aiAssistantService.deleteLessonAiSession(courseId, lessonId, studentId, sessionId);
   }
 
@@ -149,13 +116,13 @@ export class AiAssistantController {
   @ApiParam({ name: 'lessonId', description: 'Mã UUID bài học' })
   @ApiResponse({ status: 200, description: 'Xóa lịch sử thành công' })
   @ApiResponse({ status: 401, description: 'Chưa đăng nhập' })
+  @ApiResponse({ status: 403, description: 'Chưa ghi danh khóa học hoặc không có quyền' })
   @ApiResponse({ status: 404, description: 'Không tìm thấy bài học' })
   async clearLessonAiHistory(
     @Param('courseId', ParseUUIDPipe) courseId: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
-    @Headers('authorization') authorization?: string,
+    @CurrentUser('id') studentId: string,
   ) {
-    const studentId = await this.getStudentIdFromHeader(authorization);
     return this.aiAssistantService.clearLessonAiHistory(courseId, lessonId, studentId);
   }
 }
