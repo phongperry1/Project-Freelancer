@@ -85,6 +85,15 @@ export interface AssignmentItem {
   assignSettings?: AssignSettings;
 }
 
+export function isUuid(val?: string | null): val is string {
+  return Boolean(
+    val &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        val,
+      ),
+  );
+}
+
 export function distributeScoresEqually(
   questions: QuestionItem[],
   totalTarget = 10,
@@ -218,12 +227,14 @@ export interface StudentProgressDetailResponse {
   };
   chapters: ChapterProgressItem[];
   assessments: AssessmentProgressItem[];
+  teacherNote?: string;
 }
 
 export interface StudentSubmissionAnswer {
   questionId: string;
   questionNumber: number;
   questionContent: string;
+  questionType?: QuestionType;
   selectedOptionId?: string | null;
   selectedOptionContent?: string | null;
   correctOptionId?: string | null;
@@ -672,6 +683,7 @@ class LecturerService {
     submittedCount?: number;
     startDate?: string | null;
     dueDate?: string | null;
+    assignSettings?: AssignSettings | null;
     createdAt?: string;
     updatedAt?: string;
     questions?: Array<{
@@ -737,6 +749,7 @@ class LecturerService {
       createdAt: item.createdAt || new Date().toISOString(),
       updatedAt: item.updatedAt || new Date().toISOString(),
       questions,
+      ...(item.assignSettings ? { assignSettings: item.assignSettings } : {}),
     };
   }
 
@@ -832,7 +845,12 @@ class LecturerService {
 
   async saveAssessment(
     assignment: AssignmentItem,
-    options?: { notifyStudents?: boolean; targetStudentIds?: string[] },
+    options?: {
+      notifyStudents?: boolean;
+      targetStudentIds?: string[];
+      keepalive?: boolean;
+      skipQuestions?: boolean;
+    },
   ): Promise<AssignmentItem> {
     const payload = {
       title: assignment.title.trim(),
@@ -842,21 +860,30 @@ class LecturerService {
       durationMinutes: assignment.durationMinutes,
       startDate: assignment.startDate,
       dueDate: assignment.dueDate,
+      ...(assignment.assignSettings !== undefined
+        ? { assignSettings: assignment.assignSettings }
+        : {}),
       notifyStudents: options?.notifyStudents,
       targetStudentIds: options?.targetStudentIds,
-      questions: assignment.questions.map((q, idx) => ({
-        content: q.content,
-        type: q.type,
-        score: Number(q.score) || 1,
-        sortOrder: idx + 1,
-        solutionText: q.solutionText || null,
-        solutionFileUrl: q.solutionFileUrl || null,
-        options: q.options.map((opt, optIdx) => ({
-          content: opt.content,
-          isCorrect: Boolean(opt.isCorrect),
-          sortOrder: optIdx + 1,
-        })),
-      })),
+      ...(options?.skipQuestions
+        ? {}
+        : {
+            questions: assignment.questions.map((q, idx) => ({
+              ...(isUuid(q.id) ? { id: q.id } : {}),
+              content: q.content,
+              type: q.type,
+              score: Number(q.score) || 1,
+              sortOrder: idx + 1,
+              solutionText: q.solutionText || null,
+              solutionFileUrl: q.solutionFileUrl || null,
+              options: q.options.map((opt, optIdx) => ({
+                ...(isUuid(opt.id) ? { id: opt.id } : {}),
+                content: opt.content,
+                isCorrect: Boolean(opt.isCorrect),
+                sortOrder: optIdx + 1,
+              })),
+            })),
+          }),
     };
 
     const updated = await this.requestLecturerJson<Parameters<LecturerService['mapApiToAssignment']>[0]>(
@@ -864,6 +891,7 @@ class LecturerService {
       {
         method: 'PUT',
         body: JSON.stringify(payload),
+        ...(options?.keepalive ? { keepalive: true } : {}),
       },
       'Không thể lưu bài tập.',
       1,
@@ -985,6 +1013,43 @@ class LecturerService {
       )}/progress?courseId=${encodeURIComponent(courseId)}`,
       { method: 'GET' },
       'Không thể tải tiến độ học tập của học sinh.',
+    );
+  }
+
+  async saveStudentProgressNote(
+    studentId: string,
+    courseId: string,
+    note: string,
+  ): Promise<{ success: boolean; teacherNote: string }> {
+    return this.requestLecturerJson<{ success: boolean; teacherNote: string }>(
+      `${API_BASE_URL}/lecturer/students/${encodeURIComponent(studentId)}/progress-note`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ courseId, note }),
+      },
+      'Không thể lưu nhận xét học sinh.',
+      1,
+    );
+  }
+
+  async gradeSubmission(
+    submissionId: string,
+    grades: Array<{ questionId: string; score: number }>,
+    feedback: string,
+  ): Promise<{ success: boolean; submissionId: string; score: number; feedback: string }> {
+    return this.requestLecturerJson<{
+      success: boolean;
+      submissionId: string;
+      score: number;
+      feedback: string;
+    }>(
+      `${API_BASE_URL}/lecturer/submissions/${submissionId}/grade`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ grades, feedback: feedback.trim() }),
+      },
+      'Không thể lưu điểm và lời phê.',
+      1,
     );
   }
 

@@ -209,26 +209,3 @@
   flex-shrink: 0;
 }
 
-/* Nút đặt lại bộ lọc nhanh */
-.tku-filter-reset-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px dashed #cbd5e1;
-  background-color: #ffffff;
-  color: #64748b;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.tku-filter-reset-btn:hover {
-  border-color: #ef4444;
-  color: #ef4444;
-  background-color: #fef2f2;
-}
-

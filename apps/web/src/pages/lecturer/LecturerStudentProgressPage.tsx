@@ -217,12 +217,12 @@ export const LecturerStudentProgressPage: React.FC = () => {
           setExpandedChapters(map);
         }
 
-        // Load saved notes for this student
-        const saved =
+        // Load saved notes from database (fallback to legacy localStorage if not yet synced)
+        const legacyLocal =
           localStorage.getItem(
             `tku_progress_note_${paramStudentId}_${activeCourseId}`,
           ) || '';
-        setStudentNote(saved);
+        setStudentNote(data?.teacherNote || legacyLocal);
       })
       .catch((err) => {
         if (!isMounted) return;
@@ -267,21 +267,40 @@ export const LecturerStudentProgressPage: React.FC = () => {
     }));
   }, []);
 
-  const handleSaveNote = useCallback(() => {
+  const handleSaveNote = useCallback(async () => {
     if (!paramStudentId || !activeCourseId) return;
     setIsSavingNote(true);
+    const cacheKey = `${paramStudentId}_${activeCourseId}`;
     try {
-      localStorage.setItem(
-        `tku_progress_note_${paramStudentId}_${activeCourseId}`,
-        studentNote.trim(),
+      const res = await lecturerService.saveStudentProgressNote(
+        paramStudentId,
+        activeCourseId,
+        studentNote,
       );
-      setTimeout(() => {
-        setIsSavingNote(false);
-        toast.success('Đã lưu nhận xét học sinh thành công!');
-      }, 350);
-    } catch {
+      setStudentNote(res.teacherNote);
+      setProgressCache((prev) => {
+        const existing = prev[cacheKey];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          [cacheKey]: { ...existing, teacherNote: res.teacherNote },
+        };
+      });
+      try {
+        localStorage.setItem(
+          `tku_progress_note_${paramStudentId}_${activeCourseId}`,
+          res.teacherNote,
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+      toast.success('Đã lưu nhận xét học sinh lên hệ thống!');
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Không thể lưu nhận xét học sinh.',
+      );
+    } finally {
       setIsSavingNote(false);
-      toast.error('Không thể lưu nhận xét.');
     }
   }, [paramStudentId, activeCourseId, studentNote]);
 

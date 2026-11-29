@@ -1,10 +1,39 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { Menu, X, LogOut } from 'lucide-react';
 import { MAIN_NAV_ITEMS } from '../../data/navigation.data';
 import { useAuth } from '../../context/useAuth';
 import { toast } from '../../context/useToast';
+import { preloadRoute } from '../../utils/routePreload';
 import { NotificationDropdown } from './NotificationDropdown';
+
+const NAV_ACTIVE_PREFIXES: Record<string, readonly string[]> = {
+  'nav-courses': ['/courses', '/my-courses'],
+  'nav-lessons': ['/lessons', '/lectures'],
+  'nav-roadmap': ['/roadmap', '/lo-trinh'],
+  'nav-qa': ['/qa', '/hoi-dap'],
+  'nav-notifications': ['/notifications', '/thong-bao'],
+  'nav-support': ['/support', '/ho-tro'],
+};
+
+const isNavItemActive = (
+  itemId: string,
+  href: string,
+  pathname: string,
+  hash: string,
+): boolean => {
+  if (itemId === 'nav-home') {
+    return pathname === '/' && !hash;
+  }
+  const prefixes = NAV_ACTIVE_PREFIXES[itemId];
+  if (prefixes) {
+    return prefixes.some((prefix) => pathname.startsWith(prefix));
+  }
+  if (href.startsWith('/#')) {
+    return pathname === '/' && hash === href.replace('/', '');
+  }
+  return false;
+};
 
 export const Navbar: React.FC = () => {
   const navigate = useNavigate();
@@ -25,46 +54,11 @@ export const Navbar: React.FC = () => {
   const loginLink = `/login${authRedirectQuery}`;
   const registerLink = `/register${authRedirectQuery}`;
 
-  const isNavActive = useCallback(
-    (itemId: string, href: string) => {
-      if (itemId === 'nav-courses') {
-        return (
-          location.pathname.startsWith('/courses') ||
-          location.pathname === '/my-courses'
-        );
-      }
-      if (itemId === 'nav-lessons') {
-        return (
-          location.pathname.startsWith('/lessons') ||
-          location.pathname.startsWith('/lectures')
-        );
-      }
-      if (itemId === 'nav-roadmap') {
-        return (
-          location.pathname.startsWith('/roadmap') ||
-          location.pathname.startsWith('/lo-trinh')
-        );
-      }
-      if (itemId === 'nav-qa') {
-        return (
-          location.pathname.startsWith('/qa') ||
-          location.pathname.startsWith('/hoi-dap')
-        );
-      }
-      if (itemId === 'nav-support') {
-        return (
-          location.pathname.startsWith('/support') ||
-          location.pathname.startsWith('/ho-tro')
-        );
-      }
-      if (itemId === 'nav-home') {
-        return location.pathname === '/' && !location.hash;
-      }
-      if (href.startsWith('/#')) {
-        return location.pathname === '/' && location.hash === href.replace('/', '');
-      }
-      return false;
-    },
+  const activeNavId = useMemo(
+    () =>
+      MAIN_NAV_ITEMS.find((item) =>
+        isNavItemActive(item.id, item.href, location.pathname, location.hash),
+      )?.id ?? null,
     [location.pathname, location.hash],
   );
 
@@ -122,7 +116,7 @@ export const Navbar: React.FC = () => {
 
         <nav className="tku-nav-menu" aria-label="Điều hướng chính">
           {MAIN_NAV_ITEMS.map((item) => {
-            const active = isNavActive(item.id, item.href);
+            const active = item.id === activeNavId;
             if (item.href.startsWith('/#')) {
               return (
                 <a
@@ -145,6 +139,9 @@ export const Navbar: React.FC = () => {
               <Link
                 key={item.id}
                 to={item.href}
+                onMouseEnter={() => preloadRoute(item.href)}
+                onMouseDown={() => preloadRoute(item.href)}
+                onFocus={() => preloadRoute(item.href)}
                 className={`tku-nav-item ${active ? 'is-active' : ''}`}
               >
                 {item.label}
@@ -154,45 +151,47 @@ export const Navbar: React.FC = () => {
         </nav>
 
         <div className="tku-nav-actions">
-          <NotificationDropdown />
-
           {isAuthenticated && user ? (
-            <div className="tku-user-profile">
-              <Link
-                to="/profile"
-                className="tku-user-chip"
-                title="Hồ sơ cá nhân"
-              >
-                <div className="tku-user-avatar">
-                  <img
-                    src={user.avatarUrl || DEFAULT_AVATAR}
-                    alt={user.fullName}
-                    className="tku-user-avatar-img"
-                    referrerPolicy="no-referrer"
-                    onError={handleAvatarError}
-                  />
-                </div>
-                <span className="tku-user-name">{user.fullName}</span>
-              </Link>
-              {user.role === 'ADMIN' && (
+            <>
+              <NotificationDropdown />
+              <span className="tku-nav-divider" aria-hidden="true" />
+              <div className="tku-user-profile">
                 <Link
-                  to="/admin"
-                  className="tku-btn tku-btn--outline"
-                  style={{ padding: '6px 14px', fontSize: '13px' }}
+                  to="/profile"
+                  className="tku-user-chip"
+                  title="Hồ sơ cá nhân"
                 >
-                  Trang quản trị
+                  <div className="tku-user-avatar">
+                    <img
+                      src={user.avatarUrl || DEFAULT_AVATAR}
+                      alt={user.fullName}
+                      className="tku-user-avatar-img"
+                      referrerPolicy="no-referrer"
+                      onError={handleAvatarError}
+                    />
+                  </div>
+                  <span className="tku-user-name">{user.fullName}</span>
                 </Link>
-              )}
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="tku-logout-btn"
-                title="Đăng xuất khỏi hệ thống"
-              >
-                <LogOut size={16} />
-                <span>Đăng xuất</span>
-              </button>
-            </div>
+                {user.role === 'ADMIN' && (
+                  <Link
+                    to="/admin"
+                    className="tku-btn tku-btn--outline"
+                    style={{ padding: '6px 14px', fontSize: '13px' }}
+                  >
+                    Trang quản trị
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="tku-logout-btn"
+                  title="Đăng xuất khỏi hệ thống"
+                >
+                  <LogOut size={15} />
+                  <span>Đăng xuất</span>
+                </button>
+              </div>
+            </>
           ) : (
             <>
               <Link to={loginLink} className="tku-btn tku-btn--outline">
@@ -220,7 +219,7 @@ export const Navbar: React.FC = () => {
         <div className="tku-mobile-drawer">
           <nav className="tku-mobile-nav">
             {MAIN_NAV_ITEMS.map((item) => {
-              const active = isNavActive(item.id, item.href);
+              const active = item.id === activeNavId;
               if (item.href.startsWith('/#')) {
                 return (
                   <a
@@ -245,6 +244,7 @@ export const Navbar: React.FC = () => {
                 <Link
                   key={item.id}
                   to={item.href}
+                  onMouseDown={() => preloadRoute(item.href)}
                   onClick={() => setMobileMenuOpen(false)}
                   className={`tku-mobile-nav-item ${active ? 'is-active' : ''}`}
                 >

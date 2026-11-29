@@ -13,8 +13,6 @@ import {
   Loader2,
   Sparkles,
 } from 'lucide-react';
-import { Navbar } from '../../components/common/Navbar';
-import { Footer } from '../../components/common/Footer';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
 import { authService } from '../../services/auth.service';
@@ -286,7 +284,6 @@ export const ProfilePage: React.FC = () => {
   if (!isAuthenticated || !user) {
     return (
       <div className="tku-profile-page-wrapper">
-        <Navbar />
         <main className="tku-profile-page-main">
           <div className="tku-profile-content-container" style={{ textAlign: 'center', padding: '90px 20px' }}>
             <div
@@ -341,15 +338,12 @@ export const ProfilePage: React.FC = () => {
             </div>
           </div>
         </main>
-        <Footer />
       </div>
     );
   }
 
   return (
     <div className="tku-profile-page-wrapper">
-      <Navbar />
-
       <main className="tku-profile-page-main">
         {/* =================================================================
             1. ACADEMIC HERO BANNER (ĐỒNG BỘ CHUẨN DESIGN SYSTEM TKU)
@@ -406,8 +400,6 @@ export const ProfilePage: React.FC = () => {
           </div>
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 };

@@ -11,6 +11,7 @@ import {
   ToggleLeft,
   AlignLeft,
   AlertCircle,
+  AlertTriangle,
   Loader2,
   Upload,
   Image as ImageIcon,
@@ -28,6 +29,7 @@ import * as XLSX from 'xlsx';
 import {
   lecturerService,
   distributeScoresEqually,
+  isUuid,
   type AssignmentItem,
   type QuestionItem,
   type QuestionType,
@@ -58,6 +60,24 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const isDirtyRef = useRef(false);
   const assignmentRef = useRef<AssignmentItem | null>(null);
+  const activeQuestionIdRef = useRef<string>('');
+
+  useEffect(() => {
+    activeQuestionIdRef.current = activeQuestionId;
+  }, [activeQuestionId]);
+
+  const syncSavedAssessment = useCallback((saved: AssignmentItem | null) => {
+    if (!saved || isDirtyRef.current) return;
+    const prevQuestions = assignmentRef.current?.questions || [];
+    const activeIdx = prevQuestions.findIndex(
+      (q) => q.id === activeQuestionIdRef.current,
+    );
+    assignmentRef.current = saved;
+    setAssignment(saved);
+    if (activeIdx >= 0 && saved.questions[activeIdx]) {
+      setActiveQuestionId(saved.questions[activeIdx].id);
+    }
+  }, []);
 
   // Excel Import & Template Modal State
   const [showExcelModal, setShowExcelModal] = useState<boolean>(false);
@@ -133,7 +153,9 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
   useEffect(() => {
     const handleBeforeUnload = () => {
       if (isDirtyRef.current && assignmentRef.current) {
-        lecturerService.saveAssessment(assignmentRef.current).catch(() => {});
+        lecturerService
+          .saveAssessment(assignmentRef.current, { keepalive: true })
+          .catch(() => {});
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
@@ -145,21 +167,21 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
     if (!assignment || isLoading || !isDirtyRef.current) return;
     setIsSaving(true);
     const timer = setTimeout(() => {
+      isDirtyRef.current = false;
       lecturerService
         .saveAssessment(assignment)
         .then((updated) => {
-          isDirtyRef.current = false;
-          if (updated) {
-            assignmentRef.current = updated;
-          }
+          syncSavedAssessment(updated);
         })
-        .catch(() => {})
+        .catch(() => {
+          isDirtyRef.current = true;
+        })
         .finally(() => {
           setIsSaving(false);
         });
     }, 600);
     return () => clearTimeout(timer);
-  }, [assignment, isLoading]);
+  }, [assignment, isLoading, syncSavedAssessment]);
 
   // Active question memoized for performance
   const activeQuestion = useMemo(() => {
@@ -245,10 +267,14 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
     assignmentRef.current = updated;
     setAssignment(updated);
     setActiveQuestionId(newQId);
+    activeQuestionIdRef.current = newQId;
     isDirtyRef.current = false;
-    lecturerService.saveAssessment(updated).catch(() => {});
+    lecturerService
+      .saveAssessment(updated)
+      .then((saved) => syncSavedAssessment(saved))
+      .catch(() => {});
     toast.success(`Đã thêm câu hỏi số ${updated.questions.length}`);
-  }, []);
+  }, [syncSavedAssessment]);
 
   // Duplicate question
   const handleDuplicateQuestion = useCallback((qId: string) => {
@@ -280,15 +306,25 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
     assignmentRef.current = updated;
     setAssignment(updated);
     setActiveQuestionId(newQId);
+    activeQuestionIdRef.current = newQId;
     isDirtyRef.current = false;
-    lecturerService.saveAssessment(updated).catch(() => {});
+    lecturerService
+      .saveAssessment(updated)
+      .then((saved) => syncSavedAssessment(saved))
+      .catch(() => {});
     toast.success('Đã nhân bản câu hỏi');
-  }, []);
+  }, [syncSavedAssessment]);
 
   // Delete question
   const handleDeleteQuestion = useCallback((qId: string) => {
     const current = assignmentRef.current;
     if (!current) return;
+    if (current.submittedCount > 0 && isUuid(qId)) {
+      toast.warning(
+        'Đề thi đã có học sinh nộp bài, không thể xóa câu hỏi đã lưu để bảo toàn lịch sử bài làm.',
+      );
+      return;
+    }
     if (current.questions.length <= 1) {
       toast.warning('Bài tập cần có ít nhất 1 câu hỏi');
       return;
@@ -314,6 +350,19 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
   // Handle Question Type Change
   const handleChangeQuestionType = useCallback(
     (newType: QuestionType) => {
+      const current = assignmentRef.current;
+      if (
+        current &&
+        current.submittedCount > 0 &&
+        activeQuestion &&
+        isUuid(activeQuestion.id) &&
+        activeQuestion.type !== newType
+      ) {
+        toast.warning(
+          'Đề thi đã có học sinh nộp bài, không thể đổi loại câu hỏi để bảo toàn dữ liệu bài làm.',
+        );
+        return;
+      }
       updateActiveQuestion((prev) => {
         let newOptions: QuestionOption[];
         if (newType === 'SINGLE_CHOICE' || newType === 'MULTIPLE_CHOICE') {
@@ -337,7 +386,7 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
         return { ...prev, type: newType, options: newOptions };
       });
     },
-    [updateActiveQuestion]
+    [activeQuestion, updateActiveQuestion]
   );
 
   // Option actions
@@ -942,6 +991,27 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
 
         {/* Right Area: Dedicated Question Workspace */}
         <main className="tku-authoring-workspace">
+          {assignment.submittedCount > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                padding: '10px 14px',
+                marginBottom: '12px',
+                borderRadius: '10px',
+                backgroundColor: '#fffbeb',
+                border: '1px solid #fde68a',
+                color: '#92400e',
+                fontSize: '13px',
+              }}
+            >
+              <AlertTriangle size={16} style={{ flexShrink: 0, color: '#d97706' }} />
+              <span>
+                Đề kiểm tra này đã có <strong>{assignment.submittedCount}</strong> lượt học sinh nộp bài. Bạn có thể sửa nội dung, đáp án, lời giải hoặc thêm câu hỏi mới; các câu hỏi đã lưu được khóa xóa/đổi loại để bảo toàn dữ liệu bài làm.
+              </span>
+            </div>
+          )}
           {activeQuestion ? (
             <div className="tku-authoring-card">
               {/* Question Header & Type Selector */}

@@ -26,6 +26,8 @@ const API_BASE_URL =
   import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
 
 const SESSION_FLAG_KEY = 'tku_has_session';
+const DEVICE_ID_STORAGE_KEY = 'tku_device_id';
+const AUTH_SYNC_CHANNEL = 'tku_auth_sync';
 const LEGACY_STORAGE_KEYS = [
   'tku_access_token',
   'tku_token',
@@ -34,8 +36,83 @@ const LEGACY_STORAGE_KEYS = [
   'tku_user',
 ] as const;
 
+type AuthSyncMessage =
+  | { type: 'AUTH_SYNC'; accessToken: string; user: User }
+  | { type: 'LOGOUT' };
+
 let memoryAccessToken: string | null = null;
 let memoryUser: User | null = null;
+let lastSyncedAt = 0;
+
+const wipeLocalAuthState = (): void => {
+  memoryAccessToken = null;
+  memoryUser = null;
+
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(SESSION_FLAG_KEY);
+
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('tku_enrolled_')) {
+        keysToRemove.push(key);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+
+    window.dispatchEvent(new CustomEvent('tku:auth-cleared'));
+  }
+};
+
+const authSyncChannel =
+  typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel(AUTH_SYNC_CHANNEL)
+    : null;
+
+if (authSyncChannel) {
+  authSyncChannel.addEventListener(
+    'message',
+    (event: MessageEvent<AuthSyncMessage>) => {
+      const msg = event.data;
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'AUTH_SYNC' && msg.accessToken && msg.user) {
+        memoryAccessToken = msg.accessToken;
+        memoryUser = msg.user;
+        lastSyncedAt = Date.now();
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(SESSION_FLAG_KEY, '1');
+          window.dispatchEvent(
+            new CustomEvent('tku:auth-refreshed', {
+              detail: { accessToken: msg.accessToken, user: msg.user },
+            }),
+          );
+        }
+      } else if (msg.type === 'LOGOUT') {
+        wipeLocalAuthState();
+      }
+    },
+  );
+}
+
+const runWithRefreshLock = async <T>(fn: () => Promise<T>): Promise<T> => {
+  const lockManager =
+    typeof navigator !== 'undefined'
+      ? (navigator as Navigator & {
+          locks?: {
+            request: (
+              name: string,
+              callback: () => Promise<T>,
+            ) => Promise<T>;
+          };
+        }).locks
+      : undefined;
+
+  if (lockManager && typeof lockManager.request === 'function') {
+    return lockManager.request('tku_auth_refresh_lock', fn);
+  }
+  return fn();
+};
 
 if (typeof window !== 'undefined') {
   if (localStorage.getItem('tku_user') && !localStorage.getItem(SESSION_FLAG_KEY)) {
@@ -58,6 +135,13 @@ const handleAuthSession = (data: AuthResponse): void => {
 
     if (data.accessToken) {
       window.dispatchEvent(new CustomEvent('tku:auth-refreshed', { detail: data }));
+      if (data.user && authSyncChannel) {
+        authSyncChannel.postMessage({
+          type: 'AUTH_SYNC',
+          accessToken: data.accessToken,
+          user: data.user,
+        } satisfies AuthSyncMessage);
+      }
     }
   }
 };
@@ -272,17 +356,31 @@ export const authService = {
       return { valid: false, code: 'UNAUTHORIZED' };
     }
 
+    const deviceId =
+      typeof window !== 'undefined'
+        ? localStorage.getItem(DEVICE_ID_STORAGE_KEY)
+        : null;
+
     try {
       const response = await fetch(`${API_BASE_URL}/auth/check-session`, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
+          ...(deviceId ? { 'x-device-id': deviceId } : {}),
         },
         credentials: 'include',
       });
 
+      if (response.status >= 500) {
+        return { valid: true };
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        return { valid: false, code: 'TOKEN_EXPIRED' };
+      }
+
       if (!response.ok) {
-        return { valid: false, code: 'SESSION_TERMINATED' };
+        return { valid: true };
       }
 
       const data: CheckSessionResponse = await response.json();
@@ -297,7 +395,15 @@ export const authService = {
       return activeRefreshPromise;
     }
 
-    activeRefreshPromise = (async () => {
+    const startedAt = Date.now();
+    activeRefreshPromise = runWithRefreshLock(async () => {
+      if (lastSyncedAt >= startedAt && memoryAccessToken && memoryUser) {
+        return {
+          accessToken: memoryAccessToken,
+          user: memoryUser,
+        };
+      }
+
       try {
         const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
           method: 'POST',
@@ -310,7 +416,7 @@ export const authService = {
 
         if (!response.ok) {
           if (response.status === 401 || response.status === 403) {
-            this.logout();
+            this.clearLocalAuthState();
           }
           return null;
         }
@@ -323,11 +429,15 @@ export const authService = {
       } catch {
         return null;
       }
-    })().finally(() => {
+    }).finally(() => {
       activeRefreshPromise = null;
     });
 
     return activeRefreshPromise;
+  },
+
+  clearLocalAuthState(): void {
+    wipeLocalAuthState();
   },
 
   logout(): void {
@@ -342,22 +452,10 @@ export const authService = {
       body: JSON.stringify({}),
     }).catch(() => {});
 
-    memoryAccessToken = null;
-    memoryUser = null;
+    wipeLocalAuthState();
 
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem(SESSION_FLAG_KEY);
-
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('tku_enrolled_')) {
-          keysToRemove.push(key);
-        }
-      }
-      keysToRemove.forEach((k) => localStorage.removeItem(k));
-
-      window.dispatchEvent(new CustomEvent('tku:auth-cleared'));
+    if (authSyncChannel) {
+      authSyncChannel.postMessage({ type: 'LOGOUT' } satisfies AuthSyncMessage);
     }
   },
 

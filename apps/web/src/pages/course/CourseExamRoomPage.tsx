@@ -328,6 +328,10 @@ export const CourseExamRoomPage: React.FC = () => {
 
         if (isAuto) {
           toast.warning('Đã hết giờ làm bài! Hệ thống đã tự động ghi nhận và nộp bài làm của bạn.');
+        } else if (result.showScoreImmediately === false || result.score === null) {
+          toast.success(
+            'Nộp bài thành công! Kết quả và lời giải sẽ được công bố theo lịch của giảng viên.',
+          );
         } else {
           toast.success(
             `Nộp bài thành công! Điểm của bạn: ${result.score}/10 (${result.correctCount}/${result.totalQuestions} câu đúng).`,

@@ -30,8 +30,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { EmptyState } from '../../components/common/EmptyState';
-import { Footer } from '../../components/common/Footer';
-import { Navbar } from '../../components/common/Navbar';
 import { useAuth } from '../../context/useAuth';
 import { toast } from '../../context/useToast';
 import {
@@ -805,8 +803,6 @@ export const CourseDetailPage: React.FC = () => {
 
   return (
     <div className="tku-course-detail-page">
-      <Navbar />
-
       <main>
         {isLoading ? (
           // Skeleton Loading State
@@ -1801,8 +1797,6 @@ export const CourseDetailPage: React.FC = () => {
           </>
         )}
       </main>
-
-      <Footer />
     </div>
   );
 };

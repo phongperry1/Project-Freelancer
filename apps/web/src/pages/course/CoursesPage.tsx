@@ -15,8 +15,6 @@ import {
   ChevronRight,
   Home,
 } from 'lucide-react';
-import { Navbar } from '../../components/common/Navbar';
-import { Footer } from '../../components/common/Footer';
 import { EmptyState } from '../../components/common/EmptyState';
 import { courseService, type PublicCourseItem } from '../../services/course.service';
 import { AcademicCourseCard } from './components/AcademicCourseCard';
@@ -111,15 +109,18 @@ const ACADEMIC_CATEGORIES: AcademicCategory[] = [
 export const CoursesPage: React.FC = () => {
   const navigate = useNavigate();
   const { isAuthenticated, user } = useAuth();
-  const [courses, setCourses] = useState<PublicCourseItem[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [courses, setCourses] = useState<PublicCourseItem[]>(
+    () => courseService.peekPublicCourses()?.courses || [],
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !courseService.peekPublicCourses(),
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<GradeLevel>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
   useEffect(() => {
-    document.title = 'Danh mục khóa học Hóa học | TKU E-Learning';
     window.scrollTo(0, 0);
   }, []);
 
@@ -137,7 +138,7 @@ export const CoursesPage: React.FC = () => {
     let isMounted = true;
 
     courseService
-      .getPublicCourses()
+      .getPublicCourses(undefined, { forceRefresh: refreshTrigger > 0 })
       .then((res) => {
         if (isMounted) {
           setCourses(res.courses || []);
@@ -245,8 +246,6 @@ export const CoursesPage: React.FC = () => {
 
   return (
     <div className="tku-app tku-courses-page-wrapper">
-      <Navbar />
-
       <main className="tku-courses-page-main">
         {/* Academic Hero Banner (Bố cục 2 cột chuẩn E-Learning TKU) */}
         <section className="tku-courses-hub-hero">
@@ -595,8 +594,6 @@ export const CoursesPage: React.FC = () => {
           )}
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 };

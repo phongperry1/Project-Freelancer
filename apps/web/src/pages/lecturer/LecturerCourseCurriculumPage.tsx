@@ -227,7 +227,9 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
 
   // Lesson Attachment Uploader State
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoFileInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingDocument, setIsUploadingDocument] = useState<boolean>(false);
+  const [isUploadingVideo, setIsUploadingVideo] = useState<boolean>(false);
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
   const [showAddLinkForm, setShowAddLinkForm] = useState<boolean>(false);
   const [linkTitle, setLinkTitle] = useState<string>('');
@@ -434,7 +436,35 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
     [],
   );
 
-  // 4. Lesson Attachment Handlers
+  // 4. Lesson Attachment & Video Handlers
+  const handleUploadVideoFile = async (file: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('video/')) {
+      toast.warning('Vui lòng chọn tệp video hợp lệ (MP4, WebM, MOV...).');
+      return;
+    }
+    if (file.size > 100 * 1024 * 1024) {
+      toast.error('Dung lượng video vượt quá giới hạn cho phép (tối đa 100MB).');
+      return;
+    }
+
+    setIsUploadingVideo(true);
+    try {
+      const res = await lecturerService.uploadVideo(file);
+      setLessonForm((prev) => (prev ? { ...prev, videoUrl: res.url } : prev));
+      toast.success(`Đã tải lên video bài giảng "${file.name}" thành công!`);
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : 'Không thể tải lên video bài giảng.',
+      );
+    } finally {
+      setIsUploadingVideo(false);
+      if (videoFileInputRef.current) {
+        videoFileInputRef.current.value = '';
+      }
+    }
+  };
+
   const handleUploadDocumentFile = async (file: File) => {
     if (!file) return;
 
@@ -1126,7 +1156,7 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                     <input
                       type="text"
                       className="tku-curriculum-input"
-                      placeholder="Dán link YouTube (ví dụ: https://www.youtube.com/watch?v=... hoặc https://youtu.be/...)"
+                      placeholder="Dán link YouTube hoặc URL video trực tiếp (https://...)"
                       value={lessonForm.videoUrl}
                       onChange={(e) =>
                         setLessonForm((prev) =>
@@ -1148,6 +1178,50 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                         <X size={14} />
                       </button>
                     )}
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      marginTop: '8px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <input
+                      type="file"
+                      ref={videoFileInputRef}
+                      style={{ display: 'none' }}
+                      accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          void handleUploadVideoFile(file);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="tku-add-link-btn"
+                      onClick={() => videoFileInputRef.current?.click()}
+                      disabled={isUploadingVideo}
+                    >
+                      {isUploadingVideo ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <UploadCloud size={14} />
+                      )}
+                      <span>
+                        {isUploadingVideo
+                          ? 'Đang tải video lên Cloudinary...'
+                          : 'Tải video trực tiếp từ máy (tối đa 100MB)'}
+                      </span>
+                    </button>
+                    <span style={{ fontSize: '12px', color: '#64748b' }}>
+                      Hỗ trợ MP4, WebM, MOV hoặc link YouTube Unlisted
+                    </span>
                   </div>
 
                   {getYouTubeVideoId(lessonForm.videoUrl) ? (
@@ -1432,7 +1506,12 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                 type="button"
                 className="tku-curriculum-btn-submit"
                 onClick={handleSaveLesson}
-                disabled={isSubmittingLesson || !lessonForm.title.trim()}
+                disabled={
+                  isSubmittingLesson ||
+                  isUploadingVideo ||
+                  isUploadingDocument ||
+                  !lessonForm.title.trim()
+                }
               >
                 {isSubmittingLesson ? (
                   <Loader2 size={14} className="animate-spin" />

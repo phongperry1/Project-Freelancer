@@ -10,7 +10,9 @@ import { AdminRoute } from './components/auth/AdminRoute';
 import { LecturerRoute } from './components/auth/LecturerRoute';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { StudentPublicRoute } from './components/auth/StudentPublicRoute';
+import { PublicStudentLayout } from './components/layout/PublicStudentLayout';
 import { RouteTransitionLoader } from './components/common/RouteTransitionLoader';
+import { DocumentTitleUpdater } from './components/common/DocumentTitleUpdater';
 import { getRoleRedirectTarget } from './utils/authRedirect';
 
 import { SessionTerminatedPage } from './pages/auth/SessionTerminatedPage';
@@ -93,79 +95,106 @@ export const App: React.FC = () => {
     <ToastProvider>
       <AuthProvider>
         <BrowserRouter>
+          <DocumentTitleUpdater />
           <RouteTransitionLoader />
           <Suspense fallback={<LoadingSpinner />}>
             <Routes>
-              <Route path="/" element={<HomeRoute />} />
-              <Route
-                path="/courses"
-                element={
-                  <StudentPublicRoute>
-                    <CoursesPage />
-                  </StudentPublicRoute>
-                }
-              />
-              <Route
-                path="/lessons"
-                element={
-                  <StudentPublicRoute>
-                    <LessonsPage />
-                  </StudentPublicRoute>
-                }
-              />
-              <Route path="/lectures" element={<Navigate to="/lessons" replace />} />
-              <Route
-                path="/roadmap"
-                element={
-                  <StudentPublicRoute>
-                    <RoadmapPage />
-                  </StudentPublicRoute>
-                }
-              />
-              <Route path="/lo-trinh" element={<Navigate to="/roadmap" replace />} />
-              <Route
-                path="/qa"
-                element={
-                  <StudentPublicRoute>
-                    <QAPage />
-                  </StudentPublicRoute>
-                }
-              />
-              <Route path="/hoi-dap" element={<Navigate to="/qa" replace />} />
-              <Route
-                path="/support"
-                element={
-                  <StudentPublicRoute>
-                    <SupportPage />
-                  </StudentPublicRoute>
-                }
-              />
-              <Route path="/ho-tro" element={<Navigate to="/support" replace />} />
-              <Route
-                path="/courses/category/:categoryKey"
-                element={
-                  <StudentPublicRoute>
-                    <CategoryCoursesPage />
-                  </StudentPublicRoute>
-                }
-              />
-              <Route
-                path="/courses/:id"
-                element={
-                  <StudentPublicRoute>
-                    <CourseDetailPage />
-                  </StudentPublicRoute>
-                }
-              />
+              <Route element={<PublicStudentLayout />}>
+                <Route path="/" element={<HomeRoute />} />
+                <Route
+                  path="/courses"
+                  element={
+                    <StudentPublicRoute>
+                      <CoursesPage />
+                    </StudentPublicRoute>
+                  }
+                />
+                <Route
+                  path="/lessons"
+                  element={
+                    <StudentPublicRoute>
+                      <LessonsPage />
+                    </StudentPublicRoute>
+                  }
+                />
+                <Route path="/lectures" element={<Navigate to="/lessons" replace />} />
+                <Route
+                  path="/roadmap"
+                  element={
+                    <StudentPublicRoute>
+                      <RoadmapPage />
+                    </StudentPublicRoute>
+                  }
+                />
+                <Route path="/lo-trinh" element={<Navigate to="/roadmap" replace />} />
+                <Route
+                  path="/qa"
+                  element={
+                    <StudentPublicRoute>
+                      <QAPage />
+                    </StudentPublicRoute>
+                  }
+                />
+                <Route path="/hoi-dap" element={<Navigate to="/qa" replace />} />
+                <Route
+                  path="/support"
+                  element={
+                    <StudentPublicRoute>
+                      <SupportPage />
+                    </StudentPublicRoute>
+                  }
+                />
+                <Route path="/ho-tro" element={<Navigate to="/support" replace />} />
+                <Route
+                  path="/courses/category/:categoryKey"
+                  element={
+                    <StudentPublicRoute>
+                      <CategoryCoursesPage />
+                    </StudentPublicRoute>
+                  }
+                />
+                <Route
+                  path="/courses/:id"
+                  element={
+                    <StudentPublicRoute>
+                      <CourseDetailPage />
+                    </StudentPublicRoute>
+                  }
+                />
 
-              <Route
-                path="/my-courses"
-                element={
-                  <ProtectedRoute allowedRoles={['STUDENT']}>
-                    <CategoryCoursesPage defaultCategory="my-courses" />
-                  </ProtectedRoute>
-                }
-              />
+                <Route
+                  path="/my-courses"
+                  element={
+                    <ProtectedRoute allowedRoles={['STUDENT']}>
+                      <CategoryCoursesPage defaultCategory="my-courses" />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/profile"
+                  element={
+                    <ProtectedRoute allowedRoles={['STUDENT']}>
+                      <ProfilePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/profile/security"
+                  element={
+                    <ProtectedRoute allowedRoles={['STUDENT']}>
+                      <SecurityPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/notifications"
+                  element={
+                    <ProtectedRoute allowedRoles={['STUDENT']}>
+                      <StudentNotificationsPage />
+                    </ProtectedRoute>
+                  }
+                />
+              </Route>
               <Route
                 path="/courses/:courseId/learn"
                 element={
@@ -224,31 +253,6 @@ export const App: React.FC = () => {
                 }
               />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-
-              <Route
-                path="/profile"
-                element={
-                  <ProtectedRoute allowedRoles={['STUDENT']}>
-                    <ProfilePage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/profile/security"
-                element={
-                  <ProtectedRoute allowedRoles={['STUDENT']}>
-                    <SecurityPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/notifications"
-                element={
-                  <ProtectedRoute allowedRoles={['STUDENT']}>
-                    <StudentNotificationsPage />
-                  </ProtectedRoute>
-                }
-              />
               <Route path="/thong-bao" element={<Navigate to="/notifications" replace />} />
               <Route path="/student/profile" element={<Navigate to="/profile" replace />} />
               <Route path="/session-terminated" element={<SessionTerminatedPage />} />

@@ -131,7 +131,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 76px;
+  gap: 20px;
+  height: 74px;
 }
 
 .tku-brand {
@@ -139,6 +140,7 @@
   align-items: center;
   gap: 12px;
   text-decoration: none;
+  flex-shrink: 0;
 }
 
 .tku-brand__logo {
@@ -170,7 +172,7 @@
 .tku-nav-menu {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 24px;
 }
 
 .tku-nav-item {
@@ -178,20 +180,32 @@
   font-weight: 500;
   color: var(--color-text-body);
   text-decoration: none;
-  transition: color var(--transition-fast);
   padding: 6px 2px;
+  transition: color var(--transition-fast);
+  white-space: nowrap;
 }
 
 .tku-nav-item:hover,
 .tku-nav-item.is-active {
   color: var(--color-primary);
-  font-weight: 600;
+}
+
+.tku-nav-item.is-active {
+  text-shadow: 0 0 0.35px currentColor;
 }
 
 .tku-nav-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.tku-nav-divider {
+  width: 1px;
+  height: 22px;
+  background-color: var(--color-border);
+  flex-shrink: 0;
 }
 
 .tku-mobile-toggle {
@@ -213,19 +227,27 @@
 .tku-mobile-nav {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 6px;
 }
 
 .tku-mobile-nav-item {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--color-text-body);
   text-decoration: none;
-  padding: 8px 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.tku-mobile-nav-item:hover {
+  background-color: #f8fafc;
+  color: var(--color-primary);
 }
 
 .tku-mobile-nav-item.is-active {
-  color: var(--color-primary);
+  color: #1d4ed8;
+  background-color: #eff6ff;
   font-weight: 600;
 }
 
@@ -249,8 +271,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 12px 4px 6px;
-  background-color: var(--color-bg-subtle);
+  height: 38px;
+  padding: 3px 12px 3px 4px;
+  background-color: #f8fafc;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
   text-decoration: none;
@@ -300,15 +323,17 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
+  height: 38px;
+  padding: 0 14px;
   font-size: 13.5px;
   font-weight: 600;
   color: #dc2626;
   background-color: transparent;
   border: 1px solid #fecaca;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   cursor: pointer;
   transition: all var(--transition-fast);
+  white-space: nowrap;
 }
 
 .tku-logout-btn:hover {
@@ -547,8 +572,24 @@
 /* ==========================================================================
    RESPONSIVE BREAKPOINTS FOR COMPONENTS
    ========================================================================== */
-@media (max-width: 992px) {
+@media (max-width: 1240px) {
+  .tku-nav-menu {
+    gap: 16px;
+  }
+
+  .tku-nav-item {
+    font-size: 14px;
+  }
+
+  .tku-user-name {
+    max-width: 110px;
+  }
+}
+
+@media (max-width: 1080px) {
   .tku-nav-menu,
+  .tku-nav-divider,
+  .tku-nav-actions .tku-user-profile,
   .tku-nav-actions .tku-btn {
     display: none;
   }
@@ -560,7 +601,9 @@
   .tku-mobile-drawer {
     display: block;
   }
+}
 
+@media (max-width: 992px) {
   .tku-footer__grid {
     grid-template-columns: 1fr 1fr;
     gap: 32px;

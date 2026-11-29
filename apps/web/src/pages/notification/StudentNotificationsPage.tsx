@@ -13,8 +13,6 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Footer } from '../../components/common/Footer';
-import { Navbar } from '../../components/common/Navbar';
 import { toast } from '../../context/useToast';
 import {
   notificationService,
@@ -97,7 +95,6 @@ export const StudentNotificationsPage: React.FC = () => {
   const [isMarkingAll, setIsMarkingAll] = useState<boolean>(false);
 
   useEffect(() => {
-    document.title = 'Thông báo học tập | TKU E-Learning';
     window.scrollTo(0, 0);
   }, []);
 
@@ -220,8 +217,6 @@ export const StudentNotificationsPage: React.FC = () => {
 
   return (
     <div className="tku-notif-page">
-      <Navbar />
-
       <main className="tku-notif-page__main">
         {/* ================================================================
             1. ACADEMIC HERO BANNER (ĐỒNG BỘ 100% TOÀN HỆ THỐNG TKU)
@@ -486,8 +481,6 @@ export const StudentNotificationsPage: React.FC = () => {
           )}
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 };

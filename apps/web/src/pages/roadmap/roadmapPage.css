@@ -722,3 +722,96 @@
   color: var(--tku-hub-primary, #2563eb);
   transform: translateY(-1px);
 }
+
+/* --------------------------------------------------------------------------
+   ROADMAP FILTER TABS TOOLBAR (SLICK SINGLE-ROW SEGMENTED BAR)
+   -------------------------------------------------------------------------- */
+.tku-roadmap-toolbar {
+  background: var(--tku-hub-surface, #ffffff);
+  border: 1px solid var(--tku-hub-border, #e2e8f0);
+  border-radius: 16px;
+  padding: 8px;
+  margin-bottom: 28px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.tku-roadmap-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tku-roadmap-tab-btn {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: inherit;
+  color: #475569;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+}
+
+.tku-roadmap-tab-btn:hover {
+  background: #f1f5f9;
+  color: #1d4ed8;
+}
+
+.tku-roadmap-tab-btn.is-active {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+}
+
+.tku-roadmap-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  transition: all 0.2s ease;
+}
+
+.tku-roadmap-tab-btn:hover .tku-roadmap-tab-count {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.tku-roadmap-tab-btn.is-active .tku-roadmap-tab-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+@media (max-width: 1080px) {
+  .tku-roadmap-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .tku-roadmap-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tku-roadmap-tab-btn {
+    padding: 9px 10px;
+    font-size: 13px;
+  }
+}

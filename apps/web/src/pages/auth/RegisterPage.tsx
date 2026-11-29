@@ -7,7 +7,6 @@ import './auth.css';
 
 export const RegisterPage: React.FC = () => {
   useEffect(() => {
-    document.title = 'Đăng ký | TKU - Nền tảng học tập hiện đại';
     window.scrollTo(0, 0);
   }, []);
 

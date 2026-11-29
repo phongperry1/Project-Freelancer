@@ -118,6 +118,21 @@ export const LecturerAssignPage: React.FC = () => {
             if (Array.isArray(item.assignSettings.selectedStudentIds)) {
               setSelectedStudentIds(item.assignSettings.selectedStudentIds);
             }
+            if (typeof item.assignSettings.shuffleQuestions === 'boolean') {
+              setShuffleQuestions(item.assignSettings.shuffleQuestions);
+            }
+            if (typeof item.assignSettings.shuffleOptions === 'boolean') {
+              setShuffleOptions(item.assignSettings.shuffleOptions);
+            }
+            if (typeof item.assignSettings.showScoreImmediately === 'boolean') {
+              setShowScoreImmediately(item.assignSettings.showScoreImmediately);
+            }
+            if (item.assignSettings.showSolution) {
+              setShowSolution(item.assignSettings.showSolution);
+            }
+            if (typeof item.assignSettings.maxAttempts === 'number') {
+              setMaxAttempts(item.assignSettings.maxAttempts);
+            }
           }
         }
       } catch {
@@ -333,7 +348,9 @@ export const LecturerAssignPage: React.FC = () => {
       if (isSubmittedRef.current) return;
       if (assignmentRef.current?.status === 'ASSIGNED') return;
       if (isDirtyRef.current && latestDraftRef.current) {
-        lecturerService.saveAssessment(latestDraftRef.current).catch(() => {});
+        lecturerService
+          .saveAssessment(latestDraftRef.current, { skipQuestions: true })
+          .catch(() => {});
       }
     };
   }, []);
@@ -347,7 +364,12 @@ export const LecturerAssignPage: React.FC = () => {
         assignmentRef.current?.status !== 'ASSIGNED' &&
         latestDraftRef.current
       ) {
-        lecturerService.saveAssessment(latestDraftRef.current).catch(() => {});
+        lecturerService
+          .saveAssessment(latestDraftRef.current, {
+            keepalive: true,
+            skipQuestions: true,
+          })
+          .catch(() => {});
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
@@ -360,7 +382,9 @@ export const LecturerAssignPage: React.FC = () => {
     if (!updated) return;
     setIsSaving(true);
     try {
-      const saved = await lecturerService.saveAssessment(updated);
+      const saved = await lecturerService.saveAssessment(updated, {
+        skipQuestions: true,
+      });
       setAssignment(saved);
       assignmentRef.current = saved;
       isDirtyRef.current = false;
@@ -404,6 +428,7 @@ export const LecturerAssignPage: React.FC = () => {
       await lecturerService.saveAssessment(updated, {
         notifyStudents: true,
         targetStudentIds: targetType === 'CUSTOM' ? selectedStudentIds : undefined,
+        skipQuestions: true,
       });
       const targetMsg =
         targetType === 'CUSTOM'
