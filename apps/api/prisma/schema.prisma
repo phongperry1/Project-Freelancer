@@ -48,6 +48,18 @@ enum QuestionType {
   TEXT
 }
 
+enum QuestionDifficulty {
+  RECOGNITION
+  UNDERSTANDING
+  APPLICATION
+  HIGH_APPLICATION
+}
+
+enum LessonUnderstanding {
+  EASY
+  NEED_EXPLANATION
+}
+
 // ============================================================
 // 1. USER
 // ============================================================
@@ -60,25 +72,31 @@ model User {
   avatarUrl    String?    @db.VarChar(500)
   phoneNumber  String?    @db.VarChar(20)
   dateOfBirth  DateTime?  @db.Date
-  role         UserRole   @default(STUDENT)
-  status       UserStatus @default(ACTIVE)
+  role              UserRole   @default(STUDENT)
+  status            UserStatus @default(ACTIVE)
+  weeklyGoalLessons Int        @default(5)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  authTokens            AuthToken[]
-  devices               UserDevice[]
-  taughtCourses         Course[]
-  enrollments           CourseEnrollment[]
-  lessonProgresses      LessonProgress[]
-  lessonNotes           LessonNote[]
-  lessonBookmarks       LessonBookmark[]
-  certificates          CourseCertificate[]
-  assessmentSubmissions AssessmentSubmission[]
+  authTokens             AuthToken[]
+  devices                UserDevice[]
+  taughtCourses          Course[]
+  enrollments            CourseEnrollment[]
+  lessonProgresses       LessonProgress[]
+  lessonNotes            LessonNote[]
+  lessonBookmarks        LessonBookmark[]
+  certificates           CourseCertificate[]
+  assessmentSubmissions  AssessmentSubmission[]
+  assessmentReminderLogs AssessmentReminderLog[]
   comments              Comment[]
   notifications         Notification[]
   aiHistories           AiHistory[]
   usedActivationKeys    CourseActivationKey[]  @relation("UsedActivationKeys")
+  questionBankItems     QuestionBankItem[]
+  lessonFeedbacks       LessonFeedback[]
+  courseReviews         CourseReview[]
+  adminAuditLogs        AdminAuditLog[]
 
   @@index([role])
   @@index([status])
@@ -145,9 +163,11 @@ model Course {
   teacher        User                  @relation(fields: [teacherId], references: [id], onDelete: Restrict)
   enrollments    CourseEnrollment[]
   chapters       Chapter[]
-  assessments    Assessment[]
-  activationKeys CourseActivationKey[]
-  certificates   CourseCertificate[]
+  assessments       Assessment[]
+  activationKeys    CourseActivationKey[]
+  certificates      CourseCertificate[]
+  questionBankItems QuestionBankItem[]
+  reviews           CourseReview[]
 
   @@index([teacherId])
   @@index([status])
@@ -236,6 +256,7 @@ model Lesson {
   assessments Assessment[]
   comments    Comment[]
   aiHistories AiHistory[]
+  feedbacks   LessonFeedback[]
 
   @@unique([chapterId, sortOrder])
   @@index([chapterId])
@@ -362,8 +383,9 @@ model Assessment {
 
   course      Course                 @relation(fields: [courseId], references: [id], onDelete: Cascade)
   lesson      Lesson?                @relation(fields: [lessonId], references: [id], onDelete: SetNull)
-  questions   Question[]
-  submissions AssessmentSubmission[]
+  questions    Question[]
+  submissions  AssessmentSubmission[]
+  reminderLogs AssessmentReminderLog[]
 
   @@index([courseId])
   @@index([lessonId])
@@ -526,4 +548,134 @@ model AiHistory {
   @@index([lessonId])
   @@index([sessionId])
   @@index([studentId, createdAt])
+}
+
+// ============================================================
+// 17. ASSESSMENT REMINDER LOG (NHẮC HẠN TỰ ĐỘNG 24H / 2H)
+// ============================================================
+
+model AssessmentReminderLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  assessmentId String   @db.Uuid
+  studentId    String   @db.Uuid
+  reminderType String   @db.VarChar(20)
+  sentAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  student    User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, studentId, reminderType])
+  @@index([assessmentId])
+  @@index([studentId])
+}
+
+// ============================================================
+// 18. QUESTION BANK (NGÂN HÀNG CÂU HỎI DÙNG CHUNG THEO CHUYÊN ĐỀ)
+// ============================================================
+
+model QuestionBankItem {
+  id              String             @id @default(uuid()) @db.Uuid
+  teacherId       String             @db.Uuid
+  courseId        String?            @db.Uuid
+  topic           String             @db.VarChar(150)
+  difficulty      QuestionDifficulty @default(UNDERSTANDING)
+  type            QuestionType       @default(SINGLE_CHOICE)
+  content         String             @db.Text
+  solutionText    String?            @db.Text
+  solutionFileUrl String?            @db.VarChar(500)
+  isShared        Boolean            @default(true)
+  usageCount      Int                @default(0)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  teacher User                 @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  course  Course?              @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  options QuestionBankOption[]
+
+  @@index([teacherId])
+  @@index([courseId])
+  @@index([topic])
+  @@index([difficulty])
+  @@index([isShared])
+}
+
+model QuestionBankOption {
+  id         String  @id @default(uuid()) @db.Uuid
+  questionId String  @db.Uuid
+  content    String  @db.Text
+  isCorrect  Boolean @default(false)
+  sortOrder  Int
+
+  question QuestionBankItem @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, sortOrder])
+  @@index([questionId])
+}
+
+// ============================================================
+// 19. LESSON FEEDBACK & COURSE REVIEW (PHẢN HỒI BÀI GIẢNG & KHÓA HỌC)
+// ============================================================
+
+model LessonFeedback {
+  id            String              @id @default(uuid()) @db.Uuid
+  lessonId      String              @db.Uuid
+  studentId     String              @db.Uuid
+  understanding LessonUnderstanding
+  comment       String?             @db.Text
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  lesson  Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([lessonId, studentId])
+  @@index([lessonId])
+  @@index([studentId])
+  @@index([understanding])
+}
+
+model CourseReview {
+  id        String  @id @default(uuid()) @db.Uuid
+  courseId  String  @db.Uuid
+  studentId String  @db.Uuid
+  rating    Int
+  comment   String? @db.Text
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, studentId])
+  @@index([courseId])
+  @@index([studentId])
+}
+
+// ============================================================
+// 20. ADMIN AUDIT LOG (NHẬT KÝ HỆ THỐNG DÀNH CHO ADMIN)
+// ============================================================
+
+model AdminAuditLog {
+  id          String  @id @default(uuid()) @db.Uuid
+  actorId     String? @db.Uuid
+  actorName   String  @db.VarChar(150)
+  actorEmail  String  @db.VarChar(255)
+  action      String  @db.VarChar(80)
+  targetType  String  @db.VarChar(40)
+  targetId    String? @db.VarChar(100)
+  targetLabel String? @db.VarChar(255)
+  reason      String? @db.Text
+  metadata    Json?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([action])
+  @@index([targetType])
+  @@index([createdAt])
 }

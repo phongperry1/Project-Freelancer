@@ -16,6 +16,40 @@ import {
   CreateActivationKeysDto,
 } from './dto/course.dto.js';
 import { CreateUserDto, BulkCreateUsersDto } from './dto/user.dto.js';
+import type { RequestUser } from '../auth/decorators/index.js';
+
+export interface AdminAuditLogItem {
+  id: string;
+  actorId: string | null;
+  actorName: string;
+  actorEmail: string;
+  action: string;
+  actionLabel: string;
+  targetType: string;
+  targetTypeLabel: string;
+  targetId: string | null;
+  targetLabel: string | null;
+  reason: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+  formattedCreatedAt: string;
+  timeAgo: string;
+}
+
+export interface AdminAuditLogsResponse {
+  stats: {
+    totalLogs: number;
+    todayLogs: number;
+    userActionLogs: number;
+    courseActionLogs: number;
+    keyActionLogs: number;
+  };
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  logs: AdminAuditLogItem[];
+}
 
 export interface AdminActivationKeyItem {
   id: string;
@@ -666,7 +700,10 @@ export class AdminService {
     };
   }
 
-  async createCourse(dto: CreateCourseDto): Promise<AdminCourseItem> {
+  async createCourse(
+    dto: CreateCourseDto,
+    actor?: RequestUser,
+  ): Promise<AdminCourseItem> {
     if (!dto.title || !dto.title.trim()) {
       throw new BadRequestException('Tiêu đề khóa học không được để trống.');
     }
@@ -740,6 +777,19 @@ export class AdminService {
       },
     });
 
+    await this.recordAuditLog(actor, {
+      action: 'COURSE_CREATE',
+      targetType: 'COURSE',
+      targetId: course.id,
+      targetLabel: course.title,
+      metadata: {
+        grade: course.grade,
+        status: course.status,
+        teacherId: course.teacherId,
+        teacherName: course.teacher?.fullName,
+      },
+    });
+
     return this.mapToAdminCourseItem(course);
   }
 
@@ -786,10 +836,11 @@ export class AdminService {
   async updateCourse(
     id: string,
     dto: UpdateCourseDto,
+    actor?: RequestUser,
   ): Promise<AdminCourseItem> {
     const existing = await this.prisma.course.findUnique({
       where: { id },
-      select: { id: true, title: true, teacherId: true },
+      select: { id: true, title: true, teacherId: true, status: true },
     });
     if (!existing) {
       throw new NotFoundException('Không tìm thấy khóa học để cập nhật.');
@@ -877,11 +928,34 @@ export class AdminService {
       },
     });
 
+    let action = 'COURSE_UPDATE';
+    if (dto.status && dto.status !== existing.status) {
+      action = dto.status === 'HIDDEN' ? 'COURSE_HIDE' : 'COURSE_SHOW';
+    } else if (dto.teacherId && dto.teacherId !== existing.teacherId) {
+      action = 'COURSE_TEACHER_CHANGE';
+    }
+
+    await this.recordAuditLog(actor, {
+      action,
+      targetType: 'COURSE',
+      targetId: course.id,
+      targetLabel: course.title,
+      reason: dto.reason?.trim() || null,
+      metadata: {
+        previousStatus: existing.status,
+        nextStatus: course.status,
+        previousTeacherId: existing.teacherId,
+        nextTeacherId: course.teacherId,
+      },
+    });
+
     return this.mapToAdminCourseItem(course);
   }
 
   async deleteCourse(
     id: string,
+    actor?: RequestUser,
+    reason?: string,
   ): Promise<{ success: boolean; message: string }> {
     const course = await this.prisma.course.findUnique({
       where: { id },
@@ -900,6 +974,13 @@ export class AdminService {
         where: { id },
         data: { status: 'HIDDEN' },
       });
+      await this.recordAuditLog(actor, {
+        action: 'COURSE_HIDE',
+        targetType: 'COURSE',
+        targetId: course.id,
+        targetLabel: course.title,
+        reason: reason?.trim() || 'Lưu trữ tự động khi xóa khóa học đã có học viên',
+      });
       return {
         success: true,
         message:
@@ -908,16 +989,27 @@ export class AdminService {
     }
 
     await this.prisma.course.delete({ where: { id } });
+    await this.recordAuditLog(actor, {
+      action: 'COURSE_DELETE',
+      targetType: 'COURSE',
+      targetId: course.id,
+      targetLabel: course.title,
+      reason: reason?.trim() || null,
+    });
     return {
       success: true,
       message: 'Khóa học đã được xóa thành công.',
     };
   }
 
-  async addChapter(courseId: string, dto: CreateChapterDto) {
+  async addChapter(
+    courseId: string,
+    dto: CreateChapterDto,
+    actor?: RequestUser,
+  ) {
     const course = await this.prisma.course.findUnique({
       where: { id: courseId },
-      select: { id: true },
+      select: { id: true, title: true },
     });
     if (!course) {
       throw new NotFoundException('Không tìm thấy khóa học để thêm chương.');
@@ -932,13 +1024,22 @@ export class AdminService {
     const sortOrder =
       dto.sortOrder ?? (lastChapter ? lastChapter.sortOrder + 1 : 1);
 
-    return this.prisma.chapter.create({
+    const chapter = await this.prisma.chapter.create({
       data: {
         courseId,
         title: dto.title.trim(),
         sortOrder,
       },
     });
+
+    await this.recordAuditLog(actor, {
+      action: 'CHAPTER_CREATE',
+      targetType: 'CONTENT',
+      targetId: chapter.id,
+      targetLabel: `${course.title} • ${chapter.title}`,
+    });
+
+    return chapter;
   }
 
   async getAdminUsers(): Promise<AdminUsersResponse> {
@@ -1110,10 +1211,12 @@ export class AdminService {
   async updateUserStatus(
     id: string,
     status: 'ACTIVE' | 'SUSPENDED',
+    actor?: RequestUser,
+    reason?: string,
   ): Promise<AdminUserItem> {
     const existing = await this.prisma.user.findUnique({
       where: { id },
-      select: { id: true, role: true },
+      select: { id: true, role: true, fullName: true, email: true, status: true },
     });
 
     if (!existing) {
@@ -1164,10 +1267,26 @@ export class AdminService {
       return userRecord;
     });
 
+    await this.recordAuditLog(actor, {
+      action: status === 'SUSPENDED' ? 'USER_SUSPEND' : 'USER_UNSUSPEND',
+      targetType: 'USER',
+      targetId: updated.id,
+      targetLabel: `${updated.fullName} (${updated.email})`,
+      reason: reason?.trim() || null,
+      metadata: {
+        previousStatus: existing.status,
+        nextStatus: status,
+        role: existing.role,
+      },
+    });
+
     return this.mapToAdminUserItem(updated);
   }
 
-  async createUser(dto: CreateUserDto): Promise<AdminUserItem> {
+  async createUser(
+    dto: CreateUserDto,
+    actor?: RequestUser,
+  ): Promise<AdminUserItem> {
     const normalizedEmail = dto.email.trim().toLowerCase();
     const existing = await this.prisma.user.findUnique({
       where: { email: normalizedEmail },
@@ -1204,10 +1323,21 @@ export class AdminService {
       },
     });
 
+    await this.recordAuditLog(actor, {
+      action: 'USER_CREATE',
+      targetType: 'USER',
+      targetId: user.id,
+      targetLabel: `${user.fullName} (${user.email})`,
+      metadata: { role: user.role, status: user.status },
+    });
+
     return this.mapToAdminUserItem(user);
   }
 
-  async bulkCreateUsers(dto: BulkCreateUsersDto): Promise<{
+  async bulkCreateUsers(
+    dto: BulkCreateUsersDto,
+    actor?: RequestUser,
+  ): Promise<{
     total: number;
     successCount: number;
     failedCount: number;
@@ -1310,6 +1440,19 @@ export class AdminService {
       }
     }
 
+    if (createdUsers.length > 0) {
+      await this.recordAuditLog(actor, {
+        action: 'USER_BULK_CREATE',
+        targetType: 'USER',
+        targetLabel: `Tạo hàng loạt ${createdUsers.length} tài khoản`,
+        metadata: {
+          totalRequested: dto.users.length,
+          successCount: createdUsers.length,
+          failedCount: errors.length,
+        },
+      });
+    }
+
     return {
       total: dto.users.length,
       successCount: createdUsers.length,
@@ -1348,6 +1491,7 @@ export class AdminService {
   async createCourseActivationKeys(
     courseId: string,
     dto: CreateActivationKeysDto,
+    actor?: RequestUser,
   ): Promise<{
     message: string;
     totalCreated: number;
@@ -1423,6 +1567,19 @@ export class AdminService {
       status: 'ACTIVE',
       usedBy: null,
     }));
+
+    await this.recordAuditLog(actor, {
+      action: 'KEY_CREATE',
+      targetType: 'ACTIVATION_KEY',
+      targetId: course.id,
+      targetLabel: `${course.title} (${createdKeys.length} mã key)`,
+      metadata: {
+        courseId: course.id,
+        courseTitle: course.title,
+        quantity: createdKeys.length,
+        expiresInHours: hours,
+      },
+    });
 
     return {
       message: `Đã tạo thành công ${createdKeys.length} mã key tham gia khóa học (hiệu lực ${hours} giờ).`,
@@ -1535,9 +1692,12 @@ export class AdminService {
    */
   async deleteActivationKey(
     keyId: string,
+    actor?: RequestUser,
+    reason?: string,
   ): Promise<{ message: string; id: string }> {
     const existing = await this.prisma.courseActivationKey.findUnique({
       where: { id: keyId },
+      include: { course: { select: { id: true, title: true } } },
     });
 
     if (!existing) {
@@ -1552,6 +1712,19 @@ export class AdminService {
 
     await this.prisma.courseActivationKey.delete({
       where: { id: keyId },
+    });
+
+    await this.recordAuditLog(actor, {
+      action: 'KEY_DELETE',
+      targetType: 'ACTIVATION_KEY',
+      targetId: existing.id,
+      targetLabel: `${existing.key} (${existing.course?.title || 'Khóa học'})`,
+      reason: reason?.trim() || null,
+      metadata: {
+        key: existing.key,
+        courseId: existing.courseId,
+        courseTitle: existing.course?.title,
+      },
     });
 
     return {
@@ -1659,6 +1832,192 @@ export class AdminService {
       },
       courses,
       keys,
+    };
+  }
+
+  private readonly AUDIT_ACTION_LABELS: Record<string, string> = {
+    USER_SUSPEND: 'Khóa tài khoản',
+    USER_UNSUSPEND: 'Mở khóa tài khoản',
+    USER_CREATE: 'Tạo tài khoản',
+    USER_BULK_CREATE: 'Tạo hàng loạt tài khoản',
+    COURSE_CREATE: 'Tạo khóa học',
+    COURSE_UPDATE: 'Cập nhật khóa học',
+    COURSE_HIDE: 'Ẩn khóa học',
+    COURSE_SHOW: 'Hiển thị khóa học',
+    COURSE_TEACHER_CHANGE: 'Đổi giảng viên phụ trách',
+    COURSE_DELETE: 'Xóa khóa học',
+    CHAPTER_CREATE: 'Thêm chương học',
+    KEY_CREATE: 'Phát hành mã Key',
+    KEY_DELETE: 'Xóa / Thu hồi mã Key',
+  };
+
+  private readonly AUDIT_TARGET_LABELS: Record<string, string> = {
+    USER: 'Người dùng',
+    COURSE: 'Khóa học',
+    ACTIVATION_KEY: 'Mã kích hoạt',
+    CONTENT: 'Nội dung',
+  };
+
+  private async recordAuditLog(
+    actor: RequestUser | undefined,
+    payload: {
+      action: string;
+      targetType: string;
+      targetId?: string | null;
+      targetLabel?: string | null;
+      reason?: string | null;
+      metadata?: Prisma.InputJsonValue;
+    },
+  ): Promise<void> {
+    try {
+      let actorName = 'Quản trị viên';
+      let actorEmail = actor?.email || 'system@tku.edu.vn';
+
+      if (actor?.id) {
+        const actorRecord = await this.prisma.user.findUnique({
+          where: { id: actor.id },
+          select: { fullName: true, email: true },
+        });
+        if (actorRecord) {
+          actorName = actorRecord.fullName;
+          actorEmail = actorRecord.email;
+        }
+      }
+
+      await this.prisma.adminAuditLog.create({
+        data: {
+          actorId: actor?.id || null,
+          actorName,
+          actorEmail,
+          action: payload.action,
+          targetType: payload.targetType,
+          targetId: payload.targetId || null,
+          targetLabel: payload.targetLabel || null,
+          reason: payload.reason || null,
+          metadata: payload.metadata ?? Prisma.JsonNull,
+        },
+      });
+    } catch {
+      // Không làm gián đoạn luồng quản trị chính nếu ghi log gặp sự cố tạm thời
+    }
+  }
+
+  private formatRelativeTime(date: Date): string {
+    const diffMs = Date.now() - date.getTime();
+    const minutes = Math.floor(diffMs / 60000);
+    if (minutes < 1) return 'Vừa xong';
+    if (minutes < 60) return `${minutes} phút trước`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} giờ trước`;
+    const days = Math.floor(hours / 24);
+    if (days < 30) return `${days} ngày trước`;
+    return date.toLocaleDateString('vi-VN');
+  }
+
+  async getAuditLogs(filters?: {
+    action?: string;
+    targetType?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<AdminAuditLogsResponse> {
+    const page = Math.max(1, Number(filters?.page) || 1);
+    const limit = Math.min(100, Math.max(10, Number(filters?.limit) || 25));
+
+    const where: Prisma.AdminAuditLogWhereInput = {
+      ...(filters?.action && filters.action !== 'ALL'
+        ? { action: filters.action }
+        : {}),
+      ...(filters?.targetType && filters.targetType !== 'ALL'
+        ? { targetType: filters.targetType }
+        : {}),
+      ...(filters?.search?.trim()
+        ? {
+            OR: [
+              { actorName: { contains: filters.search.trim(), mode: 'insensitive' } },
+              { actorEmail: { contains: filters.search.trim(), mode: 'insensitive' } },
+              { targetLabel: { contains: filters.search.trim(), mode: 'insensitive' } },
+              { reason: { contains: filters.search.trim(), mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const [total, todayLogs, groupedByTarget, rows] = await Promise.all([
+      this.prisma.adminAuditLog.count({ where }),
+      this.prisma.adminAuditLog.count({
+        where: { createdAt: { gte: startOfToday } },
+      }),
+      this.prisma.adminAuditLog.groupBy({
+        by: ['targetType'],
+        _count: { _all: true },
+      }),
+      this.prisma.adminAuditLog.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+
+    let totalAllLogs = 0;
+    let userActionLogs = 0;
+    let courseActionLogs = 0;
+    let keyActionLogs = 0;
+    for (const grp of groupedByTarget) {
+      const count = grp._count._all;
+      totalAllLogs += count;
+      if (grp.targetType === 'USER') {
+        userActionLogs += count;
+      } else if (grp.targetType === 'COURSE' || grp.targetType === 'CONTENT') {
+        courseActionLogs += count;
+      } else if (grp.targetType === 'ACTIVATION_KEY') {
+        keyActionLogs += count;
+      }
+    }
+
+    return {
+      stats: {
+        totalLogs: totalAllLogs,
+        todayLogs,
+        userActionLogs,
+        courseActionLogs,
+        keyActionLogs,
+      },
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      logs: rows.map((row) => ({
+        id: row.id,
+        actorId: row.actorId,
+        actorName: row.actorName,
+        actorEmail: row.actorEmail,
+        action: row.action,
+        actionLabel: this.AUDIT_ACTION_LABELS[row.action] || row.action,
+        targetType: row.targetType,
+        targetTypeLabel: this.AUDIT_TARGET_LABELS[row.targetType] || row.targetType,
+        targetId: row.targetId,
+        targetLabel: row.targetLabel,
+        reason: row.reason,
+        metadata:
+          row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
+            ? (row.metadata as Record<string, unknown>)
+            : null,
+        createdAt: row.createdAt.toISOString(),
+        formattedCreatedAt: row.createdAt.toLocaleString('vi-VN', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+        timeAgo: this.formatRelativeTime(row.createdAt),
+      })),
     };
   }
 }

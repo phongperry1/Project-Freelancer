@@ -124,6 +124,13 @@ export class UpdateCourseDto {
   })
   @IsOptional()
   status?: 'ACTIVE' | 'HIDDEN';
+
+  @ApiPropertyOptional({
+    description: 'Lý do thay đổi trạng thái hoặc chỉnh sửa khóa học (lưu nhật ký)',
+  })
+  @IsString({ message: 'Lý do phải là chuỗi ký tự.' })
+  @IsOptional()
+  reason?: string;
 }
 
 export class CreateChapterDto {

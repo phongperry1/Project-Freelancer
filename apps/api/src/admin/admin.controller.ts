@@ -22,7 +22,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { JwtAuthGuard, RolesGuard } from '../auth/guards/index.js';
-import { Roles } from '../auth/decorators/index.js';
+import { CurrentUser, Roles, type RequestUser } from '../auth/decorators/index.js';
 
 import {
   AdminService,
@@ -34,6 +34,7 @@ import {
   type AdminUserDetailResponse,
   type AdminActivationKeysResponse,
   type AdminActivationKeyItem,
+  type AdminAuditLogsResponse,
 } from './admin.service.js';
 import {
   CreateCourseDto,
@@ -100,8 +101,11 @@ export class AdminController {
     status: 201,
     description: 'Khóa học được tạo thành công.',
   })
-  async createCourse(@Body() body: CreateCourseDto): Promise<AdminCourseItem> {
-    return this.adminService.createCourse(body);
+  async createCourse(
+    @Body() body: CreateCourseDto,
+    @CurrentUser() actor: RequestUser,
+  ): Promise<AdminCourseItem> {
+    return this.adminService.createCourse(body, actor);
   }
 
   @Post('courses/upload-thumbnail')
@@ -153,8 +157,9 @@ export class AdminController {
   async updateCourse(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateCourseDto,
+    @CurrentUser() actor: RequestUser,
   ): Promise<AdminCourseItem> {
-    return this.adminService.updateCourse(id, body);
+    return this.adminService.updateCourse(id, body, actor);
   }
 
   @Delete('courses/:id')
@@ -167,8 +172,12 @@ export class AdminController {
     status: 200,
     description: 'Kết quả xử lý xóa hoặc lưu trữ khóa học.',
   })
-  async deleteCourse(@Param('id', ParseUUIDPipe) id: string) {
-    return this.adminService.deleteCourse(id);
+  async deleteCourse(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: RequestUser,
+    @Query('reason') reason?: string,
+  ) {
+    return this.adminService.deleteCourse(id, actor, reason);
   }
 
   @Post('courses/:id/chapters')
@@ -184,8 +193,9 @@ export class AdminController {
   async addChapter(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: CreateChapterDto,
+    @CurrentUser() actor: RequestUser,
   ) {
-    return this.adminService.addChapter(id, body);
+    return this.adminService.addChapter(id, body, actor);
   }
 
   @Post('courses/:id/activation-keys')
@@ -201,13 +211,14 @@ export class AdminController {
   async createCourseActivationKeys(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: CreateActivationKeysDto,
+    @CurrentUser() actor: RequestUser,
   ): Promise<{
     message: string;
     totalCreated: number;
     expiresAt: Date;
     keys: AdminActivationKeyItem[];
   }> {
-    return this.adminService.createCourseActivationKeys(id, body);
+    return this.adminService.createCourseActivationKeys(id, body, actor);
   }
 
   @Get('courses/:id/activation-keys')
@@ -256,8 +267,10 @@ export class AdminController {
   })
   async deleteActivationKey(
     @Param('keyId', ParseUUIDPipe) keyId: string,
+    @CurrentUser() actor: RequestUser,
+    @Query('reason') reason?: string,
   ): Promise<{ message: string; id: string }> {
-    return this.adminService.deleteActivationKey(keyId);
+    return this.adminService.deleteActivationKey(keyId, actor, reason);
   }
 
   @Get('users')
@@ -303,8 +316,9 @@ export class AdminController {
   async updateUserStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateUserStatusDto,
+    @CurrentUser() actor: RequestUser,
   ): Promise<AdminUserItem> {
-    return this.adminService.updateUserStatus(id, body.status);
+    return this.adminService.updateUserStatus(id, body.status, actor, body.reason);
   }
 
   @Post('users')
@@ -317,8 +331,11 @@ export class AdminController {
     status: 201,
     description: 'Tài khoản người dùng được tạo thành công.',
   })
-  async createUser(@Body() body: CreateUserDto): Promise<AdminUserItem> {
-    return this.adminService.createUser(body);
+  async createUser(
+    @Body() body: CreateUserDto,
+    @CurrentUser() actor: RequestUser,
+  ): Promise<AdminUserItem> {
+    return this.adminService.createUser(body, actor);
   }
 
   @Post('users/bulk')
@@ -331,7 +348,36 @@ export class AdminController {
     status: 201,
     description: 'Kết quả tạo danh sách tài khoản người dùng.',
   })
-  async bulkCreateUsers(@Body() body: BulkCreateUsersDto) {
-    return this.adminService.bulkCreateUsers(body);
+  async bulkCreateUsers(
+    @Body() body: BulkCreateUsersDto,
+    @CurrentUser() actor: RequestUser,
+  ) {
+    return this.adminService.bulkCreateUsers(body, actor);
+  }
+
+  @Get('audit-logs')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Lấy nhật ký hoạt động quản trị hệ thống (Audit Log)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Danh sách nhật ký thao tác của Admin kèm thống kê.',
+  })
+  async getAuditLogs(
+    @Query('action') action?: string,
+    @Query('targetType') targetType?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ): Promise<AdminAuditLogsResponse> {
+    return this.adminService.getAuditLogs({
+      action,
+      targetType,
+      search,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 }
