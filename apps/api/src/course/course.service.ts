@@ -1282,6 +1282,24 @@ export class CourseService {
     });
   }
 
+  private validateAssessmentSchedule(
+    startDate: Date | null,
+    dueDate: Date | null,
+    submitGraceMs = 0,
+  ): void {
+    const now = new Date();
+    if (startDate && now < startDate) {
+      throw new ForbiddenException(
+        `Bài kiểm tra chưa đến thời gian mở (mở lúc ${startDate.toLocaleString('vi-VN')}).`,
+      );
+    }
+    if (dueDate && now.getTime() > dueDate.getTime() + submitGraceMs) {
+      throw new ForbiddenException(
+        `Bài kiểm tra đã quá hạn làm bài (hạn chót ${dueDate.toLocaleString('vi-VN')}).`,
+      );
+    }
+  }
+
   /**
    * 2. Lấy dữ liệu đề thi để học sinh làm bài thi trực tuyến (BẢO MẬT: Ẩn isCorrect, solutionText, solutionFileUrl)
    */
@@ -1333,6 +1351,8 @@ export class CourseService {
       throw new NotFoundException('Đề thi hoặc bài kiểm tra không tồn tại.');
     }
 
+    this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate);
+
     return {
       assessment: {
         id: assessment.id,
@@ -1364,6 +1384,7 @@ export class CourseService {
       answers: Array<{
         questionId: string;
         selectedOptionId?: string;
+        selectedOptionIds?: string[];
         answerText?: string;
       }>;
     },
@@ -1392,12 +1413,18 @@ export class CourseService {
       throw new NotFoundException('Đề thi không tồn tại trong khóa học này.');
     }
 
-    const userAnswersMap = new Map<string, { selectedOptionId?: string; answerText?: string }>();
+    this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate, 30_000);
+
+    const userAnswersMap = new Map<
+      string,
+      { selectedOptionId?: string; selectedOptionIds?: string[]; answerText?: string }
+    >();
     if (Array.isArray(data?.answers)) {
       for (const ans of data.answers) {
         if (ans?.questionId) {
           userAnswersMap.set(ans.questionId, {
             selectedOptionId: ans.selectedOptionId,
+            selectedOptionIds: ans.selectedOptionIds,
             answerText: ans.answerText,
           });
         }
@@ -1422,38 +1449,72 @@ export class CourseService {
       totalRawPossibleScore += qWeight;
 
       const userAns = userAnswersMap.get(q.id);
-      const rawSelectedOptionId = userAns?.selectedOptionId || null;
-      const answerText = userAns?.answerText || null;
-
       let qScoreEarned = 0;
       let sanitizedSelectedOptionId: string | null = null;
+      let sanitizedAnswerText: string | null = null;
 
-      if (!rawSelectedOptionId && !answerText) {
-        skippedCount++;
-      } else if (rawSelectedOptionId) {
-        const matchingOption = q.options.find((opt) => opt.id === rawSelectedOptionId);
-        if (matchingOption) {
-          sanitizedSelectedOptionId = matchingOption.id;
-          if (matchingOption.isCorrect) {
+      if (q.type === 'TEXT') {
+        const trimmedText = userAns?.answerText?.trim() || null;
+        if (!trimmedText) {
+          skippedCount++;
+        } else {
+          sanitizedAnswerText = trimmedText;
+        }
+      } else if (q.type === 'MULTIPLE_CHOICE') {
+        const optionIdSet = new Set(q.options.map((opt) => opt.id));
+        const rawIds = Array.isArray(userAns?.selectedOptionIds)
+          ? userAns.selectedOptionIds
+          : userAns?.selectedOptionId
+            ? [userAns.selectedOptionId]
+            : [];
+        const validIds = Array.from(
+          new Set(rawIds.filter((id) => typeof id === 'string' && optionIdSet.has(id))),
+        );
+
+        if (validIds.length === 0) {
+          skippedCount++;
+        } else {
+          sanitizedSelectedOptionId = validIds[0];
+          sanitizedAnswerText = JSON.stringify(validIds);
+          const correctIds = q.options.filter((opt) => opt.isCorrect).map((opt) => opt.id);
+          const validSet = new Set(validIds);
+          const isExactMatch =
+            correctIds.length > 0 &&
+            validIds.length === correctIds.length &&
+            correctIds.every((id) => validSet.has(id));
+          if (isExactMatch) {
             qScoreEarned = qWeight;
             earnedRawScore += qWeight;
             correctCount++;
           } else {
             wrongCount++;
           }
-        } else {
-          // Mã option không thuộc câu hỏi này (dữ liệu rác hoặc giả mạo)
-          skippedCount++;
         }
       } else {
-        // Trả lời văn bản khi chưa chấm thủ công
-        wrongCount++;
+        const rawSelectedOptionId = userAns?.selectedOptionId || null;
+        if (!rawSelectedOptionId) {
+          skippedCount++;
+        } else {
+          const matchingOption = q.options.find((opt) => opt.id === rawSelectedOptionId);
+          if (matchingOption) {
+            sanitizedSelectedOptionId = matchingOption.id;
+            if (matchingOption.isCorrect) {
+              qScoreEarned = qWeight;
+              earnedRawScore += qWeight;
+              correctCount++;
+            } else {
+              wrongCount++;
+            }
+          } else {
+            skippedCount++;
+          }
+        }
       }
 
       submissionAnswersData.push({
         questionId: q.id,
         selectedOptionId: sanitizedSelectedOptionId,
-        answerText,
+        answerText: sanitizedAnswerText,
         score: qScoreEarned,
       });
     }
@@ -1649,13 +1710,27 @@ export class CourseService {
     const detailedQuestions = submission.assessment.questions.map((q) => {
       const userAns = answersMap.get(q.id);
       const selectedOptionId = userAns?.selectedOptionId || null;
+      let selectedOptionIds: string[] = selectedOptionId ? [selectedOptionId] : [];
+      if (q.type === 'MULTIPLE_CHOICE' && userAns?.answerText) {
+        try {
+          const parsed = JSON.parse(userAns.answerText) as unknown;
+          if (Array.isArray(parsed)) {
+            selectedOptionIds = parsed.filter((item): item is string => typeof item === 'string');
+          }
+        } catch {
+          // fallback single option id
+        }
+      }
+      const textAns = q.type === 'TEXT' ? userAns?.answerText || null : null;
+      const isAnswered =
+        q.type === 'TEXT' ? Boolean(textAns?.trim()) : selectedOptionIds.length > 0;
       const isCorrect = userAns ? (userAns.score ?? 0) > 0 : false;
 
-      if (!selectedOptionId) {
+      if (!isAnswered) {
         skippedCount++;
       } else if (isCorrect) {
         correctCount++;
-      } else {
+      } else if (q.type !== 'TEXT') {
         wrongCount++;
       }
 
@@ -1668,7 +1743,8 @@ export class CourseService {
         solutionText: q.solutionText,
         solutionFileUrl: q.solutionFileUrl,
         selectedOptionId,
-        answerText: userAns?.answerText || null,
+        selectedOptionIds,
+        answerText: textAns,
         isCorrect,
         options: q.options.map((opt) => ({
           id: opt.id,

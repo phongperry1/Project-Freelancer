@@ -358,7 +358,15 @@ export class CourseController {
   async submitAssessment(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
-    @Body() body: { answers: Array<{ questionId: string; selectedOptionId?: string; answerText?: string }> },
+    @Body()
+    body: {
+      answers: Array<{
+        questionId: string;
+        selectedOptionId?: string;
+        selectedOptionIds?: string[];
+        answerText?: string;
+      }>;
+    },
     @CurrentUser('id') studentId: string,
   ) {
     return this.courseService.submitAssessment(id, assessmentId, studentId, body);
