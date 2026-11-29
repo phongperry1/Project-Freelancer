@@ -5,6 +5,7 @@ import {
   Users,
   BookOpen,
   FileText,
+  History,
   KeyRound,
   LogOut,
   Loader2,
@@ -104,6 +105,16 @@ export const AdminLayout: React.FC = () => {
               <div className="tku-admin-nav-item__left">
                 <KeyRound size={18} />
                 <span>Mã kích hoạt</span>
+              </div>
+            </Link>
+
+            <Link
+              to="/admin/audit-logs"
+              className={`tku-admin-nav-item ${location.pathname.startsWith('/admin/audit-logs') ? 'tku-admin-nav-item--active' : ''}`}
+            >
+              <div className="tku-admin-nav-item__left">
+                <History size={18} />
+                <span>Nhật ký hệ thống</span>
               </div>
             </Link>
           </div>

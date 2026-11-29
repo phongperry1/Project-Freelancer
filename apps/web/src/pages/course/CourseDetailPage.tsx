@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Star,
   Users,
   Video,
   X,
@@ -34,6 +35,7 @@ import { useAuth } from '../../context/useAuth';
 import { toast } from '../../context/useToast';
 import {
   courseService,
+  type CourseReviewsResponse,
   type PublicCourseDetailResponse,
 } from '../../services/course.service';
 
@@ -502,6 +504,33 @@ export const CourseDetailPage: React.FC = () => {
 
   // Quản lý modal nhập mã key kích hoạt (Chỉ dành cho học sinh)
   const [isKeyModalOpen, setIsKeyModalOpen] = useState<boolean>(false);
+
+  // Đánh giá khóa học từ học viên
+  const [reviewsData, setReviewsData] = useState<CourseReviewsResponse | null>(null);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState<string>('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!id) return;
+    let mounted = true;
+    courseService
+      .getCourseReviews(id)
+      .then((res) => {
+        if (!mounted) return;
+        setReviewsData(res);
+        if (res.myReview) {
+          setReviewRating(res.myReview.rating);
+          setReviewComment(res.myReview.comment ?? '');
+        }
+      })
+      .catch(() => {
+        // ignore if reviews fail
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [id]);
 
   // Cuộn lên đầu trang và reset cờ kích hoạt khi chuyển khóa học
   useEffect(() => {
@@ -1473,6 +1502,156 @@ export const CourseDetailPage: React.FC = () => {
                           </div>
                         </div>
                       </div>
+                    </section>
+
+                    {/* 4. Đánh giá khóa học từ học viên */}
+                    <section
+                      className="tku-cd-card"
+                      aria-labelledby="reviews-heading"
+                    >
+                      <div className="tku-cd-card__header">
+                        <div
+                          className="tku-cd-card__icon-box"
+                          style={{ background: '#fffbeb', color: '#d97706' }}
+                        >
+                          <Star size={20} />
+                        </div>
+                        <div className="tku-cd-card__header-info">
+                          <h2
+                            id="reviews-heading"
+                            className="tku-cd-card__title"
+                          >
+                            Đánh giá chất lượng khóa học
+                          </h2>
+                          <span className="tku-cd-card__subtitle">
+                            {reviewsData && reviewsData.totalReviews > 0
+                              ? `Điểm trung bình ${reviewsData.averageRating ?? 5}/5 sao (${reviewsData.totalReviews} lượt đánh giá)`
+                              : 'Hãy là học viên đầu tiên chia sẻ cảm nhận về khóa học này'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {isEnrolled && !isCourseOwner && (
+                        <div
+                          style={{
+                            padding: '14px',
+                            borderRadius: '12px',
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            marginBottom: '16px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '10px',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                            <strong style={{ fontSize: '13.5px', color: '#0f172a' }}>
+                              Đánh giá của bạn về khóa học
+                            </strong>
+                            <div style={{ display: 'inline-flex', gap: 4 }}>
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <button
+                                  key={star}
+                                  type="button"
+                                  onClick={() => setReviewRating(star)}
+                                  style={{ background: 'none', border: 'none', padding: 2, cursor: 'pointer' }}
+                                >
+                                  <Star
+                                    size={18}
+                                    color="#f59e0b"
+                                    fill={star <= reviewRating ? '#f59e0b' : 'none'}
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                            <input
+                              type="text"
+                              value={reviewComment}
+                              onChange={(e) => setReviewComment(e.target.value)}
+                              placeholder="Nhận xét về nội dung bài giảng, lộ trình hoặc giảng viên..."
+                              style={{
+                                flex: 1,
+                                minWidth: '220px',
+                                padding: '8px 12px',
+                                borderRadius: '8px',
+                                border: '1px solid #cbd5e1',
+                                fontSize: '13.5px',
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="tku-cd-lesson-action-btn"
+                              disabled={isSubmittingReview}
+                              onClick={async () => {
+                                if (!id) return;
+                                setIsSubmittingReview(true);
+                                try {
+                                  const res = await courseService.submitCourseReview(id, {
+                                    rating: reviewRating,
+                                    comment: reviewComment.trim() || undefined,
+                                  });
+                                  setReviewsData(res);
+                                  toast.success('Đã lưu đánh giá khóa học của bạn!');
+                                } catch (err: unknown) {
+                                  toast.error(
+                                    err instanceof Error ? err.message : 'Không thể gửi đánh giá.',
+                                  );
+                                } finally {
+                                  setIsSubmittingReview(false);
+                                }
+                              }}
+                            >
+                              {isSubmittingReview ? 'Đang gửi...' : 'Gửi đánh giá'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {reviewsData && reviewsData.reviews.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                          {reviewsData.reviews.slice(0, 8).map((rev) => (
+                            <div
+                              key={rev.id}
+                              style={{
+                                padding: '12px 14px',
+                                borderRadius: '10px',
+                                border: '1px solid #e2e8f0',
+                                background: '#ffffff',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '6px',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                <strong style={{ fontSize: '13.5px', color: '#0f172a' }}>
+                                  {rev.studentName}
+                                </strong>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                  {[1, 2, 3, 4, 5].map((s) => (
+                                    <Star
+                                      key={s}
+                                      size={13}
+                                      color="#f59e0b"
+                                      fill={s <= rev.rating ? '#f59e0b' : 'none'}
+                                    />
+                                  ))}
+                                </span>
+                              </div>
+                              {rev.comment && (
+                                <p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>
+                                  {rev.comment}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p style={{ margin: 0, fontSize: '13.5px', color: '#64748b' }}>
+                          Chưa có đánh giá nào được ghi nhận cho khóa học này.
+                        </p>
+                      )}
                     </section>
                   </div>
 

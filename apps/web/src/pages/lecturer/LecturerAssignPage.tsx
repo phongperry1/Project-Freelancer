@@ -63,6 +63,7 @@ export const LecturerAssignPage: React.FC = () => {
   const [showScoreImmediately, setShowScoreImmediately] = useState<boolean>(true);
   const [showSolution, setShowSolution] = useState<'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER'>('IMMEDIATELY');
   const [maxAttempts, setMaxAttempts] = useState<number>(1);
+  const [notifyOnPublish, setNotifyOnPublish] = useState<boolean>(true);
 
   // Custom Students state
   const [courseStudents, setCourseStudents] = useState<CourseStudentItem[]>([]);
@@ -431,7 +432,7 @@ export const LecturerAssignPage: React.FC = () => {
     try {
       setIsPublishing(true);
       await lecturerService.saveAssessment(updated, {
-        notifyStudents: true,
+        notifyStudents: notifyOnPublish,
         targetStudentIds: targetType === 'CUSTOM' ? selectedStudentIds : undefined,
         skipQuestions: true,
       });
@@ -439,7 +440,11 @@ export const LecturerAssignPage: React.FC = () => {
         targetType === 'CUSTOM'
           ? `cho ${selectedStudentIds.length} học sinh được chỉ định`
           : 'cho toàn bộ học sinh trong khóa học';
-      toast.success(`Đã giao "${updated.title}" thành công ${targetMsg} và tự động gửi thông báo đến học sinh!`);
+      toast.success(
+        notifyOnPublish
+          ? `Đã giao "${updated.title}" thành công ${targetMsg} và tự động gửi thông báo đến học sinh!`
+          : `Đã giao "${updated.title}" thành công ${targetMsg}.`,
+      );
       navigate('/lecturer/assignments');
     } catch {
       isSubmittedRef.current = false;
@@ -452,6 +457,7 @@ export const LecturerAssignPage: React.FC = () => {
     startDate,
     targetType,
     selectedStudentIds,
+    notifyOnPublish,
     buildUpdatedAssignment,
     navigate,
   ]);
@@ -834,6 +840,23 @@ export const LecturerAssignPage: React.FC = () => {
                         type="checkbox"
                         checked={showScoreImmediately}
                         onChange={(e) => handleToggleScore(e.target.checked)}
+                      />
+                      <span className="tku-slider" />
+                    </label>
+                  </div>
+
+                  <div className="tku-toggle-item">
+                    <div className="tku-toggle-info">
+                      <span className="tku-toggle-title">Tự động thông báo khi giao đề mới</span>
+                      <span className="tku-toggle-desc">
+                        Gửi thông báo ngay lập tức đến học sinh (kèm nhắc hạn tự động trước 24h và 2h)
+                      </span>
+                    </div>
+                    <label className="tku-switch">
+                      <input
+                        type="checkbox"
+                        checked={notifyOnPublish}
+                        onChange={(e) => setNotifyOnPublish(e.target.checked)}
                       />
                       <span className="tku-slider" />
                     </label>

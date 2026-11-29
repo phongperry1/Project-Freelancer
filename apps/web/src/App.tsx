@@ -43,6 +43,7 @@ const AdminCourseDetailPage = lazy(() => import('./pages/admin/AdminCourseDetail
 const AdminEditCoursePage = lazy(() => import('./pages/admin/AdminEditCoursePage'));
 const AdminContentPage = lazy(() => import('./pages/admin/AdminContentPage'));
 const AdminActivationKeysPage = lazy(() => import('./pages/admin/AdminActivationKeysPage'));
+const AdminAuditLogsPage = lazy(() => import('./pages/admin/AdminAuditLogsPage'));
 const LecturerLayout = lazy(() => import('./pages/lecturer/LecturerLayout'));
 const LecturerDashboardPage = lazy(() => import('./pages/lecturer/LecturerDashboardPage'));
 const LecturerCoursesPage = lazy(() => import('./pages/lecturer/LecturerCoursesPage'));
@@ -51,6 +52,8 @@ const LecturerAssignmentsPage = lazy(() => import('./pages/lecturer/LecturerAssi
 const LecturerCreateAssignmentPage = lazy(() => import('./pages/lecturer/LecturerCreateAssignmentPage'));
 const LecturerEditAssignmentPage = lazy(() => import('./pages/lecturer/LecturerEditAssignmentPage'));
 const LecturerQuestionAuthoringPage = lazy(() => import('./pages/lecturer/LecturerQuestionAuthoringPage'));
+const LecturerQuestionBankPage = lazy(() => import('./pages/lecturer/LecturerQuestionBankPage'));
+const LecturerFeedbacksPage = lazy(() => import('./pages/lecturer/LecturerFeedbacksPage'));
 const LecturerScoringPage = lazy(() => import('./pages/lecturer/LecturerScoringPage'));
 const LecturerAssignPage = lazy(() => import('./pages/lecturer/LecturerAssignPage'));
 const LecturerResultsPage = lazy(() => import('./pages/lecturer/LecturerResultsPage'));
@@ -284,6 +287,7 @@ export const App: React.FC = () => {
                 <Route path="courses/:id/edit" element={<AdminEditCoursePage />} />
                 <Route path="content" element={<AdminContentPage />} />
                 <Route path="activation-keys" element={<AdminActivationKeysPage />} />
+                <Route path="audit-logs" element={<AdminAuditLogsPage />} />
               </Route>
 
               <Route
@@ -304,6 +308,8 @@ export const App: React.FC = () => {
                 <Route path="assignments/:id/questions" element={<LecturerQuestionAuthoringPage />} />
                 <Route path="assignments/:id/scoring" element={<LecturerScoringPage />} />
                 <Route path="assignments/:id/assign" element={<LecturerAssignPage />} />
+                <Route path="question-bank" element={<LecturerQuestionBankPage />} />
+                <Route path="feedbacks" element={<LecturerFeedbacksPage />} />
                 <Route path="results" element={<LecturerResultsPage />} />
                 <Route path="results/:id" element={<LecturerResultsPage />} />
                 <Route path="grading" element={<Navigate to="/lecturer/results" replace />} />

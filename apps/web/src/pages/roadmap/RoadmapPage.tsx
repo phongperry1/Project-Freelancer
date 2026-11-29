@@ -20,6 +20,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
+import { StudyEngagementBanner } from '../../components/common/StudyEngagementBanner';
 import {
   courseService,
   type PublicCourseItem,
@@ -394,6 +395,11 @@ export const RoadmapPage: React.FC = () => {
             </div>
           </div>
         </section>
+
+        {/* ================================================================
+            1.5 PERSONALIZED STUDY STREAK & CONTINUE LEARNING
+            ================================================================ */}
+        <StudyEngagementBanner />
 
         {/* ================================================================
             2. TOOLBAR: TABS CHỌN LỘ TRÌNH THEO KHỐI LỚP (BỘ ĐẾM CHÍNH XÁC)

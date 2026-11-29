@@ -80,57 +80,120 @@ export const NotificationDropdown: React.FC = () => {
     }
   }, [isAuthenticated]);
 
-  // 2. Polling nhanh đếm số lượng chưa đọc (mỗi 8 giây & khi focus window)
+  // 2. Kết nối SSE real-time nhận thông báo tức thì (+ fallback polling nhẹ khi mất kết nối)
   useEffect(() => {
     if (!isAuthenticated || !user) {
       return;
     }
 
     let isMounted = true;
+    let sseConnected = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let abortController: AbortController | null = null;
+    let reconnectDelayMs = 2000;
 
-    const pollUnreadCount = async () => {
-      if (document.hidden) return;
+    const notifyNewArrival = (
+      count: number,
+      preview?: { title: string; content: string },
+    ) => {
+      window.dispatchEvent(
+        new CustomEvent('tku:new-notification', { detail: { count } }),
+      );
+      if (preview) {
+        toast.info(`🔔 ${preview.title}: ${preview.content}`);
+      } else {
+        toast.info('🔔 Bạn vừa nhận được thông báo mới!');
+      }
+      if (isOpenRef.current) {
+        void loadNotifications();
+      }
+    };
+
+    const syncUnreadCountFallback = async () => {
+      if (document.hidden || sseConnected) return;
       try {
         const count = await notificationService.getUnreadCount();
         if (!isMounted) return;
 
-        // Phát hiện có thông báo mới đến trong lúc người dùng đang duyệt web
         if (prevCountRef.current !== null && count > prevCountRef.current) {
-          // Bắn Custom Event để các trang (như trang Quản lý Thảo luận) tự động cập nhật dữ liệu tức thì
-          window.dispatchEvent(
-            new CustomEvent('tku:new-notification', { detail: { count } })
-          );
-
+          let preview: { title: string; content: string } | undefined;
           try {
             const latestData = await notificationService.getNotifications(1);
             const newest = latestData.notifications?.[0];
             if (newest) {
-              toast.info(`🔔 ${newest.title}: ${newest.content}`);
-            } else {
-              toast.info('🔔 Bạn vừa nhận được thông báo mới!');
+              preview = { title: newest.title, content: newest.content };
             }
           } catch {
-            toast.info('🔔 Bạn vừa nhận được thông báo mới!');
+            // ignore preview error
           }
-
-          if (isOpenRef.current) {
-            loadNotifications();
-          }
+          notifyNewArrival(count, preview);
         }
 
         prevCountRef.current = count;
         setUnreadCount(count);
       } catch {
-        // Bỏ qua lỗi polling ngầm
+        // Bỏ qua lỗi fallback ngầm
       }
     };
 
-    pollUnreadCount();
-    const interval = setInterval(pollUnreadCount, 8000); // 8 giây 1 lần
+    const connectSse = async () => {
+      if (!isMounted) return;
+      abortController = new AbortController();
+      let shouldStopReconnect = false;
+      try {
+        await notificationService.subscribeToStream(
+          abortController.signal,
+          (streamEvent) => {
+            if (!isMounted) return;
+            reconnectDelayMs = 2000;
+
+            if (streamEvent.type === 'ping') return;
+
+            if (typeof streamEvent.unreadCount === 'number') {
+              const nextCount = streamEvent.unreadCount;
+              prevCountRef.current = nextCount;
+              setUnreadCount(nextCount);
+
+              if (streamEvent.type === 'notification') {
+                notifyNewArrival(nextCount, streamEvent.notification);
+              }
+            } else if (streamEvent.type === 'notification') {
+              const nextCount = (prevCountRef.current ?? 0) + 1;
+              prevCountRef.current = nextCount;
+              setUnreadCount(nextCount);
+              notifyNewArrival(nextCount, streamEvent.notification);
+            }
+          },
+          (connected) => {
+            sseConnected = connected;
+          },
+        );
+      } catch (err: unknown) {
+        const status =
+          err && typeof err === 'object' && 'status' in err
+            ? Number((err as { status?: unknown }).status)
+            : undefined;
+        if (status === 401 || status === 403) {
+          shouldStopReconnect = true;
+        }
+      }
+
+      if (isMounted && !shouldStopReconnect && !abortController.signal.aborted) {
+        reconnectTimer = setTimeout(() => {
+          reconnectDelayMs = Math.min(30_000, reconnectDelayMs * 2);
+          void connectSse();
+        }, reconnectDelayMs);
+      }
+    };
+
+    void connectSse();
+    const fallbackInterval = setInterval(() => {
+      void syncUnreadCountFallback();
+    }, 30_000);
 
     const handleFocusOrVisible = () => {
-      if (!document.hidden) {
-        pollUnreadCount();
+      if (!document.hidden && !sseConnected) {
+        void syncUnreadCountFallback();
       }
     };
     window.addEventListener('focus', handleFocusOrVisible);
@@ -154,7 +217,9 @@ export const NotificationDropdown: React.FC = () => {
 
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      abortController?.abort();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      clearInterval(fallbackInterval);
       window.removeEventListener('focus', handleFocusOrVisible);
       document.removeEventListener('visibilitychange', handleFocusOrVisible);
       window.removeEventListener('tku:notification-read', handleNotifRead);

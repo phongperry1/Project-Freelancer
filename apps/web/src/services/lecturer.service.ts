@@ -1155,6 +1155,288 @@ class LecturerService {
       1,
     );
   }
+
+  async getQuestionBank(params?: {
+    courseId?: string;
+    topic?: string;
+    difficulty?: string;
+    type?: string;
+    search?: string;
+    scope?: 'ALL' | 'MINE' | 'SHARED';
+  }): Promise<QuestionBankResponse> {
+    const query = new URLSearchParams();
+    if (params?.courseId && params.courseId !== 'ALL') {
+      query.append('courseId', params.courseId);
+    }
+    if (params?.topic && params.topic !== 'ALL') {
+      query.append('topic', params.topic);
+    }
+    if (params?.difficulty && params.difficulty !== 'ALL') {
+      query.append('difficulty', params.difficulty);
+    }
+    if (params?.type && params.type !== 'ALL') {
+      query.append('type', params.type);
+    }
+    if (params?.search?.trim()) {
+      query.append('search', params.search.trim());
+    }
+    if (params?.scope) {
+      query.append('scope', params.scope);
+    }
+    const qs = query.toString();
+    return this.requestLecturerJson<QuestionBankResponse>(
+      `${API_BASE_URL}/lecturer/question-bank${qs ? `?${qs}` : ''}`,
+      { method: 'GET' },
+      'Không thể tải ngân hàng câu hỏi.',
+      1,
+    );
+  }
+
+  async createQuestionBankItem(
+    payload: UpsertQuestionBankPayload,
+  ): Promise<QuestionBankItem> {
+    return this.requestLecturerJson<QuestionBankItem>(
+      `${API_BASE_URL}/lecturer/question-bank`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      'Không thể tạo câu hỏi vào ngân hàng.',
+      1,
+    );
+  }
+
+  async updateQuestionBankItem(
+    itemId: string,
+    payload: Partial<UpsertQuestionBankPayload>,
+  ): Promise<QuestionBankItem> {
+    return this.requestLecturerJson<QuestionBankItem>(
+      `${API_BASE_URL}/lecturer/question-bank/${encodeURIComponent(itemId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+      'Không thể cập nhật câu hỏi trong ngân hàng.',
+      1,
+    );
+  }
+
+  async deleteQuestionBankItem(itemId: string): Promise<{ success: boolean }> {
+    return this.requestLecturerJson<{ success: boolean }>(
+      `${API_BASE_URL}/lecturer/question-bank/${encodeURIComponent(itemId)}`,
+      { method: 'DELETE' },
+      'Không thể xóa câu hỏi khỏi ngân hàng.',
+      1,
+    );
+  }
+
+  async importAssessmentQuestionsToBank(payload: {
+    assessmentId: string;
+    topic: string;
+    difficulty?: QuestionDifficultyLevel;
+    isShared?: boolean;
+    questionIds?: string[];
+  }): Promise<{ importedCount: number }> {
+    return this.requestLecturerJson<{ importedCount: number }>(
+      `${API_BASE_URL}/lecturer/question-bank/import-from-assessment`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      'Không thể lưu câu hỏi từ bài kiểm tra vào ngân hàng.',
+      1,
+    );
+  }
+
+  async pickFromQuestionBank(
+    assessmentId: string,
+    payload: {
+      questionBankIds?: string[];
+      courseId?: string;
+      topic?: string;
+      difficulty?: string;
+      type?: string;
+      count?: number;
+      mode?: 'append' | 'replace';
+    },
+  ): Promise<{ addedCount: number; assessment: AssignmentItem }> {
+    return this.requestLecturerJson<{ addedCount: number; assessment: AssignmentItem }>(
+      `${API_BASE_URL}/lecturer/assessments/${encodeURIComponent(assessmentId)}/pick-from-bank`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      'Không thể bốc câu hỏi từ ngân hàng vào đề.',
+      1,
+    );
+  }
+
+  async getCourseGradebook(
+    courseId: string,
+    month?: string,
+  ): Promise<CourseGradebookExportResponse> {
+    const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+    return this.requestLecturerJson<CourseGradebookExportResponse>(
+      `${API_BASE_URL}/lecturer/courses/${encodeURIComponent(courseId)}/gradebook${qs}`,
+      { method: 'GET' },
+      'Không thể tải dữ liệu bảng điểm khóa học.',
+      1,
+    );
+  }
+
+  async getFeedbackAnalytics(params?: {
+    courseId?: string;
+    understanding?: 'ALL' | 'EASY' | 'NEED_EXPLANATION';
+  }): Promise<LecturerFeedbackAnalyticsResponse> {
+    const query = new URLSearchParams();
+    if (params?.courseId && params.courseId !== 'ALL') {
+      query.append('courseId', params.courseId);
+    }
+    if (params?.understanding && params.understanding !== 'ALL') {
+      query.append('understanding', params.understanding);
+    }
+    const qs = query.toString();
+    return this.requestLecturerJson<LecturerFeedbackAnalyticsResponse>(
+      `${API_BASE_URL}/lecturer/feedbacks${qs ? `?${qs}` : ''}`,
+      { method: 'GET' },
+      'Không thể tải dữ liệu phản hồi bài giảng.',
+      1,
+    );
+  }
+}
+
+export type QuestionDifficultyLevel =
+  | 'RECOGNITION'
+  | 'UNDERSTANDING'
+  | 'APPLICATION'
+  | 'HIGH_APPLICATION';
+
+export interface QuestionBankOptionDto {
+  id: string;
+  content: string;
+  isCorrect: boolean;
+  sortOrder: number;
+}
+
+export interface QuestionBankItem {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  isOwner: boolean;
+  courseId: string | null;
+  courseTitle: string | null;
+  topic: string;
+  difficulty: QuestionDifficultyLevel;
+  difficultyText: string;
+  type: QuestionType;
+  content: string;
+  solutionText: string | null;
+  solutionFileUrl: string | null;
+  isShared: boolean;
+  usageCount: number;
+  options: QuestionBankOptionDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuestionBankResponse {
+  stats: {
+    total: number;
+    myCount: number;
+    sharedCount: number;
+    byDifficulty: Record<QuestionDifficultyLevel, number>;
+  };
+  topics: string[];
+  items: QuestionBankItem[];
+}
+
+export interface UpsertQuestionBankPayload {
+  courseId?: string | null;
+  topic: string;
+  difficulty?: QuestionDifficultyLevel;
+  type?: QuestionType;
+  content: string;
+  solutionText?: string | null;
+  solutionFileUrl?: string | null;
+  isShared?: boolean;
+  options?: Array<{ content: string; isCorrect: boolean; sortOrder?: number }>;
+}
+
+export interface CourseGradebookExportResponse {
+  course: {
+    id: string;
+    title: string;
+  };
+  month: string | null;
+  assessments: Array<{
+    id: string;
+    title: string;
+    type: AssessmentType;
+    dueDate: string | null;
+    totalScore: number;
+  }>;
+  students: Array<{
+    id: string;
+    fullName: string;
+    email: string;
+    phoneNumber: string | null;
+    enrolledAtText: string;
+    progressPercent: number;
+    completedLessons: number;
+    totalLessons: number;
+    submittedCount: number;
+    averageScore: number | null;
+    learningStatusText: string;
+    teacherNote: string;
+    scores: Record<string, { score: number | null; submittedAt: string | null }>;
+  }>;
+}
+
+export interface LecturerFeedbackAnalyticsResponse {
+  stats: {
+    totalFeedbacks: number;
+    easyCount: number;
+    needExplanationCount: number;
+    easyPercent: number;
+    totalCourseReviews: number;
+    averageCourseRating: number | null;
+  };
+  lessonBreakdown: Array<{
+    lessonId: string;
+    lessonTitle: string;
+    chapterTitle: string;
+    courseId: string;
+    courseTitle: string;
+    easyCount: number;
+    needExplanationCount: number;
+    totalCount: number;
+    needRate: number;
+  }>;
+  recentFeedbacks: Array<{
+    id: string;
+    lessonId: string;
+    lessonTitle: string;
+    courseId: string;
+    courseTitle: string;
+    studentId: string;
+    studentName: string;
+    studentEmail: string;
+    studentAvatarUrl: string | null;
+    understanding: 'EASY' | 'NEED_EXPLANATION';
+    comment: string | null;
+    updatedAt: string;
+  }>;
+  courseReviews: Array<{
+    id: string;
+    courseId: string;
+    courseTitle: string;
+    studentId: string;
+    studentName: string;
+    studentAvatarUrl: string | null;
+    rating: number;
+    comment: string | null;
+    updatedAt: string;
+  }>;
 }
 
 export interface LecturerDiscussionReply {

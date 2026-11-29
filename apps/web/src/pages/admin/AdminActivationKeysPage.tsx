@@ -24,6 +24,7 @@ import {
   type AdminAllActivationKeysResponse,
 } from '../../services/admin.service';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
+import { downloadCsvFile } from '../../utils/csvExport';
 import './adminActivationKeys.css';
 
 const KEY_STATUS_OPTIONS: CustomSelectOption[] = [
@@ -85,9 +86,6 @@ const KEY_CSV_STATUS_LABELS: Record<string, string> = {
   ACTIVE: 'Chưa dùng (Còn hạn)',
 };
 
-const escapeCsvCell = (value: string): string =>
-  `"${value.replaceAll('"', '""')}"`;
-
 function exportActivationKeysCsv(
   rows: Array<AdminActivationKeyItem & { courseTitle?: string }>,
   fallbackCourseTitle?: string,
@@ -109,36 +107,19 @@ function exportActivationKeysCsv(
     'Ngày tạo',
   ];
 
-  const csvLines = [
-    headers.map(escapeCsvCell).join(','),
-    ...rows.map((item, idx) =>
-      [
-        String(idx + 1),
-        item.key,
-        item.courseTitle || fallbackCourseTitle || '',
-        KEY_CSV_STATUS_LABELS[item.status] || 'Chưa dùng (Còn hạn)',
-        formatDateTime(item.expiresAt),
-        item.usedBy?.fullName || '',
-        item.usedBy?.email || '',
-        formatDateTime(item.createdAt),
-      ]
-        .map((cell) => escapeCsvCell(String(cell)))
-        .join(','),
-    ),
-  ];
+  const dataRows = rows.map((item, idx) => [
+    idx + 1,
+    item.key,
+    item.courseTitle || fallbackCourseTitle || '',
+    KEY_CSV_STATUS_LABELS[item.status] || 'Chưa dùng (Còn hạn)',
+    formatDateTime(item.expiresAt),
+    item.usedBy?.fullName || '',
+    item.usedBy?.email || '',
+    formatDateTime(item.createdAt),
+  ]);
 
-  const csvContent = `\uFEFF${csvLines.join('\r\n')}`;
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  const dateSuffix = new Date().toISOString().slice(0, 10);
-  link.href = url;
-  link.download = `${filenamePrefix}-${dateSuffix}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-  toast.success(`Đã xuất ${rows.length} mã key ra file CSV (mở trực tiếp bằng Excel).`);
+  const count = downloadCsvFile(headers, dataRows, filenamePrefix);
+  toast.success(`Đã xuất ${count} mã key ra file CSV (mở trực tiếp bằng Excel).`);
 }
 
 export const AdminActivationKeysPage: React.FC = () => {

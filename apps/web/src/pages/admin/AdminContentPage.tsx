@@ -102,6 +102,7 @@ export const AdminContentPage: React.FC = () => {
   // Confirm Toggle Status Modal
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
   const [isTogglingStatus, setIsTogglingStatus] = useState<boolean>(false);
+  const [visibilityReason, setVisibilityReason] = useState<string>('');
 
   const syncCoursesList = useCallback(
     (forceRefresh: boolean, isCancelled?: () => boolean) =>
@@ -319,7 +320,10 @@ export const AdminContentPage: React.FC = () => {
 
     setIsTogglingStatus(true);
     try {
-      await adminService.updateCourse(courseDetail.id, { status: nextStatus });
+      await adminService.updateCourse(courseDetail.id, {
+        status: nextStatus,
+        ...(visibilityReason.trim() ? { reason: visibilityReason.trim() } : {}),
+      });
 
       setCourseDetail((prev) => (prev ? { ...prev, status: nextStatus } : prev));
       setData((prev) =>
@@ -336,6 +340,7 @@ export const AdminContentPage: React.FC = () => {
           : `Đã ẩn nội dung khóa học "${courseDetail.title}".`,
       );
       setIsConfirmModalOpen(false);
+      setVisibilityReason('');
     } catch (err: unknown) {
       toast.error(
         err instanceof Error
@@ -345,7 +350,7 @@ export const AdminContentPage: React.FC = () => {
     } finally {
       setIsTogglingStatus(false);
     }
-  }, [courseDetail]);
+  }, [courseDetail, visibilityReason]);
 
   return (
     <div className="tku-content-page">
@@ -1074,6 +1079,25 @@ export const AdminContentPage: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label style={{ fontSize: '12.5px', fontWeight: 700, color: '#334155' }}>
+                  Lý do / ghi chú đối soát (tùy chọn)
+                </label>
+                <input
+                  type="text"
+                  value={visibilityReason}
+                  onChange={(e) => setVisibilityReason(e.target.value)}
+                  placeholder="Nhập lý do ẩn hoặc khôi phục khóa học..."
+                  style={{
+                    width: '100%',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    padding: '8px 11px',
+                    fontSize: '13px',
+                  }}
+                />
+              </div>
             </div>
 
             {/* Footer nút hành động */}
