@@ -213,13 +213,13 @@
   margin-bottom: 44px;
 }
 
-.tku-courses-search-wrap {
+.tku-courses-toolbar .tku-courses-search-wrap {
   width: 100%;
   max-width: 480px;
   position: relative;
 }
 
-.tku-courses-search-input {
+.tku-courses-toolbar .tku-courses-search-input {
   width: 100%;
   height: 46px;
   padding: 0 44px 0 46px;
@@ -233,12 +233,12 @@
   outline: none;
 }
 
-.tku-courses-search-input:focus {
+.tku-courses-toolbar .tku-courses-search-input:focus {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.15);
 }
 
-.tku-courses-search-icon {
+.tku-courses-toolbar .tku-courses-search-icon {
   position: absolute;
   left: 16px;
   top: 50%;
@@ -247,7 +247,7 @@
   pointer-events: none;
 }
 
-.tku-courses-search-clear {
+.tku-courses-toolbar .tku-courses-search-clear {
   position: absolute;
   right: 14px;
   top: 50%;
@@ -265,12 +265,12 @@
   transition: all var(--transition-fast);
 }
 
-.tku-courses-search-clear:hover {
+.tku-courses-toolbar .tku-courses-search-clear:hover {
   background-color: #e2e8f0;
   color: var(--color-text-main);
 }
 
-.tku-courses-tabs {
+.tku-courses-toolbar .tku-courses-tabs {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -278,7 +278,7 @@
   flex-wrap: wrap;
 }
 
-.tku-tab-btn {
+.tku-courses-toolbar .tku-tab-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -294,21 +294,21 @@
   user-select: none;
 }
 
-.tku-tab-btn:hover {
+.tku-courses-toolbar .tku-tab-btn:hover {
   background-color: var(--color-bg-subtle);
   border-color: var(--color-primary-border);
   color: var(--color-primary);
   transform: translateY(-1px);
 }
 
-.tku-tab-btn.is-active {
+.tku-courses-toolbar .tku-tab-btn.is-active {
   background-color: var(--color-primary);
   color: #ffffff;
   border-color: var(--color-primary);
   box-shadow: 0 4px 12px rgba(29, 104, 242, 0.28);
 }
 
-.tku-tab-count {
+.tku-courses-toolbar .tku-tab-count {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -321,7 +321,7 @@
   transition: all var(--transition-fast);
 }
 
-.tku-tab-btn.is-active .tku-tab-count {
+.tku-courses-toolbar .tku-tab-btn.is-active .tku-tab-count {
   background-color: rgba(255, 255, 255, 0.22);
   color: #ffffff;
 }

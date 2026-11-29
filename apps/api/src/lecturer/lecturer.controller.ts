@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Param,
   Body,
@@ -142,6 +143,29 @@ export class LecturerController {
     );
   }
 
+  @Patch('students/:studentId/progress-note')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Lưu ghi chú theo dõi tiến độ cá nhân của giảng viên cho học sinh',
+  })
+  async saveStudentProgressNote(
+    @Param('studentId') studentId: string,
+    @Body() body: { courseId: string; note: string },
+    @CurrentUser() user: RequestUser,
+  ) {
+    if (!body?.courseId) {
+      throw new BadRequestException('Vui lòng cung cấp mã khóa học (courseId).');
+    }
+    return this.lecturerService.saveStudentProgressNote(
+      user.id,
+      studentId,
+      body.courseId,
+      body?.note ?? '',
+      user.role,
+    );
+  }
+
   @Get('dashboard')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
@@ -243,7 +267,11 @@ export class LecturerController {
 
   @Post('upload/video')
   @HttpCode(HttpStatus.OK)
-  @UseInterceptors(FileInterceptor('video'))
+  @UseInterceptors(
+    FileInterceptor('video', {
+      limits: { fileSize: 100 * 1024 * 1024 },
+    }),
+  )
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Tải lên video bài giảng lên Cloudinary' })
   async uploadVideo(@UploadedFile() file: UploadedFileDto): Promise<{ url: string }> {
@@ -253,7 +281,11 @@ export class LecturerController {
 
   @Post('upload/solution')
   @HttpCode(HttpStatus.OK)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 10 * 1024 * 1024 },
+    }),
+  )
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Tải lên hình ảnh lời giải bài tập / đề thi lên Cloudinary' })
   async uploadSolutionFile(
@@ -268,7 +300,11 @@ export class LecturerController {
 
   @Post('upload/document')
   @HttpCode(HttpStatus.OK)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 30 * 1024 * 1024 },
+    }),
+  )
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Tải lên tài liệu hoặc slide bài giảng lên Cloudinary' })
   async uploadDocument(
@@ -330,6 +366,28 @@ export class LecturerController {
       user.id,
       submissionId,
       body?.feedback ?? '',
+      user.role,
+    );
+  }
+
+  @Put('submissions/:id/grade')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Chấm điểm câu tự luận và cập nhật lời phê cho bài nộp' })
+  @ApiResponse({ status: 200, description: 'Cập nhật điểm bài nộp thành công.' })
+  async gradeSubmission(
+    @Param('id') submissionId: string,
+    @Body()
+    body: {
+      grades?: Array<{ questionId: string; score: number }>;
+      feedback?: string;
+    },
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.lecturerService.gradeSubmission(
+      user.id,
+      submissionId,
+      body || {},
       user.role,
     );
   }

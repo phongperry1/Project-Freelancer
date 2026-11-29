@@ -19,10 +19,7 @@ import {
   RefreshCw,
   GraduationCap,
   Video,
-  RotateCcw,
 } from 'lucide-react';
-import { Navbar } from '../../components/common/Navbar';
-import { Footer } from '../../components/common/Footer';
 import { EmptyState } from '../../components/common/EmptyState';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
 import { useAuth } from '../../context/useAuth';
@@ -58,18 +55,29 @@ export const LessonsPage: React.FC = () => {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
 
-  const [lessons, setLessons] = useState<StudentLessonItem[]>([]);
-  const [enrolledCourses, setEnrolledCourses] = useState<StudentEnrolledCourseItem[]>([]);
-  const [recentLesson, setRecentLesson] = useState<StudentLessonItem | null>(null);
-  const [stats, setStats] = useState({
-    totalLessons: 0,
-    completedLessons: 0,
-    inProgressLessons: 0,
-    notStartedLessons: 0,
-    averageProgress: 0,
-  });
+  const [lessons, setLessons] = useState<StudentLessonItem[]>(
+    () => courseService.peekStudentLessonsOverview()?.lessons || [],
+  );
+  const [enrolledCourses, setEnrolledCourses] = useState<StudentEnrolledCourseItem[]>(
+    () => courseService.peekStudentLessonsOverview()?.enrolledCourses || [],
+  );
+  const [recentLesson, setRecentLesson] = useState<StudentLessonItem | null>(
+    () => courseService.peekStudentLessonsOverview()?.recentLesson || null,
+  );
+  const [stats, setStats] = useState(
+    () =>
+      courseService.peekStudentLessonsOverview()?.stats || {
+        totalLessons: 0,
+        completedLessons: 0,
+        inProgressLessons: 0,
+        notStartedLessons: 0,
+        averageProgress: 0,
+      },
+  );
 
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !courseService.peekStudentLessonsOverview(),
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
@@ -83,7 +91,6 @@ export const LessonsPage: React.FC = () => {
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
 
   useEffect(() => {
-    document.title = 'Kho bài giảng Hóa học | TKU E-Learning';
     window.scrollTo(0, 0);
   }, []);
 
@@ -101,20 +108,12 @@ export const LessonsPage: React.FC = () => {
     setRefreshTrigger((prev) => prev + 1);
   }, []);
 
-  const handleClearFilters = useCallback(() => {
-    setStatusTab('all');
-    setSearchQuery('');
-    setSelectedCourseId('all');
-    setSelectedGrade('all');
-    setSelectedFormat('all');
-  }, []);
-
   // Tải dữ liệu bài giảng học tập với cơ chế đồng thời và fallback tối ưu
   useEffect(() => {
     let isMounted = true;
 
     courseService
-      .getStudentLessonsOverview()
+      .getStudentLessonsOverview(undefined, { forceRefresh: refreshTrigger > 0 })
       .then((res) => {
         if (!isMounted) return;
         setLessons(res.lessons || []);
@@ -321,8 +320,6 @@ export const LessonsPage: React.FC = () => {
 
   return (
     <div className="tku-lessons-page-wrapper">
-      <Navbar />
-
       <main className="tku-lessons-page-main">
         {/* Academic Hero Banner */}
         <section className="tku-lessons-hero">
@@ -614,19 +611,6 @@ export const LessonsPage: React.FC = () => {
                   icon={<Video size={14} />}
                   ariaLabel="Lọc theo định dạng bài giảng"
                 />
-
-                {/* Nút đặt lại bộ lọc nhanh khi có filter đang áp dụng */}
-                {(selectedCourseId !== 'all' || selectedGrade !== 'all' || selectedFormat !== 'all') && (
-                  <button
-                    type="button"
-                    onClick={handleClearFilters}
-                    className="tku-filter-reset-btn"
-                    title="Đặt lại toàn bộ bộ lọc"
-                  >
-                    <RotateCcw size={13} />
-                    <span>Đặt lại</span>
-                  </button>
-                )}
               </div>
 
               {/* Nút chuyển đổi View: Grid vs List */}
@@ -731,8 +715,6 @@ export const LessonsPage: React.FC = () => {
           )}
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 };

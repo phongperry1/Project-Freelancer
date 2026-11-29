@@ -25,8 +25,6 @@ import {
   Loader2,
   ExternalLink,
 } from 'lucide-react';
-import { Navbar } from '../../components/common/Navbar';
-import { Footer } from '../../components/common/Footer';
 import { useAuth } from '../../context/useAuth';
 import { toast } from '../../context/useToast';
 import {
@@ -137,14 +135,24 @@ export const QAPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
 
-  // Danh sách toàn bộ câu hỏi thật từ API (Master List)
-  const [allQuestions, setAllQuestions] = useState<PublicDiscussionItem[]>([]);
-  const [stats, setStats] = useState({
-    totalQuestions: 0,
-    answeredCount: 0,
-    waitingCount: 0,
-  });
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  // Danh sách toàn bộ câu hỏi thật từ API (khởi tạo ngay từ cache nếu đã có)
+  const [allQuestions, setAllQuestions] = useState<PublicDiscussionItem[]>(
+    () => courseService.peekPublicDiscussions()?.questions || [],
+  );
+  const stats = useMemo(() => {
+    let answeredCount = 0;
+    for (const q of allQuestions) {
+      if (q.replyCount > 0) answeredCount++;
+    }
+    return {
+      totalQuestions: allQuestions.length,
+      answeredCount,
+      waitingCount: allQuestions.length - answeredCount,
+    };
+  }, [allQuestions]);
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !courseService.peekPublicDiscussions(),
+  );
 
   // Bộ lọc khối lớp & trạng thái
   const [activeTab, setActiveTab] = useState<GradeTab>('all');
@@ -167,67 +175,43 @@ export const QAPage: React.FC = () => {
   const [isSubmittingQuestion, setIsSubmittingQuestion] = useState<boolean>(false);
   const [isLoadingLessons, setIsLoadingLessons] = useState<boolean>(false);
 
-  // Set document title
   useEffect(() => {
-    document.title = 'Hỏi đáp & Giải đáp Thắc mắc Hóa học | TKU E-Learning';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   }, []);
 
-  // Fetch toàn bộ câu hỏi từ API một lần để tính toán bộ đếm chuẩn xác cho tất cả các tab
+  const applyDiscussionsFromApi = useCallback(
+    (forceRefresh: boolean, isCancelled?: () => boolean) =>
+      courseService
+        .getPublicDiscussions(undefined, { forceRefresh })
+        .then((res) => {
+          if (isCancelled?.()) return;
+          setAllQuestions(res?.questions || []);
+        })
+        .catch(() => {
+          if (isCancelled?.()) return;
+          setAllQuestions([]);
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoading(false);
+          }
+        }),
+    [],
+  );
+
+  // Fetch toàn bộ câu hỏi từ API khi reload sau thao tác gửi câu hỏi
   const loadDiscussions = useCallback(async () => {
     setIsLoading(true);
-    try {
-      const res = await courseService.getPublicDiscussions();
-      const list = res?.questions || [];
-      setAllQuestions(list);
-
-      const total = list.length;
-      const answered = list.filter((q) => q.replyCount > 0).length;
-      const waiting = total - answered;
-
-      setStats({
-        totalQuestions: total,
-        answeredCount: answered,
-        waitingCount: waiting,
-      });
-    } catch {
-      setAllQuestions([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+    await applyDiscussionsFromApi(true);
+  }, [applyDiscussionsFromApi]);
 
   useEffect(() => {
     let isMounted = true;
-    courseService
-      .getPublicDiscussions()
-      .then((res) => {
-        if (!isMounted) return;
-        const list = res?.questions || [];
-        setAllQuestions(list);
-
-        const total = list.length;
-        const answered = list.filter((q) => q.replyCount > 0).length;
-        const waiting = total - answered;
-
-        setStats({
-          totalQuestions: total,
-          answeredCount: answered,
-          waitingCount: waiting,
-        });
-      })
-      .catch(() => {
-        if (!isMounted) return;
-        setAllQuestions([]);
-      })
-      .finally(() => {
-        if (!isMounted) return;
-        setIsLoading(false);
-      });
+    void applyDiscussionsFromApi(false, () => !isMounted);
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [applyDiscussionsFromApi]);
 
   // Bộ đếm số lượng câu hỏi cố định theo từng tab (luôn tính trên allQuestions, không bị nhảy về 0)
   const tabCounts = useMemo(() => {
@@ -332,12 +316,6 @@ export const QAPage: React.FC = () => {
           return item;
         }),
       );
-
-      setStats((prev) => ({
-        ...prev,
-        answeredCount: prev.answeredCount + (question.replyCount === 0 ? 1 : 0),
-        waitingCount: Math.max(0, prev.waitingCount - (question.replyCount === 0 ? 1 : 0)),
-      }));
 
       setReplyInputs((prev) => ({ ...prev, [question.id]: '' }));
       toast.success('Đã gửi phản hồi thảo luận thành công!');
@@ -495,8 +473,6 @@ export const QAPage: React.FC = () => {
 
   return (
     <div className="tku-app tku-courses-page-wrapper">
-      <Navbar />
-
       <main className="tku-courses-page-main">
         {/* ================================================================
             1. ACADEMIC HERO BANNER (ĐỒNG BỘ 2 CỘT CHUẨN TKU E-LEARNING)
@@ -1201,8 +1177,6 @@ export const QAPage: React.FC = () => {
           </div>
         </div>
       )}
-
-      <Footer />
     </div>
   );
 };

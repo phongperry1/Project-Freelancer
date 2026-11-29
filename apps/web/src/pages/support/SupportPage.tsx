@@ -17,8 +17,6 @@ import {
   HelpCircle,
   AlertCircle,
 } from 'lucide-react';
-import { Navbar } from '../../components/common/Navbar';
-import { Footer } from '../../components/common/Footer';
 import '../course/coursesPage.css';
 import '../qa/qaPage.css';
 import './supportPage.css';
@@ -247,8 +245,6 @@ export const SupportPage: React.FC = () => {
 
   return (
     <div className="tku-courses-page-wrapper">
-      <Navbar />
-
       <main className="tku-courses-page-main">
         {/* ================================================================
             1. ACADEMIC HERO BANNER (ĐỒNG BỘ 2 CỘT CHUẨN TKU E-LEARNING)
@@ -573,8 +569,6 @@ export const SupportPage: React.FC = () => {
           </section>
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 };

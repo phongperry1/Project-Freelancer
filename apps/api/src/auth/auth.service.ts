@@ -1570,6 +1570,7 @@ export class AuthService {
 
   async checkSession(
     tokenHeader?: string,
+    deviceId?: string,
   ): Promise<{ valid: boolean; code?: string; message?: string }> {
     if (!tokenHeader) {
       return {
@@ -1590,7 +1591,9 @@ export class AuthService {
 
     let payload: { sub?: string; sessionId?: string } | null = null;
     try {
-      payload = await this.jwtService.verifyAsync(token);
+      payload = await this.jwtService.verifyAsync(token, {
+        secret: getJwtSecret(this.configService),
+      });
     } catch {
       return {
         valid: false,
@@ -1608,18 +1611,52 @@ export class AuthService {
         where: {
           sessionToken: payload.sessionId,
         },
+        select: {
+          userId: true,
+        },
       });
 
-      if (!device || device.userId !== payload.sub) {
+      if (device && device.userId === payload.sub) {
+        return { valid: true };
+      }
+
+      const activeDevices = await this.prisma.userDevice.findMany({
+        where: {
+          userId: payload.sub,
+          sessionToken: { not: null },
+        },
+        select: {
+          deviceId: true,
+        },
+      });
+
+      if (activeDevices.length === 0) {
         return {
           valid: false,
-          code: 'SESSION_TERMINATED',
-          message:
-            'Tài khoản của bạn vừa đăng nhập ở một thiết bị hoặc trình duyệt khác. Phiên này đã bị ngắt kết nối để bảo mật.',
+          code: 'UNAUTHORIZED',
+          message: 'Phiên đăng nhập không còn hiệu lực.',
         };
       }
 
-      return { valid: true };
+      const normalizedDeviceId = deviceId?.trim();
+      const hasOtherActiveDevice = activeDevices.some(
+        (d) => !normalizedDeviceId || d.deviceId !== normalizedDeviceId,
+      );
+
+      if (!hasOtherActiveDevice) {
+        return {
+          valid: false,
+          code: 'TOKEN_EXPIRED',
+          message: 'Phiên làm việc đã được làm mới trên thiết bị này.',
+        };
+      }
+
+      return {
+        valid: false,
+        code: 'SESSION_TERMINATED',
+        message:
+          'Tài khoản của bạn vừa đăng nhập ở một thiết bị hoặc trình duyệt khác. Phiên này đã bị ngắt kết nối để bảo mật.',
+      };
     } catch (err: unknown) {
       this.logger.warn(`Lỗi checkSession: ${(err as Error)?.message}`);
       return { valid: true };

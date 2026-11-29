@@ -10,6 +10,7 @@ import {
   Eye,
   FileCheck2,
   FileQuestion,
+  FileText,
   GraduationCap,
   HelpCircle,
   Layers,
@@ -35,6 +36,18 @@ import {
   type StudentSubmissionDetail,
 } from '../../services/lecturer.service';
 import './lecturerResults.css';
+
+const buildInitialEssayGrades = (
+  sub: StudentSubmissionDetail,
+): Record<string, number> => {
+  const initialGrades: Record<string, number> = {};
+  sub.answers.forEach((ans) => {
+    if (ans.questionType === 'TEXT') {
+      initialGrades[ans.questionId] = ans.scoreAwarded ?? 0;
+    }
+  });
+  return initialGrades;
+};
 
 interface StudentAvatarProps {
   name: string;
@@ -150,6 +163,7 @@ export const LecturerResultsPage: React.FC = () => {
   const [reviewSubmission, setReviewSubmission] =
     useState<StudentSubmissionDetail | null>(null);
   const [feedbackInput, setFeedbackInput] = useState('');
+  const [essayGrades, setEssayGrades] = useState<Record<string, number>>({});
   const [isSavingFeedback, setIsSavingFeedback] = useState(false);
 
   // Đồng bộ assessmentId từ URL params theo chuẩn React
@@ -169,6 +183,7 @@ export const LecturerResultsPage: React.FC = () => {
     if (targetSub) {
       setReviewSubmission(targetSub);
       setFeedbackInput(targetSub.feedback || '');
+      setEssayGrades(buildInitialEssayGrades(targetSub));
     }
   } else if (!querySubmissionId && prevQuerySubmissionId !== null) {
     setPrevQuerySubmissionId(null);
@@ -386,11 +401,13 @@ export const LecturerResultsPage: React.FC = () => {
   const handleOpenReview = useCallback((sub: StudentSubmissionDetail) => {
     setReviewSubmission(sub);
     setFeedbackInput(sub.feedback || '');
+    setEssayGrades(buildInitialEssayGrades(sub));
   }, []);
 
   const handleCloseReview = useCallback(() => {
     setReviewSubmission(null);
     setFeedbackInput('');
+    setEssayGrades({});
     if (searchParams.get('submissionId')) {
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
@@ -402,36 +419,75 @@ export const LecturerResultsPage: React.FC = () => {
 
 
 
-  // Save Teacher Feedback
+  // Save Teacher Grades (TEXT) & Feedback
   const handleSaveFeedback = useCallback(async () => {
     if (!reviewSubmission) return;
     setIsSavingFeedback(true);
     try {
-      const ok = await lecturerService.saveSubmissionFeedback(reviewSubmission.id, feedbackInput);
-      if (ok) {
-        toast.success(`Đã lưu nhận xét cho sinh viên ${reviewSubmission.studentName}`);
-        // Update local state and cache
-        setResultsCache((prev) => {
-          const current = prev[selectedAssessmentId];
-          if (!current) return prev;
-          return {
+      const essayQuestions = reviewSubmission.answers.filter(
+        (ans) => ans.questionType === 'TEXT',
+      );
+      if (essayQuestions.length > 0) {
+        const gradesPayload = essayQuestions.map((ans) => ({
+          questionId: ans.questionId,
+          score: Number(essayGrades[ans.questionId] ?? ans.scoreAwarded ?? 0),
+        }));
+        await lecturerService.gradeSubmission(
+          reviewSubmission.id,
+          gradesPayload,
+          feedbackInput,
+        );
+        const refreshed =
+          await lecturerService.getAssessmentResults(selectedAssessmentId);
+        if (refreshed) {
+          setResultsCache((prev) => ({
             ...prev,
-            [selectedAssessmentId]: {
-              ...current,
-              submissions: current.submissions.map((s) =>
-                s.id === reviewSubmission.id ? { ...s, feedback: feedbackInput.trim() } : s
-              ),
-            },
-          };
-        });
+            [selectedAssessmentId]: refreshed,
+          }));
+        }
+        toast.success(
+          `Đã lưu điểm chấm và nhận xét cho học sinh ${reviewSubmission.studentName}`,
+        );
         handleCloseReview();
+      } else {
+        const ok = await lecturerService.saveSubmissionFeedback(
+          reviewSubmission.id,
+          feedbackInput,
+        );
+        if (ok) {
+          toast.success(
+            `Đã lưu nhận xét cho sinh viên ${reviewSubmission.studentName}`,
+          );
+          setResultsCache((prev) => {
+            const current = prev[selectedAssessmentId];
+            if (!current) return prev;
+            return {
+              ...prev,
+              [selectedAssessmentId]: {
+                ...current,
+                submissions: current.submissions.map((s) =>
+                  s.id === reviewSubmission.id
+                    ? { ...s, feedback: feedbackInput.trim() }
+                    : s,
+                ),
+              },
+            };
+          });
+          handleCloseReview();
+        }
       }
     } catch {
-      toast.error('Có lỗi khi lưu lời phê');
+      toast.error('Có lỗi khi lưu điểm hoặc nhận xét');
     } finally {
       setIsSavingFeedback(false);
     }
-  }, [reviewSubmission, feedbackInput, selectedAssessmentId, handleCloseReview]);
+  }, [
+    reviewSubmission,
+    feedbackInput,
+    essayGrades,
+    selectedAssessmentId,
+    handleCloseReview,
+  ]);
 
   // Close modal with ESC
   useEffect(() => {
@@ -1157,6 +1213,9 @@ export const LecturerResultsPage: React.FC = () => {
             {/* Modal Scrollable Questions List */}
             <div className="tku-modal-scroll-body">
               {reviewSubmission.answers.map((ans) => {
+                const isEssay = ans.questionType === 'TEXT';
+                const currentEssayScore =
+                  essayGrades[ans.questionId] ?? ans.scoreAwarded ?? 0;
                 const isSkipped =
                   !ans.isCorrect &&
                   (!ans.selectedOptionContent ||
@@ -1170,7 +1229,9 @@ export const LecturerResultsPage: React.FC = () => {
                         ? 'tku-review-card--correct'
                         : isSkipped
                           ? 'tku-review-card--skipped'
-                          : 'tku-review-card--incorrect'
+                          : isEssay
+                            ? ''
+                            : 'tku-review-card--incorrect'
                     }`}
                   >
                     {/* Header: Question Meta & Verdict */}
@@ -1182,6 +1243,14 @@ export const LecturerResultsPage: React.FC = () => {
                         <span className="tku-review-points-pill">
                           {ans.questionScore} điểm
                         </span>
+                        {isEssay && (
+                          <span
+                            className="tku-review-points-pill"
+                            style={{ backgroundColor: '#eff6ff', color: '#1d68f2' }}
+                          >
+                            Tự luận
+                          </span>
+                        )}
                       </div>
 
                       <span
@@ -1190,10 +1259,24 @@ export const LecturerResultsPage: React.FC = () => {
                             ? 'tku-review-q-result-badge--correct'
                             : isSkipped
                               ? 'tku-review-q-result-badge--skipped'
-                              : 'tku-review-q-result-badge--incorrect'
+                              : isEssay && currentEssayScore > 0
+                                ? 'tku-review-q-result-badge--correct'
+                                : 'tku-review-q-result-badge--incorrect'
                         }`}
                       >
-                        {ans.isCorrect ? (
+                        {isEssay ? (
+                          isSkipped ? (
+                            <>
+                              <AlertCircle size={13} />
+                              <span>Chưa trả lời ({currentEssayScore}đ)</span>
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 size={13} />
+                              <span>Tự luận ({currentEssayScore}/{ans.questionScore}đ)</span>
+                            </>
+                          )
+                        ) : ans.isCorrect ? (
                           <>
                             <CheckCircle2 size={13} />
                             <span>Đúng (+{ans.scoreAwarded}đ)</span>
@@ -1224,7 +1307,94 @@ export const LecturerResultsPage: React.FC = () => {
                     </div>
 
                     {/* Answers Comparison Section */}
-                    <div className="tku-review-answers-grid">
+                    {isEssay ? (
+                      <div className="tku-review-answers-grid" style={{ flexDirection: 'column' }}>
+                        <div className="tku-review-ans-card tku-review-ans-card--full">
+                          <div className="tku-review-ans-header">
+                            <div className="tku-review-ans-tag">
+                              <FileText size={13} />
+                              <span>Bài làm tự luận của học sinh</span>
+                            </div>
+                          </div>
+                          <div
+                            className={`tku-review-ans-body ${
+                              isSkipped ? 'tku-review-ans-body--empty' : ''
+                            }`}
+                            style={{ whiteSpace: 'pre-wrap' }}
+                          >
+                            {isSkipped
+                              ? 'Học sinh bỏ trống, chưa nhập câu trả lời tự luận.'
+                              : ans.selectedOptionContent}
+                          </div>
+                        </div>
+
+                        {ans.correctOptionContent && (
+                          <div className="tku-review-ans-card tku-review-ans-card--correct tku-review-ans-card--full">
+                            <div className="tku-review-ans-header">
+                              <div className="tku-review-ans-tag tku-review-ans-tag--correct">
+                                <Check size={13} />
+                                <span>Đáp án / Barem gợi ý</span>
+                              </div>
+                            </div>
+                            <div className="tku-review-ans-body">
+                              {ans.correctOptionContent}
+                            </div>
+                          </div>
+                        )}
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '12px',
+                            padding: '10px 14px',
+                            borderRadius: '8px',
+                            backgroundColor: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                          }}
+                        >
+                          <label
+                            htmlFor={`grade-essay-${ans.questionId}`}
+                            style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a' }}
+                          >
+                            Chấm điểm câu tự luận này (tối đa {ans.questionScore} điểm):
+                          </label>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <input
+                              id={`grade-essay-${ans.questionId}`}
+                              type="number"
+                              min={0}
+                              max={ans.questionScore}
+                              step={0.25}
+                              value={currentEssayScore}
+                              onChange={(e) => {
+                                const raw = parseFloat(e.target.value);
+                                const safeVal = isNaN(raw)
+                                  ? 0
+                                  : Math.min(ans.questionScore, Math.max(0, raw));
+                                setEssayGrades((prev) => ({
+                                  ...prev,
+                                  [ans.questionId]: safeVal,
+                                }));
+                              }}
+                              style={{
+                                width: '88px',
+                                padding: '6px 10px',
+                                borderRadius: '6px',
+                                border: '1px solid #cbd5e1',
+                                fontWeight: 700,
+                                textAlign: 'right',
+                              }}
+                            />
+                            <span style={{ fontSize: '13px', color: '#64748b' }}>
+                              / {ans.questionScore}đ
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="tku-review-answers-grid">
                       {ans.isCorrect ? (
                         <div className="tku-review-ans-card tku-review-ans-card--correct tku-review-ans-card--full">
                           <div className="tku-review-ans-header">
@@ -1305,7 +1475,8 @@ export const LecturerResultsPage: React.FC = () => {
                           )}
                         </>
                       )}
-                    </div>
+                      </div>
+                    )}
 
                     {/* Solution Explanation if available */}
                     {ans.solutionText && (
@@ -1354,7 +1525,11 @@ export const LecturerResultsPage: React.FC = () => {
                 ) : (
                   <>
                     <Send size={15} />
-                    <span>Lưu nhận xét</span>
+                    <span>
+                      {reviewSubmission.answers.some((a) => a.questionType === 'TEXT')
+                        ? 'Lưu điểm & Nhận xét'
+                        : 'Lưu nhận xét'}
+                    </span>
                   </>
                 )}
               </button>

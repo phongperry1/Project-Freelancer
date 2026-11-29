@@ -1,7 +1,5 @@
 import React, { useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Footer } from '../../components/common/Footer';
-import { Navbar } from '../../components/common/Navbar';
 import { useAuth } from '../../context/useAuth';
 import { AiAssistantSection } from './components/AiAssistantSection';
 import { CoursesSection } from './components/CoursesSection';
@@ -13,7 +11,6 @@ export const LandingPage: React.FC = () => {
   const { user, token } = useAuth();
 
   useEffect(() => {
-    document.title = 'TKU - Nền tảng học tập hiện đại';
     window.scrollTo(0, 0);
   }, []);
 
@@ -23,16 +20,12 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div className="tku-app">
-      <Navbar />
-
       <main>
         <HeroSection />
         <FeaturesSection />
         <CoursesSection />
         <AiAssistantSection />
       </main>
-
-      <Footer />
     </div>
   );
 };

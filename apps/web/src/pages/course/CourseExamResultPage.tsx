@@ -332,15 +332,17 @@ export const CourseExamResultPage: React.FC = () => {
 
           {/* Nhóm nút thao tác học thuật: Làm lại bài thi & Về bài học */}
           <div className="tku-result-header-actions">
-            <button
-              type="button"
-              className="tku-result-retake-btn"
-              onClick={handleRetakeExam}
-              title="Làm lại bài thi này để cải thiện điểm số và rèn luyện kiến thức"
-            >
-              <RotateCcw size={15} />
-              <span>Làm lại bài thi</span>
-            </button>
+            {(!assessment.maxAttempts || historyList.length < assessment.maxAttempts) && (
+              <button
+                type="button"
+                className="tku-result-retake-btn"
+                onClick={handleRetakeExam}
+                title="Làm lại bài thi này để cải thiện điểm số và rèn luyện kiến thức"
+              >
+                <RotateCcw size={15} />
+                <span>Làm lại bài thi</span>
+              </button>
+            )}
 
             <Link
               to={`/courses/${courseId}/learn`}
@@ -366,9 +368,15 @@ export const CourseExamResultPage: React.FC = () => {
                 }}
               >
                 <span className="tku-result-score-num" style={{ color: scoreColor.text }}>
-                  {submission.score !== null ? submission.score.toFixed(1) : '0.0'}
+                  {submission.canViewScore === false
+                    ? '--'
+                    : submission.score !== null
+                      ? submission.score.toFixed(1)
+                      : '0.0'}
                 </span>
-                <span className="tku-result-score-max">/ 10 điểm</span>
+                <span className="tku-result-score-max">
+                  {submission.canViewScore === false ? 'Đang ẩn điểm' : '/ 10 điểm'}
+                </span>
               </div>
 
               {/* Thông tin bài thi & đánh giá */}
@@ -557,7 +565,26 @@ export const CourseExamResultPage: React.FC = () => {
         </section>
 
         {/* TAB 1: XEM ĐÁP ÁN & LỜI GIẢI CHI TIẾT */}
-        {activeTab === 'solutions' && (
+        {activeTab === 'solutions' && submission.canViewSolution === false ? (
+          <div
+            style={{
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              borderRadius: '14px',
+              padding: '36px 24px',
+              textAlign: 'center',
+              color: '#475569',
+            }}
+          >
+            <AlertCircle size={32} style={{ color: '#f59e0b', marginBottom: '12px' }} />
+            <h3 style={{ margin: '0 0 8px', color: '#0f172a', fontSize: '18px' }}>
+              Đáp án & lời giải chưa được công bố
+            </h3>
+            <p style={{ margin: 0, fontSize: '14px' }}>
+              Giảng viên đã cấu hình ẩn đáp án và lời giải chi tiết cho bài kiểm tra này (hoặc chỉ mở sau khi hết hạn nộp đề).
+            </p>
+          </div>
+        ) : activeTab === 'solutions' && (
           <div>
             {/* Bộ lọc câu hỏi */}
             <div
@@ -684,11 +711,14 @@ export const CourseExamResultPage: React.FC = () => {
                               alignItems: 'center',
                               gap: 4,
                               fontSize: 13,
-                              color: '#1d68f2',
+                              color: q.scoreAwarded && q.scoreAwarded > 0 ? '#059669' : '#1d68f2',
                               fontWeight: 600,
                             }}
                           >
-                            <FileCheck size={15} /> Đã nộp tự luận (Xem lời giải đối chiếu)
+                            <FileCheck size={15} />{' '}
+                            {q.scoreAwarded && q.scoreAwarded > 0
+                              ? `Điểm tự luận: ${q.scoreAwarded}/${q.score} điểm`
+                              : 'Đã nộp tự luận (Chờ chấm / Xem lời giải đối chiếu)'}
                           </span>
                         ) : (
                           <span

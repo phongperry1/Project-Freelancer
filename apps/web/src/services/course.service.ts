@@ -20,6 +20,12 @@ export interface PublicCourseItem {
   lessonCount: number;
   grade: '10' | '11' | '12' | 'exam' | 'other';
   isEnrolled?: boolean;
+  chapters?: Array<{
+    id: string;
+    title: string;
+    sortOrder: number;
+    lessonCount?: number;
+  }>;
 }
 
 export interface LessonNoteItem {
@@ -161,6 +167,7 @@ export interface StudentAssessmentItem {
   dueDate: string | null;
   totalQuestions: number;
   submissionsCount: number;
+  maxAttempts?: number | null;
   bestScore: number | null;
   latestSubmission: {
     id: string;
@@ -289,6 +296,7 @@ export interface TakeAssessmentQuestion {
   content: string;
   type: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'TRUE_FALSE' | 'TEXT';
   score: number;
+  scoreAwarded?: number | null;
   sortOrder: number;
   options: TakeAssessmentQuestionOption[];
 }
@@ -308,6 +316,7 @@ export interface TakeAssessmentResponse {
     dueDate: string | null;
     totalQuestions: number;
     attemptNumber: number;
+    maxAttempts?: number | null;
   };
   questions: TakeAssessmentQuestion[];
 }
@@ -324,7 +333,8 @@ export interface SubmitAssessmentPayload {
 export interface SubmitAssessmentResponse {
   submissionId: string;
   attemptNumber: number;
-  score: number;
+  score: number | null;
+  showScoreImmediately?: boolean;
   totalQuestions: number;
   correctCount: number;
   wrongCount: number;
@@ -344,6 +354,7 @@ export interface AssessmentResultQuestion {
   content: string;
   type: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'TRUE_FALSE' | 'TEXT';
   score: number;
+  scoreAwarded?: number | null;
   sortOrder: number;
   solutionText: string | null;
   solutionFileUrl: string | null;
@@ -362,6 +373,8 @@ export interface AssessmentResultResponse {
     feedback?: string | null;
     submittedAt: string | null;
     createdAt: string;
+    canViewScore?: boolean;
+    canViewSolution?: boolean;
   };
   assessment: {
     id: string;
@@ -373,6 +386,7 @@ export interface AssessmentResultResponse {
     type: 'QUIZ' | 'TEST' | 'EXAM';
     durationMinutes: number | null;
     totalQuestions: number;
+    maxAttempts?: number | null;
   };
   stats: {
     totalQuestions: number;
@@ -404,6 +418,141 @@ export interface AssessmentHistoryResponse {
 
 const RAW_API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
 const API_BASE_URL = RAW_API_URL.replace(/\/+$/, '');
+
+const CACHE_FRESH_TTL_MS = 30_000;
+const CACHE_STALE_TTL_MS = 5 * 60_000;
+
+interface CacheEntry<T> {
+  data: T;
+  fetchedAt: number;
+}
+
+const courseReadCache = new Map<string, CacheEntry<unknown>>();
+const inFlightReadCache = new Map<string, Promise<unknown>>();
+
+function getAuthScope(): string {
+  const user = authService.getStoredUser();
+  if (user?.id) return `u:${user.id}`;
+  return authService.hasSession() ? 'session' : 'guest';
+}
+
+function getScopedKey(rawKey: string): string {
+  return `${getAuthScope()}::${rawKey}`;
+}
+
+function clearCourseReadCache(): void {
+  courseReadCache.clear();
+  inFlightReadCache.clear();
+}
+
+function invalidateCacheByPrefix(prefix: string): void {
+  const keys = Array.from(courseReadCache.keys());
+  for (const key of keys) {
+    if (key.includes(`::${prefix}`)) {
+      courseReadCache.delete(key);
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('tku:auth-cleared', clearCourseReadCache);
+  window.addEventListener('tku:auth-refreshed', clearCourseReadCache);
+}
+
+function peekCachedValue<T>(rawKey: string): T | null {
+  const entry = courseReadCache.get(getScopedKey(rawKey)) as CacheEntry<T> | undefined;
+  if (!entry) return null;
+  if (Date.now() - entry.fetchedAt > CACHE_STALE_TTL_MS) {
+    courseReadCache.delete(getScopedKey(rawKey));
+    return null;
+  }
+  return entry.data;
+}
+
+async function readWithSwrCache<T>(
+  rawKey: string,
+  fetcher: () => Promise<T>,
+  options?: { forceRefresh?: boolean; ttlMs?: number },
+): Promise<T> {
+  const scopedKey = getScopedKey(rawKey);
+  const ttlMs = options?.ttlMs ?? CACHE_FRESH_TTL_MS;
+  const cached = courseReadCache.get(scopedKey) as CacheEntry<T> | undefined;
+
+  if (!options?.forceRefresh && cached && Date.now() - cached.fetchedAt < ttlMs) {
+    return cached.data;
+  }
+
+  const existingPromise = inFlightReadCache.get(scopedKey) as Promise<T> | undefined;
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const promise = fetcher()
+    .then((data) => {
+      courseReadCache.set(scopedKey, { data, fetchedAt: Date.now() });
+      return data;
+    })
+    .finally(() => {
+      inFlightReadCache.delete(scopedKey);
+    });
+
+  inFlightReadCache.set(scopedKey, promise);
+  return promise;
+}
+
+function buildPublicCoursesUrl(params?: { grade?: string; search?: string }): string {
+  const searchParams = new URLSearchParams();
+  if (params?.grade && params.grade !== 'all') {
+    searchParams.set('grade', params.grade);
+  }
+  if (params?.search?.trim()) {
+    searchParams.set('search', params.search.trim());
+  }
+  const queryString = searchParams.toString();
+  return `${API_BASE_URL}/courses${queryString ? `?${queryString}` : ''}`;
+}
+
+function buildStudentLessonsUrl(params?: {
+  grade?: string;
+  courseId?: string;
+  search?: string;
+}): string {
+  const searchParams = new URLSearchParams();
+  if (params?.grade && params.grade !== 'all') {
+    searchParams.set('grade', params.grade);
+  }
+  if (params?.courseId && params.courseId !== 'all') {
+    searchParams.set('courseId', params.courseId);
+  }
+  if (params?.search?.trim()) {
+    searchParams.set('search', params.search.trim());
+  }
+  const queryString = searchParams.toString();
+  return `${API_BASE_URL}/courses/student/lessons${queryString ? `?${queryString}` : ''}`;
+}
+
+function buildPublicDiscussionsUrl(params?: {
+  grade?: string;
+  search?: string;
+  courseId?: string;
+  status?: string;
+}): string {
+  const queryParams = new URLSearchParams();
+  if (params?.grade && params.grade !== 'all') {
+    queryParams.set('grade', params.grade);
+  }
+  if (params?.search?.trim()) {
+    queryParams.set('search', params.search.trim());
+  }
+  if (params?.courseId) {
+    queryParams.set('courseId', params.courseId);
+  }
+  if (params?.status && params.status !== 'ALL') {
+    queryParams.set('status', params.status);
+  }
+  const qs = queryParams.toString();
+  return `${API_BASE_URL}/courses/discussions${qs ? `?${qs}` : ''}`;
+}
 
 async function requestCourseJson<T>(
   url: string,
@@ -442,49 +591,57 @@ async function requestCourseJson<T>(
 }
 
 export const courseService = {
-  async getPublicCourses(params?: {
+  peekPublicCourses(params?: {
     grade?: string;
     search?: string;
-  }): Promise<PublicCoursesResponse> {
-    const searchParams = new URLSearchParams();
-    if (params?.grade && params.grade !== 'all') {
-      searchParams.set('grade', params.grade);
-    }
-    if (params?.search?.trim()) {
-      searchParams.set('search', params.search.trim());
-    }
+  }): PublicCoursesResponse | null {
+    return peekCachedValue<PublicCoursesResponse>(buildPublicCoursesUrl(params));
+  },
 
-    const queryString = searchParams.toString();
-    const url = `${API_BASE_URL}/courses${queryString ? `?${queryString}` : ''}`;
+  async getPublicCourses(
+    params?: {
+      grade?: string;
+      search?: string;
+    },
+    options?: { forceRefresh?: boolean },
+  ): Promise<PublicCoursesResponse> {
+    const url = buildPublicCoursesUrl(params);
 
-    return requestCourseJson<PublicCoursesResponse>(
+    return readWithSwrCache<PublicCoursesResponse>(
       url,
-      { method: 'GET' },
-      (status) => `Không thể tải danh sách khóa học (Mã lỗi: ${status})`,
-      { optionalAuth: true },
+      () =>
+        requestCourseJson<PublicCoursesResponse>(
+          url,
+          { method: 'GET' },
+          (status) => `Không thể tải danh sách khóa học (Mã lỗi: ${status})`,
+          { optionalAuth: true },
+        ),
+      options,
     );
   },
 
   async getPublicCourseById(id: string): Promise<PublicCourseDetailResponse> {
     const url = `${API_BASE_URL}/courses/${encodeURIComponent(id)}`;
 
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-      },
+    return readWithSwrCache<PublicCourseDetailResponse>(url, async () => {
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        const errorJson = (await response.json().catch(() => null)) as {
+          message?: string;
+        } | null;
+        throw new Error(
+          errorJson?.message || `Không thể tải thông tin khóa học (Mã lỗi: ${response.status})`,
+        );
+      }
+
+      return (await response.json()) as PublicCourseDetailResponse;
     });
-
-    if (!response.ok) {
-      const errorJson = (await response.json().catch(() => null)) as {
-        message?: string;
-      } | null;
-      throw new Error(
-        errorJson?.message || `Không thể tải thông tin khóa học (Mã lỗi: ${response.status})`,
-      );
-    }
-
-    return (await response.json()) as PublicCourseDetailResponse;
   },
 
   async checkMyEnrollment(
@@ -520,7 +677,12 @@ export const courseService = {
     enrolledAt: string;
   }> {
     const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/enroll-with-key`;
-    return requestCourseJson(
+    const res = await requestCourseJson<{
+      success: boolean;
+      message: string;
+      courseId: string;
+      enrolledAt: string;
+    }>(
       url,
       {
         method: 'POST',
@@ -529,6 +691,8 @@ export const courseService = {
       'Không thể kích hoạt mã key. Vui lòng kiểm tra lại.',
       { unauthenticatedMessage: 'Vui lòng đăng nhập tài khoản học sinh để kích hoạt mã Key.' },
     );
+    clearCourseReadCache();
+    return res;
   },
 
   async enrollFree(courseId: string): Promise<{
@@ -538,7 +702,12 @@ export const courseService = {
     enrolledAt: string;
   }> {
     const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/enroll-free`;
-    return requestCourseJson(
+    const res = await requestCourseJson<{
+      success: boolean;
+      message: string;
+      courseId: string;
+      enrolledAt: string;
+    }>(
       url,
       {
         method: 'POST',
@@ -547,6 +716,8 @@ export const courseService = {
       'Không thể đăng ký khóa học. Vui lòng thử lại.',
       { unauthenticatedMessage: 'Vui lòng đăng nhập tài khoản học sinh để đăng ký khóa học.' },
     );
+    clearCourseReadCache();
+    return res;
   },
 
   async getCourseLearningRoom(courseId: string): Promise<CourseLearningRoomResponse> {
@@ -574,7 +745,16 @@ export const courseService = {
     courseProgressPercent: number;
   }> {
     const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/progress`;
-    return requestCourseJson(
+    const res = await requestCourseJson<{
+      lessonProgress: {
+        studentId: string;
+        lessonId: string;
+        isCompleted: boolean;
+        lastPosition: number;
+        progressPercent: number;
+      };
+      courseProgressPercent: number;
+    }>(
       url,
       {
         method: 'POST',
@@ -583,6 +763,8 @@ export const courseService = {
       'Không thể cập nhật tiến độ bài học.',
       { unauthenticatedMessage: 'Vui lòng đăng nhập để lưu tiến độ học tập.' },
     );
+    invalidateCacheByPrefix(`${API_BASE_URL}/courses/student/lessons`);
+    return res;
   },
 
   async getStudentAssessments(courseId: string, lessonId?: string): Promise<StudentAssessmentItem[]> {
@@ -647,33 +829,35 @@ export const courseService = {
     );
   },
 
-  async getPublicDiscussions(params?: {
+  peekPublicDiscussions(params?: {
     grade?: string;
     search?: string;
     courseId?: string;
     status?: string;
-  }): Promise<PublicDiscussionsResponse> {
-    const queryParams = new URLSearchParams();
-    if (params?.grade && params.grade !== 'all') {
-      queryParams.set('grade', params.grade);
-    }
-    if (params?.search?.trim()) {
-      queryParams.set('search', params.search.trim());
-    }
-    if (params?.courseId) {
-      queryParams.set('courseId', params.courseId);
-    }
-    if (params?.status && params.status !== 'ALL') {
-      queryParams.set('status', params.status);
-    }
+  }): PublicDiscussionsResponse | null {
+    return peekCachedValue<PublicDiscussionsResponse>(buildPublicDiscussionsUrl(params));
+  },
 
-    const qs = queryParams.toString();
-    const url = `${API_BASE_URL}/courses/discussions${qs ? `?${qs}` : ''}`;
-    return requestCourseJson<PublicDiscussionsResponse>(
+  async getPublicDiscussions(
+    params?: {
+      grade?: string;
+      search?: string;
+      courseId?: string;
+      status?: string;
+    },
+    options?: { forceRefresh?: boolean },
+  ): Promise<PublicDiscussionsResponse> {
+    const url = buildPublicDiscussionsUrl(params);
+    return readWithSwrCache<PublicDiscussionsResponse>(
       url,
-      { method: 'GET' },
-      'Không thể tải danh sách câu hỏi thảo luận.',
-      { optionalAuth: true },
+      () =>
+        requestCourseJson<PublicDiscussionsResponse>(
+          url,
+          { method: 'GET' },
+          'Không thể tải danh sách câu hỏi thảo luận.',
+          { optionalAuth: true },
+        ),
+      options,
     );
   },
 
@@ -693,7 +877,7 @@ export const courseService = {
     payload: CreateCommentPayload,
   ): Promise<LessonCommentItem> {
     const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/comments`;
-    return requestCourseJson<LessonCommentItem>(
+    const res = await requestCourseJson<LessonCommentItem>(
       url,
       {
         method: 'POST',
@@ -702,6 +886,8 @@ export const courseService = {
       'Không thể gửi bình luận.',
       { unauthenticatedMessage: 'Vui lòng đăng nhập để tham gia thảo luận.' },
     );
+    invalidateCacheByPrefix(`${API_BASE_URL}/courses/discussions`);
+    return res;
   },
 
   async togglePinComment(
@@ -710,12 +896,14 @@ export const courseService = {
     commentId: string,
   ): Promise<LessonCommentItem> {
     const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/comments/${encodeURIComponent(commentId)}/pin`;
-    return requestCourseJson<LessonCommentItem>(
+    const res = await requestCourseJson<LessonCommentItem>(
       url,
       { method: 'PATCH' },
       'Không thể ghim câu trả lời này.',
       { unauthenticatedMessage: 'Vui lòng đăng nhập để thao tác.' },
     );
+    invalidateCacheByPrefix(`${API_BASE_URL}/courses/discussions`);
+    return res;
   },
 
   async deleteLessonComment(
@@ -724,12 +912,14 @@ export const courseService = {
     commentId: string,
   ): Promise<{ success: boolean; message: string }> {
     const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/comments/${encodeURIComponent(commentId)}`;
-    return requestCourseJson(
+    const res = await requestCourseJson<{ success: boolean; message: string }>(
       url,
       { method: 'DELETE' },
       'Không thể xóa bình luận.',
       { unauthenticatedMessage: 'Vui lòng đăng nhập để xóa bình luận.' },
     );
+    invalidateCacheByPrefix(`${API_BASE_URL}/courses/discussions`);
+    return res;
   },
 
   async getLessonAiSessions(
@@ -794,30 +984,36 @@ export const courseService = {
     );
   },
 
-  async getStudentLessonsOverview(params?: {
+  peekStudentLessonsOverview(params?: {
     grade?: string;
     courseId?: string;
     search?: string;
-  }): Promise<StudentLessonsOverviewResponse> {
-    const searchParams = new URLSearchParams();
-    if (params?.grade && params.grade !== 'all') {
-      searchParams.set('grade', params.grade);
-    }
-    if (params?.courseId && params.courseId !== 'all') {
-      searchParams.set('courseId', params.courseId);
-    }
-    if (params?.search?.trim()) {
-      searchParams.set('search', params.search.trim());
-    }
+  }): StudentLessonsOverviewResponse | null {
+    return peekCachedValue<StudentLessonsOverviewResponse>(
+      buildStudentLessonsUrl(params),
+    );
+  },
 
-    const queryString = searchParams.toString();
-    const url = `${API_BASE_URL}/courses/student/lessons${queryString ? `?${queryString}` : ''}`;
+  async getStudentLessonsOverview(
+    params?: {
+      grade?: string;
+      courseId?: string;
+      search?: string;
+    },
+    options?: { forceRefresh?: boolean },
+  ): Promise<StudentLessonsOverviewResponse> {
+    const url = buildStudentLessonsUrl(params);
 
-    return requestCourseJson<StudentLessonsOverviewResponse>(
+    return readWithSwrCache<StudentLessonsOverviewResponse>(
       url,
-      { method: 'GET' },
-      (status) => `Không thể tải danh sách bài giảng (Mã lỗi: ${status})`,
-      { optionalAuth: true },
+      () =>
+        requestCourseJson<StudentLessonsOverviewResponse>(
+          url,
+          { method: 'GET' },
+          (status) => `Không thể tải danh sách bài giảng (Mã lỗi: ${status})`,
+          { optionalAuth: true },
+        ),
+      options,
     );
   },
 

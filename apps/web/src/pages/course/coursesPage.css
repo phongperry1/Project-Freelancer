@@ -274,8 +274,10 @@
 }
 
 /* Search Input Wrap */
+.tku-courses-hub__toolbar .tku-courses-search-wrap,
 .tku-courses-search-wrap {
   width: 100%;
+  max-width: 100%;
   position: relative;
 }
 
@@ -293,6 +295,10 @@
   transition: var(--tku-hub-transition);
   outline: none;
   box-sizing: border-box;
+}
+
+.tku-courses-search-input::placeholder {
+  color: var(--tku-hub-text-subtle);
 }
 
 .tku-courses-search-input:focus {

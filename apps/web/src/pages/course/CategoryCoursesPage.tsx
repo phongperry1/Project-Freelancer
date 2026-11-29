@@ -16,8 +16,6 @@ import {
   ArrowUpDown,
 } from 'lucide-react';
 import { CustomSelect } from '../../components/common/CustomSelect';
-import { Navbar } from '../../components/common/Navbar';
-import { Footer } from '../../components/common/Footer';
 import { EmptyState } from '../../components/common/EmptyState';
 import { courseService, type PublicCourseItem } from '../../services/course.service';
 import { AcademicCourseCard } from './components/AcademicCourseCard';
@@ -112,8 +110,14 @@ export const CategoryCoursesPage: React.FC<CategoryCoursesPageProps> = ({ defaul
   const categoryConfig: CategoryConfig =
     CATEGORY_MAP[currentCategoryKey] || CATEGORY_MAP['my-courses'];
 
-  const [courses, setCourses] = useState<PublicCourseItem[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const gradeQuery = currentCategoryKey === 'my-courses' ? undefined : currentCategoryKey;
+
+  const [courses, setCourses] = useState<PublicCourseItem[]>(
+    () => courseService.peekPublicCourses({ grade: gradeQuery })?.courses || [],
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !courseService.peekPublicCourses({ grade: gradeQuery }),
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<'newest' | 'students' | 'lessons' | 'title'>('newest');
@@ -124,9 +128,8 @@ export const CategoryCoursesPage: React.FC<CategoryCoursesPageProps> = ({ defaul
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
   useEffect(() => {
-    document.title = `${categoryConfig.title} | TKU E-Learning`;
     window.scrollTo(0, 0);
-  }, [categoryConfig.title, currentCategoryKey]);
+  }, [currentCategoryKey]);
 
   const handleRetry = useCallback(() => {
     setIsLoading(true);
@@ -134,14 +137,12 @@ export const CategoryCoursesPage: React.FC<CategoryCoursesPageProps> = ({ defaul
     setRefreshTrigger((prev) => prev + 1);
   }, []);
 
-  // Tải dữ liệu thật từ Backend Database (tối ưu: chỉ tải khóa học thuộc khối lớp này từ DB)
+  // Tải dữ liệu thật từ Backend Database (tối ưu: dùng cache SWR + lọc khối lớp)
   useEffect(() => {
     let isMounted = true;
 
-    const gradeQuery = currentCategoryKey === 'my-courses' ? undefined : currentCategoryKey;
-
     courseService
-      .getPublicCourses({ grade: gradeQuery })
+      .getPublicCourses({ grade: gradeQuery }, { forceRefresh: refreshTrigger > 0 })
       .then((res) => {
         if (isMounted) {
           setCourses(res.courses || []);
@@ -166,7 +167,7 @@ export const CategoryCoursesPage: React.FC<CategoryCoursesPageProps> = ({ defaul
     return () => {
       isMounted = false;
     };
-  }, [currentCategoryKey, refreshTrigger]);
+  }, [gradeQuery, refreshTrigger]);
 
   // Danh sách khóa học thuộc phân mục hiện tại
   const rawTargetCourses = useMemo(() => {
@@ -246,8 +247,6 @@ export const CategoryCoursesPage: React.FC<CategoryCoursesPageProps> = ({ defaul
 
   return (
     <div className="tku-app tku-category-page-wrapper">
-      <Navbar />
-
       <main className="tku-category-page-main">
         {/* Tinh chỉnh Hero Banner: Bố cục 2 cột cân đối chuẩn E-Learning */}
         <section className={`tku-cat-hero ${categoryConfig.heroThemeClass}`}>
@@ -465,8 +464,6 @@ export const CategoryCoursesPage: React.FC<CategoryCoursesPageProps> = ({ defaul
           )}
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 };

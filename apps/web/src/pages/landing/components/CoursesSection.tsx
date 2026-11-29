@@ -37,8 +37,12 @@ CourseSkeleton.displayName = 'CourseSkeleton';
 export const CoursesSection: React.FC = () => {
   const navigate = useNavigate();
   const { isAuthenticated, user } = useAuth();
-  const [courses, setCourses] = useState<PublicCourseItem[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [courses, setCourses] = useState<PublicCourseItem[]>(
+    () => courseService.peekPublicCourses()?.courses || [],
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !courseService.peekPublicCourses(),
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
@@ -52,7 +56,7 @@ export const CoursesSection: React.FC = () => {
     let isMounted = true;
 
     courseService
-      .getPublicCourses()
+      .getPublicCourses(undefined, { forceRefresh: refreshTrigger > 0 })
       .then((res) => {
         if (isMounted) {
           setCourses(res.courses || []);

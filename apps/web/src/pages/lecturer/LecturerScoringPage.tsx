@@ -93,7 +93,9 @@ export const LecturerScoringPage: React.FC = () => {
   useEffect(() => {
     const handleBeforeUnload = () => {
       if (isDirtyRef.current && assignmentRef.current) {
-        lecturerService.saveAssessment(assignmentRef.current).catch(() => {});
+        lecturerService
+          .saveAssessment(assignmentRef.current, { keepalive: true })
+          .catch(() => {});
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
@@ -105,15 +107,18 @@ export const LecturerScoringPage: React.FC = () => {
     if (!assignment || isLoading || !isDirtyRef.current) return;
     setIsSaving(true);
     const timer = setTimeout(() => {
+      isDirtyRef.current = false;
       lecturerService
         .saveAssessment(assignment)
         .then((updated) => {
-          isDirtyRef.current = false;
-          if (updated) {
+          if (updated && !isDirtyRef.current) {
             assignmentRef.current = updated;
+            setAssignment(updated);
           }
         })
-        .catch(() => {})
+        .catch(() => {
+          isDirtyRef.current = true;
+        })
         .finally(() => {
           setIsSaving(false);
         });

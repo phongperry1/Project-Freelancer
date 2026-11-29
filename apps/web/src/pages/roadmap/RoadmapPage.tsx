@@ -19,13 +19,10 @@ import {
   Video,
   Users,
 } from 'lucide-react';
-import { Navbar } from '../../components/common/Navbar';
-import { Footer } from '../../components/common/Footer';
 import { useAuth } from '../../context/useAuth';
 import {
   courseService,
   type PublicCourseItem,
-  type PublicCourseDetailResponse,
   type StudentLessonsOverviewResponse,
 } from '../../services/course.service';
 import '../course/coursesPage.css';
@@ -166,16 +163,19 @@ export const RoadmapPage: React.FC = () => {
   const initialTab = (searchParams.get('tab') as RoadmapTab) || 'all';
   const [activeTab, setActiveTab] = useState<RoadmapTab>(initialTab);
 
-  // Danh sách toàn bộ khóa học thật từ cơ sở dữ liệu
-  const [allCourses, setAllCourses] = useState<PublicCourseItem[]>([]);
-  const [isLoadingCourses, setIsLoadingCourses] = useState<boolean>(true);
+  // Danh sách toàn bộ khóa học thật từ cơ sở dữ liệu (khởi tạo ngay từ cache nếu đã có)
+  const [allCourses, setAllCourses] = useState<PublicCourseItem[]>(
+    () => courseService.peekPublicCourses()?.courses || [],
+  );
+  const [isLoadingCourses, setIsLoadingCourses] = useState<boolean>(
+    () => !courseService.peekPublicCourses(),
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Chi tiết chương mục của các khóa học (cache để hiển thị cấu trúc thực tế)
-  const [courseDetails, setCourseDetails] = useState<Record<string, PublicCourseDetailResponse>>({});
-
   // Dữ liệu tiến độ thực tế của học sinh nếu đã đăng nhập
-  const [studentProgress, setStudentProgress] = useState<StudentLessonsOverviewResponse | null>(null);
+  const [studentProgress, setStudentProgress] = useState<StudentLessonsOverviewResponse | null>(
+    () => (isAuthenticated ? courseService.peekStudentLessonsOverview() : null),
+  );
 
   // Đồng bộ URL query khi chuyển tab
   const handleTabChange = useCallback(
@@ -186,102 +186,56 @@ export const RoadmapPage: React.FC = () => {
     [setSearchParams],
   );
 
+  const syncRoadmapData = useCallback(
+    (forceRefresh: boolean, isCancelled?: () => boolean) =>
+      Promise.all([
+        courseService.getPublicCourses(undefined, { forceRefresh }),
+        isAuthenticated
+          ? courseService
+              .getStudentLessonsOverview(undefined, { forceRefresh })
+              .catch(() => null)
+          : Promise.resolve(null),
+      ])
+        .then(([coursesRes, progressRes]) => {
+          if (isCancelled?.()) return;
+          setAllCourses(coursesRes.courses || []);
+          if (progressRes) {
+            setStudentProgress(progressRes);
+          }
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
+          console.error('Lỗi tải dữ liệu lộ trình:', err);
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : 'Không thể kết nối đến máy chủ để lấy dữ liệu lộ trình khóa học.',
+          );
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoadingCourses(false);
+          }
+        }),
+    [isAuthenticated],
+  );
+
   // Tải danh sách khóa học thật từ Database
   const fetchAllData = useCallback(async () => {
     setIsLoadingCourses(true);
     setErrorMessage(null);
-    try {
-      const coursesRes = await courseService.getPublicCourses();
-      const coursesList = coursesRes.courses || [];
-      setAllCourses(coursesList);
-
-      // Nếu học sinh đã đăng nhập, tải thêm dữ liệu tiến độ thực tế
-      if (isAuthenticated) {
-        courseService
-          .getStudentLessonsOverview()
-          .then((progressRes) => {
-            setStudentProgress(progressRes);
-          })
-          .catch(() => {
-            // Không làm gián đoạn trang nếu chưa ghi danh
-          });
-      }
-
-      // Tải chi tiết chương mục cho các khóa học để hiển thị danh mục bài học thật
-      coursesList.forEach((c) => {
-        courseService
-          .getPublicCourseById(c.id)
-          .then((detail) => {
-            setCourseDetails((prev) => ({ ...prev, [c.id]: detail }));
-          })
-          .catch(() => {
-            // Bỏ qua lỗi lẻ
-          });
-      });
-    } catch (err: unknown) {
-      console.error('Lỗi tải dữ liệu lộ trình:', err);
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : 'Không thể kết nối đến máy chủ để lấy dữ liệu lộ trình khóa học.',
-      );
-    } finally {
-      setIsLoadingCourses(false);
-    }
-  }, [isAuthenticated]);
+    await syncRoadmapData(true);
+  }, [syncRoadmapData]);
 
   useEffect(() => {
-    document.title = 'Lộ trình Học tập Hóa học Toàn diện | TKU E-Learning';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-
+    window.scrollTo(0, 0);
     let isMounted = true;
-
-    courseService
-      .getPublicCourses()
-      .then((coursesRes) => {
-        if (!isMounted) return;
-        const coursesList = coursesRes.courses || [];
-        setAllCourses(coursesList);
-
-        if (isAuthenticated) {
-          courseService
-            .getStudentLessonsOverview()
-            .then((progressRes) => {
-              if (isMounted) setStudentProgress(progressRes);
-            })
-            .catch(() => {});
-        }
-
-        coursesList.forEach((c) => {
-          courseService
-            .getPublicCourseById(c.id)
-            .then((detail) => {
-              if (isMounted) {
-                setCourseDetails((prev) => ({ ...prev, [c.id]: detail }));
-              }
-            })
-            .catch(() => {});
-        });
-      })
-      .catch((err: unknown) => {
-        if (!isMounted) return;
-        console.error('Lỗi tải dữ liệu lộ trình:', err);
-        setErrorMessage(
-          err instanceof Error
-            ? err.message
-            : 'Không thể kết nối đến máy chủ để lấy dữ liệu lộ trình khóa học.',
-        );
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoadingCourses(false);
-        }
-      });
+    void syncRoadmapData(false, () => !isMounted);
 
     return () => {
       isMounted = false;
     };
-  }, [isAuthenticated]);
+  }, [syncRoadmapData]);
 
   // Bộ đếm số lượng khóa học cố định theo từng tab (không bao giờ nhảy về 0)
   const tabCounts = useMemo(() => {
@@ -357,8 +311,6 @@ export const RoadmapPage: React.FC = () => {
 
   return (
     <div className="tku-app tku-courses-page-wrapper">
-      <Navbar />
-
       <main className="tku-courses-page-main">
         {/* ================================================================
             1. ACADEMIC HERO BANNER (ĐỒNG BỘ 2 CỘT CHUẨN TKU E-LEARNING)
@@ -447,8 +399,8 @@ export const RoadmapPage: React.FC = () => {
             2. TOOLBAR: TABS CHỌN LỘ TRÌNH THEO KHỐI LỚP (BỘ ĐẾM CHÍNH XÁC)
             ================================================================ */}
         <div className="tku-container tku-courses-hub-container">
-          <div className="tku-courses-hub__toolbar" style={{ marginBottom: '28px' }}>
-            <div className="tku-courses-tabs" role="tablist" aria-label="Danh sách lộ trình học tập theo khối lớp">
+          <div className="tku-roadmap-toolbar">
+            <div className="tku-roadmap-tabs" role="tablist" aria-label="Danh sách lộ trình học tập theo khối lớp">
               {ROADMAP_TABS.map((tab) => {
                 const count = tabCounts[tab.key] ?? 0;
                 const isActive = tab.key === activeTab;
@@ -460,10 +412,10 @@ export const RoadmapPage: React.FC = () => {
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => handleTabChange(tab.key)}
-                    className={`tku-tab-btn ${isActive ? 'is-active' : ''}`}
+                    className={`tku-roadmap-tab-btn ${isActive ? 'is-active' : ''}`}
                   >
                     <span>{tab.label}</span>
-                    <span className="tku-tab-count">{count} khóa</span>
+                    <span className="tku-roadmap-tab-count">{count}</span>
                   </button>
                 );
               })}
@@ -613,8 +565,7 @@ export const RoadmapPage: React.FC = () => {
             ) : activeCourses.length > 0 ? (
               <div className="tku-roadmap-stepper-list">
                 {activeCourses.map((course, index) => {
-                  const detail = courseDetails[course.id];
-                  const chapters = detail?.chapters || [];
+                  const chapters = course.chapters || [];
                   const isStaff = user?.role === 'TEACHER' || user?.role === 'ADMIN';
                   const isEnrolled = Boolean(isAuthenticated && course.isEnrolled);
                   const progressPct = enrolledProgressMap[course.id] ?? 0;
@@ -730,10 +681,10 @@ export const RoadmapPage: React.FC = () => {
                                     </div>
                                     <span
                                       className={`tku-roadmap-chapter-count ${
-                                        (ch.lessons?.length || 0) > 0 ? 'has-lessons' : ''
+                                        (ch.lessonCount || 0) > 0 ? 'has-lessons' : ''
                                       }`}
                                     >
-                                      {ch.lessons?.length || 0} bài
+                                      {ch.lessonCount || 0} bài
                                     </span>
                                   </div>
                                 ))}
@@ -840,8 +791,6 @@ export const RoadmapPage: React.FC = () => {
           </section>
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 };

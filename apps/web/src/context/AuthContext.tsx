@@ -53,7 +53,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
             }
           }
         } catch {
-          authService.logout();
+          authService.clearLocalAuthState();
           if (isMounted) {
             setToken(null);
             setUser(null);
@@ -255,7 +255,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                 setUser(refreshRes.user);
               }
             } else {
-              authService.logout();
+              authService.clearLocalAuthState();
               setToken(null);
               setUser(null);
               if (
@@ -278,7 +278,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           }
 
           if (res.code === 'UNAUTHORIZED') {
-            authService.logout();
+            authService.clearLocalAuthState();
             setToken(null);
             setUser(null);
             return;
@@ -293,7 +293,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const intervalId = setInterval(() => {
       void performSessionCheck();
-    }, 3500);
+    }, 15_000);
 
     const handleVisibilityOrFocus = () => {
       if (
@@ -306,7 +306,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === authService.sessionFlagKey && !e.newValue) {
-        authService.logout();
+        authService.clearLocalAuthState();
         setToken(null);
         setUser(null);
       } else if (e.key === 'tku_device_id') {
@@ -314,14 +314,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     };
 
-    const handleUserInteraction = () => {
-      void performSessionCheck();
-    };
-
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
     window.addEventListener('focus', handleVisibilityOrFocus);
     window.addEventListener('storage', handleStorageChange);
-    window.addEventListener('click', handleUserInteraction, { passive: true });
 
     return () => {
       isMounted = false;
@@ -329,7 +324,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('focus', handleVisibilityOrFocus);
       window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('click', handleUserInteraction);
     };
   }, [token, isSessionTerminated]);
 
