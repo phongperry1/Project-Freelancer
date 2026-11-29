@@ -82,8 +82,10 @@ function escapeHtml(str: string): string {
 }
 
 function formatInline(str: string): string {
+  // Thoát HTML thô trước khi định dạng in đậm/nghiêng để chống XSS
+  let s = escapeHtml(str);
   // In đậm: **text**
-  let s = str.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
   // In nghiêng: *text*
   s = s.replace(/(^|[^*])\*([^*\s][^*]*?)\*([^*]|$)/g, '$1<em>$2</em>$3');
   return s;
@@ -182,8 +184,8 @@ function renderMarkdownWithKatex(rawText: string): string {
       continue;
     }
 
-    // Khối Block KaTeX hoặc Code Block
-    if (trimmed.startsWith('@@KATEX_BLOCK_') || trimmed.startsWith('@@CODE_BLOCK_')) {
+    // Khối Block KaTeX hoặc Code Block (chỉ khớp nguyên dòng để tránh trộn HTML ngoài placeholder)
+    if (/^@@(?:KATEX|CODE)_BLOCK_\d+@@$/.test(trimmed)) {
       closeLists();
       htmlLines.push(trimmed);
       continue;

@@ -316,6 +316,7 @@ export interface SubmitAssessmentPayload {
   answers: Array<{
     questionId: string;
     selectedOptionId?: string;
+    selectedOptionIds?: string[];
     answerText?: string;
   }>;
 }
@@ -347,6 +348,7 @@ export interface AssessmentResultQuestion {
   solutionText: string | null;
   solutionFileUrl: string | null;
   selectedOptionId: string | null;
+  selectedOptionIds?: string[];
   answerText: string | null;
   isCorrect: boolean;
   options: AssessmentResultQuestionOption[];

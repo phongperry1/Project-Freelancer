@@ -30,6 +30,25 @@ import './courseExamRoom.css';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
+const computeRemainingExamSeconds = (
+  durationMinutes: number | null,
+  dueDate: string | null,
+  startedAt: number,
+): number | null => {
+  const nowMs = Date.now();
+  const dueMs = dueDate ? new Date(dueDate).getTime() : null;
+  const untilDueSecs =
+    dueMs && !isNaN(dueMs) ? Math.max(1, Math.floor((dueMs - nowMs) / 1000)) : null;
+
+  if (durationMinutes && durationMinutes > 0) {
+    const elapsedSecs = Math.max(0, Math.floor((nowMs - startedAt) / 1000));
+    const durationRemaining = Math.max(1, durationMinutes * 60 - elapsedSecs);
+    return untilDueSecs !== null ? Math.min(durationRemaining, untilDueSecs) : durationRemaining;
+  }
+
+  return untilDueSecs;
+};
+
 export const CourseExamRoomPage: React.FC = () => {
   const { courseId, assessmentId } = useParams<{ courseId: string; assessmentId: string }>();
   const { user } = useAuth();
@@ -43,14 +62,17 @@ export const CourseExamRoomPage: React.FC = () => {
   // Active question index (0-based)
   const [currentIndex, setCurrentIndex] = useState<number>(0);
 
-  // Answers map: { [questionId: string]: optionId }
+  // Answers map: single-choice / true-false, multi-choice, and essay text
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
+  const [multiAnswers, setMultiAnswers] = useState<Record<string, string[]>>({});
+  const [textAnswers, setTextAnswers] = useState<Record<string, string>>({});
 
   // Flagged questions set: Set of questionId
   const [flaggedQuestions, setFlaggedQuestions] = useState<Record<string, boolean>>({});
 
-  // Timer: seconds left
+  // Timer: seconds left & persistent start timestamp
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const examStartedAtRef = useRef<number | null>(null);
   const isSubmittingRef = useRef<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
@@ -90,52 +112,83 @@ export const CourseExamRoomPage: React.FC = () => {
 
         setExamData(data);
 
-        // Khôi phục câu trả lời nháp từ localStorage nếu có
-        const draftKey = user?.id
-          ? `tku_exam_draft_${user.id}_${assessmentId}`
-          : `tku_exam_draft_guest_${assessmentId}`;
+        // Khôi phục câu trả lời nháp và mốc giờ bắt đầu từ localStorage nếu cùng lượt thi
+        let effectiveStartedAt = Date.now();
 
-        try {
-          const raw = localStorage.getItem(draftKey);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            let restoredCount = 0;
-            if (parsed.answers && typeof parsed.answers === 'object') {
-              setSelectedAnswers(parsed.answers);
-              restoredCount = Object.keys(parsed.answers).length;
-            }
-            if (parsed.flags && typeof parsed.flags === 'object') {
-              setFlaggedQuestions(parsed.flags);
-            }
-            if (parsed.updatedAt) {
-              try {
-                const savedDate = new Date(parsed.updatedAt);
-                setLastSavedTime(
-                  savedDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-                );
-              } catch {
-                // ignore
+        if (storageDraftKey) {
+          try {
+            const raw = localStorage.getItem(storageDraftKey);
+            if (raw) {
+              const parsed = JSON.parse(raw) as {
+                attemptNumber?: number;
+                startedAt?: number;
+                answers?: Record<string, string>;
+                multiAnswers?: Record<string, string[]>;
+                textAnswers?: Record<string, string>;
+                flags?: Record<string, boolean>;
+                updatedAt?: string;
+              };
+              const isSameAttempt =
+                parsed.attemptNumber === undefined ||
+                parsed.attemptNumber === data.assessment.attemptNumber;
+
+              if (isSameAttempt) {
+                let restoredCount = 0;
+                if (typeof parsed.startedAt === 'number' && parsed.startedAt > 0) {
+                  effectiveStartedAt = parsed.startedAt;
+                }
+                if (parsed.answers && typeof parsed.answers === 'object') {
+                  setSelectedAnswers(parsed.answers);
+                  restoredCount += Object.values(parsed.answers).filter(Boolean).length;
+                }
+                if (parsed.multiAnswers && typeof parsed.multiAnswers === 'object') {
+                  setMultiAnswers(parsed.multiAnswers);
+                  restoredCount += Object.values(parsed.multiAnswers).filter(
+                    (v) => Array.isArray(v) && v.length > 0,
+                  ).length;
+                }
+                if (parsed.textAnswers && typeof parsed.textAnswers === 'object') {
+                  setTextAnswers(parsed.textAnswers);
+                  restoredCount += Object.values(parsed.textAnswers).filter(
+                    (v) => typeof v === 'string' && v.trim().length > 0,
+                  ).length;
+                }
+                if (parsed.flags && typeof parsed.flags === 'object') {
+                  setFlaggedQuestions(parsed.flags);
+                }
+                if (parsed.updatedAt) {
+                  try {
+                    const savedDate = new Date(parsed.updatedAt);
+                    setLastSavedTime(
+                      savedDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+                    );
+                  } catch {
+                    // ignore
+                  }
+                }
+                if (restoredCount > 0) {
+                  toast.info(
+                    `Đã tự động khôi phục ${restoredCount} câu trả lời chưa nộp từ bản lưu gần nhất.`,
+                  );
+                }
+              } else {
+                localStorage.removeItem(storageDraftKey);
               }
             }
-            if (restoredCount > 0) {
-              toast.info(
-                `Đã tự động khôi phục ${restoredCount} câu trả lời chưa nộp từ bản lưu gần nhất.`,
-              );
-            }
+          } catch (e) {
+            console.error('Không thể đọc bản nháp bài thi từ bộ nhớ:', e);
           }
-        } catch (e) {
-          console.error('Không thể đọc bản nháp bài thi từ bộ nhớ:', e);
-        } finally {
-          hasRestoredDraftRef.current = true;
         }
+        examStartedAtRef.current = effectiveStartedAt;
+        hasRestoredDraftRef.current = true;
 
-        // Khởi tạo thời gian làm bài nếu bài thi có giới hạn thời gian (durationMinutes)
-        if (data.assessment.durationMinutes && data.assessment.durationMinutes > 0) {
-          const totalSecs = data.assessment.durationMinutes * 60;
-          setSecondsLeft(totalSecs);
-        } else {
-          setSecondsLeft(null); // Không giới hạn thời gian
-        }
+        setSecondsLeft(
+          computeRemainingExamSeconds(
+            data.assessment.durationMinutes,
+            data.assessment.dueDate,
+            effectiveStartedAt,
+          ),
+        );
       } catch (err: unknown) {
         if (!isMounted) return;
         const msg = err instanceof Error ? err.message : 'Không thể tải đề thi.';
@@ -150,7 +203,7 @@ export const CourseExamRoomPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [courseId, assessmentId, user?.id]);
+  }, [courseId, assessmentId, storageDraftKey]);
 
   // Save draft to localStorage whenever answers or flags change (chỉ lưu sau khi đã nạp nháp ban đầu)
   useEffect(() => {
@@ -160,7 +213,11 @@ export const CourseExamRoomPage: React.FC = () => {
       localStorage.setItem(
         storageDraftKey,
         JSON.stringify({
+          attemptNumber: examData.assessment.attemptNumber,
+          startedAt: examStartedAtRef.current || now.getTime(),
           answers: selectedAnswers,
+          multiAnswers,
+          textAnswers,
           flags: flaggedQuestions,
           updatedAt: now.toISOString(),
         }),
@@ -168,29 +225,64 @@ export const CourseExamRoomPage: React.FC = () => {
     } catch (e) {
       console.error('Lỗi khi lưu bài làm nháp:', e);
     }
-  }, [selectedAnswers, flaggedQuestions, storageDraftKey, examData]);
+  }, [selectedAnswers, multiAnswers, textAnswers, flaggedQuestions, storageDraftKey, examData]);
+
+  const markDraftSaved = useCallback(() => {
+    setLastSavedTime(
+      new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+    );
+  }, []);
 
   // Select option handler
-  const handleSelectOption = useCallback((questionId: string, optionId: string) => {
-    setSelectedAnswers((prev) => ({
-      ...prev,
-      [questionId]: optionId,
-    }));
-    setLastSavedTime(
-      new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-    );
-  }, []);
+  const handleSelectOption = useCallback(
+    (questionId: string, optionId: string) => {
+      setSelectedAnswers((prev) => ({
+        ...prev,
+        [questionId]: optionId,
+      }));
+      markDraftSaved();
+    },
+    [markDraftSaved],
+  );
+
+  const handleToggleMultiOption = useCallback(
+    (questionId: string, optionId: string) => {
+      setMultiAnswers((prev) => {
+        const current = prev[questionId] || [];
+        const exists = current.includes(optionId);
+        const next = exists ? current.filter((id) => id !== optionId) : [...current, optionId];
+        return {
+          ...prev,
+          [questionId]: next,
+        };
+      });
+      markDraftSaved();
+    },
+    [markDraftSaved],
+  );
+
+  const handleTextAnswerChange = useCallback(
+    (questionId: string, value: string) => {
+      setTextAnswers((prev) => ({
+        ...prev,
+        [questionId]: value,
+      }));
+      markDraftSaved();
+    },
+    [markDraftSaved],
+  );
 
   // Toggle flag handler
-  const handleToggleFlag = useCallback((questionId: string) => {
-    setFlaggedQuestions((prev) => ({
-      ...prev,
-      [questionId]: !prev[questionId],
-    }));
-    setLastSavedTime(
-      new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-    );
-  }, []);
+  const handleToggleFlag = useCallback(
+    (questionId: string) => {
+      setFlaggedQuestions((prev) => ({
+        ...prev,
+        [questionId]: !prev[questionId],
+      }));
+      markDraftSaved();
+    },
+    [markDraftSaved],
+  );
 
   // Submit test action
   const handleSubmitExam = useCallback(
@@ -202,10 +294,25 @@ export const CourseExamRoomPage: React.FC = () => {
 
       try {
         const payload = {
-          answers: examData.questions.map((q) => ({
-            questionId: q.id,
-            selectedOptionId: selectedAnswers[q.id] || undefined,
-          })),
+          answers: examData.questions.map((q) => {
+            if (q.type === 'TEXT') {
+              return {
+                questionId: q.id,
+                answerText: textAnswers[q.id]?.trim() || undefined,
+              };
+            }
+            if (q.type === 'MULTIPLE_CHOICE') {
+              const ids = multiAnswers[q.id] || [];
+              return {
+                questionId: q.id,
+                selectedOptionIds: ids.length > 0 ? ids : undefined,
+              };
+            }
+            return {
+              questionId: q.id,
+              selectedOptionId: selectedAnswers[q.id] || undefined,
+            };
+          }),
         };
 
         const result = await courseService.submitAssessment(courseId, assessmentId, payload);
@@ -237,7 +344,7 @@ export const CourseExamRoomPage: React.FC = () => {
         setIsSubmitting(false);
       }
     },
-    [courseId, assessmentId, examData, selectedAnswers, storageDraftKey, navigate],
+    [courseId, assessmentId, examData, selectedAnswers, multiAnswers, textAnswers, storageDraftKey, navigate],
   );
 
   const handleAutoSubmitOnTimeout = useCallback(() => {
@@ -312,10 +419,23 @@ export const CourseExamRoomPage: React.FC = () => {
     [questions, currentIndex],
   );
 
+  const isQuestionAnswered = useCallback(
+    (q: TakeAssessmentQuestion) => {
+      if (q.type === 'TEXT') {
+        return Boolean(textAnswers[q.id]?.trim());
+      }
+      if (q.type === 'MULTIPLE_CHOICE') {
+        return (multiAnswers[q.id]?.length ?? 0) > 0;
+      }
+      return Boolean(selectedAnswers[q.id]);
+    },
+    [selectedAnswers, multiAnswers, textAnswers],
+  );
+
   // Statistics
   const answeredCount = useMemo(() => {
-    return questions.filter((q) => Boolean(selectedAnswers[q.id])).length;
-  }, [questions, selectedAnswers]);
+    return questions.filter((q) => isQuestionAnswered(q)).length;
+  }, [questions, isQuestionAnswered]);
 
   const flaggedCount = useMemo(() => {
     return questions.filter((q) => Boolean(flaggedQuestions[q.id])).length;
@@ -666,35 +786,105 @@ export const CourseExamRoomPage: React.FC = () => {
                   <MathText content={currentQuestion.content} />
                 </div>
 
-                {/* Danh sách các lựa chọn A, B, C, D */}
-                <div className="tku-choice-list" role="radiogroup" aria-label="Các phương án trả lời">
-                  {currentQuestion.options.map((option, optIdx) => {
-                    const isSelected = selectedAnswers[currentQuestion.id] === option.id;
-                    const letter = OPTION_LETTERS[optIdx] || String(optIdx + 1);
+                {/* Vùng trả lời theo đúng loại câu hỏi: Tự luận (TEXT), Nhiều lựa chọn (MULTIPLE_CHOICE) hoặc Trắc nghiệm 1 đáp án */}
+                {currentQuestion.type === 'TEXT' ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <label
+                      htmlFor={`essay-input-${currentQuestion.id}`}
+                      style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}
+                    >
+                      Câu trả lời tự luận của bạn:
+                    </label>
+                    <textarea
+                      id={`essay-input-${currentQuestion.id}`}
+                      rows={6}
+                      value={textAnswers[currentQuestion.id] || ''}
+                      onChange={(e) => handleTextAnswerChange(currentQuestion.id, e.target.value)}
+                      placeholder="Nhập chi tiết lời giải hoặc câu trả lời của bạn vào đây..."
+                      style={{
+                        width: '100%',
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        border: '1.5px solid #cbd5e1',
+                        fontSize: 14.5,
+                        lineHeight: 1.6,
+                        color: '#0f172a',
+                        background: '#f8fafc',
+                        resize: 'vertical',
+                        outline: 'none',
+                        fontFamily: 'inherit',
+                      }}
+                    />
+                  </div>
+                ) : currentQuestion.type === 'MULTIPLE_CHOICE' ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 600, color: '#1d68f2' }}>
+                      Câu hỏi nhiều lựa chọn (có thể chọn nhiều đáp án đúng)
+                    </span>
+                    <div className="tku-choice-list" role="group" aria-label="Các phương án trả lời nhiều lựa chọn">
+                      {currentQuestion.options.map((option, optIdx) => {
+                        const isSelected = (multiAnswers[currentQuestion.id] || []).includes(option.id);
+                        const letter = OPTION_LETTERS[optIdx] || String(optIdx + 1);
 
-                    return (
-                      <div
-                        key={option.id}
-                        role="radio"
-                        aria-checked={isSelected}
-                        tabIndex={0}
-                        className={`tku-choice-item ${isSelected ? 'is-selected' : ''}`}
-                        onClick={() => handleSelectOption(currentQuestion.id, option.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === ' ' || e.key === 'Enter') {
-                            e.preventDefault();
-                            handleSelectOption(currentQuestion.id, option.id);
-                          }
-                        }}
-                      >
-                        <span className="tku-choice-letter">{letter}</span>
-                        <span className="tku-choice-text">
-                          <MathText content={option.content} />
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+                        return (
+                          <div
+                            key={option.id}
+                            role="checkbox"
+                            aria-checked={isSelected}
+                            tabIndex={0}
+                            className={`tku-choice-item ${isSelected ? 'is-selected' : ''}`}
+                            onClick={() => handleToggleMultiOption(currentQuestion.id, option.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === ' ' || e.key === 'Enter') {
+                                e.preventDefault();
+                                handleToggleMultiOption(currentQuestion.id, option.id);
+                              }
+                            }}
+                          >
+                            <span
+                              className="tku-choice-letter"
+                              style={{ borderRadius: 6 }}
+                            >
+                              {isSelected ? '✓' : letter}
+                            </span>
+                            <span className="tku-choice-text">
+                              <MathText content={option.content} />
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="tku-choice-list" role="radiogroup" aria-label="Các phương án trả lời">
+                    {currentQuestion.options.map((option, optIdx) => {
+                      const isSelected = selectedAnswers[currentQuestion.id] === option.id;
+                      const letter = OPTION_LETTERS[optIdx] || String(optIdx + 1);
+
+                      return (
+                        <div
+                          key={option.id}
+                          role="radio"
+                          aria-checked={isSelected}
+                          tabIndex={0}
+                          className={`tku-choice-item ${isSelected ? 'is-selected' : ''}`}
+                          onClick={() => handleSelectOption(currentQuestion.id, option.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === ' ' || e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSelectOption(currentQuestion.id, option.id);
+                            }
+                          }}
+                        >
+                          <span className="tku-choice-letter">{letter}</span>
+                          <span className="tku-choice-text">
+                            <MathText content={option.content} />
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Thanh điều hướng: Câu trước & Câu tiếp theo */}
                 <div className="tku-question-nav-bar" style={{ marginTop: 28, paddingTop: 16, borderTop: '1px solid #f1f5f9' }}>
@@ -768,7 +958,7 @@ export const CourseExamRoomPage: React.FC = () => {
               {/* Lưới nút các số câu hỏi (1, 2, 3...) */}
               <div className="tku-palette-grid">
                 {questions.map((q, idx) => {
-                  const isAnswered = Boolean(selectedAnswers[q.id]);
+                  const isAnswered = isQuestionAnswered(q);
                   const isCurrent = idx === currentIndex;
                   const isFlagged = Boolean(flaggedQuestions[q.id]);
 

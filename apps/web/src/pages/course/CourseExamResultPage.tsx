@@ -30,6 +30,20 @@ import './courseExamRoom.css';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
+const getSelectedOptionIds = (q: AssessmentResultResponse['questions'][number]): string[] => {
+  if (q.selectedOptionIds && q.selectedOptionIds.length > 0) {
+    return q.selectedOptionIds;
+  }
+  return q.selectedOptionId ? [q.selectedOptionId] : [];
+};
+
+const isQuestionSkipped = (q: AssessmentResultResponse['questions'][number]): boolean => {
+  if (q.type === 'TEXT') {
+    return !q.answerText?.trim();
+  }
+  return getSelectedOptionIds(q).length === 0;
+};
+
 export const CourseExamResultPage: React.FC = () => {
   const { courseId, assessmentId, submissionId } = useParams<{
     courseId: string;
@@ -180,10 +194,10 @@ export const CourseExamResultPage: React.FC = () => {
       return qs.filter((q) => q.isCorrect);
     }
     if (filterType === 'wrong') {
-      return qs.filter((q) => !q.isCorrect && q.selectedOptionId !== null);
+      return qs.filter((q) => !q.isCorrect && !isQuestionSkipped(q) && q.type !== 'TEXT');
     }
     if (filterType === 'skipped') {
-      return qs.filter((q) => !q.selectedOptionId);
+      return qs.filter((q) => isQuestionSkipped(q));
     }
     return qs;
   }, [resultData, filterType]);
@@ -622,13 +636,15 @@ export const CourseExamResultPage: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               {filteredQuestions.map((q, idx) => {
                 const questionNumber = q.sortOrder || idx + 1;
-                const isSkipped = !q.selectedOptionId;
+                const selectedIds = getSelectedOptionIds(q);
+                const isSkipped = isQuestionSkipped(q);
+                const isEssayAnswered = q.type === 'TEXT' && !isSkipped && !q.isCorrect;
 
                 return (
                   <div
                     key={q.id}
                     className={`tku-solution-card ${
-                      q.isCorrect ? 'is-correct' : isSkipped ? '' : 'is-wrong'
+                      q.isCorrect ? 'is-correct' : isSkipped || isEssayAnswered ? '' : 'is-wrong'
                     }`}
                   >
                     {/* Header câu hỏi */}
@@ -660,6 +676,19 @@ export const CourseExamResultPage: React.FC = () => {
                             }}
                           >
                             <AlertCircle size={15} /> Chưa trả lời (0 điểm)
+                          </span>
+                        ) : isEssayAnswered ? (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              fontSize: 13,
+                              color: '#1d68f2',
+                              fontWeight: 600,
+                            }}
+                          >
+                            <FileCheck size={15} /> Đã nộp tự luận (Xem lời giải đối chiếu)
                           </span>
                         ) : (
                           <span
@@ -699,7 +728,7 @@ export const CourseExamResultPage: React.FC = () => {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         {q.options.map((opt, optIdx) => {
                           const letter = OPTION_LETTERS[optIdx] || String(optIdx + 1);
-                          const isStudentChoice = q.selectedOptionId === opt.id;
+                          const isStudentChoice = selectedIds.includes(opt.id);
                           const isCorrectOption = opt.isCorrect;
 
                           let itemClass = 'tku-solution-choice';
