@@ -12,8 +12,11 @@ import {
   BadRequestException,
   ForbiddenException,
   ParseUUIDPipe,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -26,6 +29,10 @@ import {
 import { IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Min, MinLength } from 'class-validator';
 
 import { CourseService } from './course.service.js';
+import {
+  CloudinaryService,
+  type UploadedFileDto,
+} from '../cloudinary/cloudinary.service.js';
 import { JwtAuthGuard, RolesGuard } from '../auth/guards/index.js';
 import {
   CurrentUser,
@@ -120,7 +127,10 @@ export class UpdateLessonNoteDto {
 @Controller('api/v1/courses')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class CourseController {
-  constructor(private readonly courseService: CourseService) {}
+  constructor(
+    private readonly courseService: CourseService,
+    private readonly cloudinaryService: CloudinaryService,
+  ) {}
 
   private extractOptionalStudentId(user?: RequestUser): string | null {
     if (!user) return null;
@@ -185,6 +195,32 @@ export class CourseController {
       courseId,
       search,
     });
+  }
+
+  @Roles('STUDENT')
+  @Get('student/wrong-questions')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Tổng hợp kho câu hỏi học sinh đã làm sai để ôn tập lại' })
+  @ApiQuery({
+    name: 'courseId',
+    required: false,
+    description: 'Lọc theo mã khóa học',
+  })
+  @ApiResponse({ status: 200, description: 'Danh sách câu hỏi làm sai và dữ liệu luyện tập' })
+  async getStudentWrongQuestions(
+    @CurrentUser('id') studentId: string,
+    @Query('courseId') courseId?: string,
+  ) {
+    return this.courseService.getStudentWrongQuestions(studentId, courseId);
+  }
+
+  @Roles('STUDENT')
+  @Get('student/certificates')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Lấy danh sách chứng nhận hoàn thành khóa học của học sinh' })
+  @ApiResponse({ status: 200, description: 'Danh sách chứng nhận đã đạt' })
+  async getStudentCertificates(@CurrentUser('id') studentId: string) {
+    return this.courseService.getStudentCertificates(studentId);
   }
 
   @OptionalAuth()
@@ -316,6 +352,35 @@ export class CourseController {
   }
 
   @Roles('STUDENT')
+  @Post(':id/lessons/:lessonId/bookmark')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Đánh dấu hoặc bỏ đánh dấu bài học yêu thích' })
+  @ApiParam({ name: 'id', description: 'Mã UUID của khóa học' })
+  @ApiParam({ name: 'lessonId', description: 'Mã UUID của bài học' })
+  @ApiResponse({ status: 200, description: 'Cập nhật trạng thái lưu bài học thành công' })
+  async toggleLessonBookmark(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
+    @CurrentUser('id') studentId: string,
+  ) {
+    return this.courseService.toggleLessonBookmark(id, lessonId, studentId);
+  }
+
+  @Roles('STUDENT')
+  @Get(':id/certificate')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Kiểm tra điều kiện và nhận chứng nhận hoàn thành khóa học' })
+  @ApiParam({ name: 'id', description: 'Mã UUID của khóa học' })
+  @ApiResponse({ status: 200, description: 'Tổng kết tiến độ và thông tin chứng nhận khóa học' })
+  async getCourseCertificate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('id') studentId: string,
+  ) {
+    return this.courseService.getCourseCertificate(id, studentId);
+  }
+
+  @Roles('STUDENT')
   @Get(':id/assessments')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy danh sách bài tập và đề thi của khóa học cho học sinh' })
@@ -348,6 +413,36 @@ export class CourseController {
   }
 
   @Roles('STUDENT')
+  @Post(':id/assessments/:assessmentId/upload-answer')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 10 * 1024 * 1024 },
+    }),
+  )
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Học sinh tải ảnh bài làm tự luận / giấy nháp lên Cloudinary' })
+  @ApiParam({ name: 'id', description: 'Mã UUID của khóa học' })
+  @ApiParam({ name: 'assessmentId', description: 'Mã UUID của đề thi' })
+  @ApiResponse({ status: 200, description: 'Trả về URL ảnh bài làm' })
+  async uploadEssayAnswerImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
+    @UploadedFile() file: UploadedFileDto,
+    @CurrentUser('id') studentId: string,
+  ): Promise<{ url: string }> {
+    if (!file) {
+      throw new BadRequestException('Vui lòng chọn hình ảnh bài làm để tải lên.');
+    }
+    if (!file.mimetype?.startsWith('image/')) {
+      throw new BadRequestException('Chỉ chấp nhận tệp hình ảnh (JPG, PNG, WEBP...).');
+    }
+    await this.courseService.assertStudentAssessmentAccess(id, assessmentId, studentId);
+    const url = await this.cloudinaryService.uploadImage(file, 'essay-answers');
+    return { url };
+  }
+
+  @Roles('STUDENT')
   @Post(':id/assessments/:assessmentId/submit')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Nộp bài thi trực tuyến và tự động chấm điểm' })
@@ -365,6 +460,7 @@ export class CourseController {
         selectedOptionId?: string;
         selectedOptionIds?: string[];
         answerText?: string;
+        answerImageUrl?: string;
       }>;
     },
     @CurrentUser('id') studentId: string,

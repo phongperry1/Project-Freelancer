@@ -72,6 +72,8 @@ model User {
   enrollments           CourseEnrollment[]
   lessonProgresses      LessonProgress[]
   lessonNotes           LessonNote[]
+  lessonBookmarks       LessonBookmark[]
+  certificates          CourseCertificate[]
   assessmentSubmissions AssessmentSubmission[]
   comments              Comment[]
   notifications         Notification[]
@@ -145,6 +147,7 @@ model Course {
   chapters       Chapter[]
   assessments    Assessment[]
   activationKeys CourseActivationKey[]
+  certificates   CourseCertificate[]
 
   @@index([teacherId])
   @@index([status])
@@ -225,15 +228,77 @@ model Lesson {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  chapter     Chapter          @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  chapter     Chapter            @relation(fields: [chapterId], references: [id], onDelete: Cascade)
   progresses  LessonProgress[]
   notes       LessonNote[]
+  bookmarks   LessonBookmark[]
+  attachments LessonAttachment[]
   assessments Assessment[]
   comments    Comment[]
   aiHistories AiHistory[]
 
   @@unique([chapterId, sortOrder])
   @@index([chapterId])
+}
+
+// ============================================================
+// 6.1 LESSON ATTACHMENT (TÀI LIỆU / SLIDE ĐÍNH KÈM BÀI GIẢNG)
+// ============================================================
+
+model LessonAttachment {
+  id        String   @id @default(uuid()) @db.Uuid
+  lessonId  String   @db.Uuid
+  title     String   @db.VarChar(255)
+  fileUrl   String   @db.VarChar(500)
+  fileType  String   @default("pdf") @db.VarChar(20)
+  fileSize  Int?
+  sortOrder Int      @default(1)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId])
+}
+
+// ============================================================
+// 6.2 LESSON BOOKMARK (ĐÁNH DẤU / LƯU BÀI HỌC YÊU THÍCH)
+// ============================================================
+
+model LessonBookmark {
+  id        String   @id @default(uuid()) @db.Uuid
+  studentId String   @db.Uuid
+  lessonId  String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lesson  Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, lessonId])
+  @@index([studentId])
+  @@index([lessonId])
+}
+
+// ============================================================
+// 6.3 COURSE CERTIFICATE (CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC)
+// ============================================================
+
+model CourseCertificate {
+  id               String   @id @default(uuid()) @db.Uuid
+  studentId        String   @db.Uuid
+  courseId         String   @db.Uuid
+  certificateCode  String   @unique @db.VarChar(64)
+  completedLessons Int      @default(0)
+  totalLessons     Int      @default(0)
+  averageScore     Float?
+  issuedAt         DateTime @default(now()) @db.Timestamptz(6)
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, courseId])
+  @@index([studentId])
+  @@index([courseId])
 }
 
 // ============================================================
@@ -379,6 +444,7 @@ model SubmissionAnswer {
   questionId       String  @db.Uuid
   selectedOptionId String? @db.Uuid
   answerText       String? @db.Text
+  answerImageUrl   String? @db.VarChar(500)
   score            Float?
 
   submission     AssessmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)

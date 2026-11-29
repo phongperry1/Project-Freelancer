@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   Injectable,
   NotFoundException,
@@ -5,6 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { LESSON_ATTACHMENTS_QUERY } from '../common/lesson-attachment.constants.js';
 
 export interface PublicCourseDto {
   id: string;
@@ -46,6 +48,7 @@ export interface FlattenedLesson {
   hasVideo: boolean;
   videoUrl: string | null;
   hasContent: boolean;
+  isBookmarked: boolean;
   isEnrolled: boolean;
   isCompleted: boolean;
   progressPercent: number;
@@ -269,6 +272,16 @@ export class CourseService {
                     sortOrder: true,
                     videoUrl: true,
                     chapterId: true,
+                    _count: {
+                      select: { attachments: true },
+                    },
+                    bookmarks: studentId
+                      ? {
+                          where: { studentId },
+                          take: 1,
+                          select: { id: true },
+                        }
+                      : false,
                     progresses: studentId
                       ? {
                           where: { studentId },
@@ -324,6 +337,7 @@ export class CourseService {
     let completedLessonsCount = 0;
     let inProgressLessonsCount = 0;
     let notStartedLessonsCount = 0;
+    let bookmarkedLessonsCount = 0;
     let totalProgressSum = 0;
 
     for (const c of courses) {
@@ -337,6 +351,7 @@ export class CourseService {
           courseLessonsCount++;
           const progress = les.progresses?.[0];
           const isCompleted = Boolean(progress?.isCompleted);
+          const isBookmarked = Boolean(les.bookmarks && les.bookmarks.length > 0);
           const progressPercent = progress?.progressPercent ?? (isCompleted ? 100 : 0);
           const lastPosition = progress?.lastPosition ?? 0;
           const updatedAt = progress?.updatedAt ? progress.updatedAt.toISOString() : null;
@@ -354,6 +369,9 @@ export class CourseService {
             } else {
               notStartedLessonsCount++;
             }
+            if (isBookmarked) {
+              bookmarkedLessonsCount++;
+            }
             totalProgressSum += progressPercent;
           }
 
@@ -370,7 +388,10 @@ export class CourseService {
             teacher: c.teacher,
             hasVideo: Boolean(les.videoUrl),
             videoUrl: les.videoUrl,
-            hasContent: lessonsWithContentSet.has(les.id),
+            hasContent:
+              lessonsWithContentSet.has(les.id) ||
+              (les._count?.attachments ?? 0) > 0,
+            isBookmarked,
             isEnrolled,
             isCompleted,
             progressPercent,
@@ -432,6 +453,7 @@ export class CourseService {
         completedLessons: completedLessonsCount,
         inProgressLessons: inProgressLessonsCount,
         notStartedLessons: notStartedLessonsCount,
+        bookmarkedLessons: bookmarkedLessonsCount,
         averageProgress,
       },
     };
@@ -986,6 +1008,12 @@ export class CourseService {
                   videoUrl: true,
                   content: true,
                   chapterId: true,
+                  attachments: LESSON_ATTACHMENTS_QUERY,
+                  bookmarks: {
+                    where: { studentId },
+                    select: { id: true },
+                    take: 1,
+                  },
                   progresses: {
                     where: { studentId },
                     select: {
@@ -1081,6 +1109,8 @@ export class CourseService {
           hasVideo: Boolean(ls.videoUrl && ls.videoUrl.trim() !== ''),
           videoUrl: ls.videoUrl,
           content: ls.content,
+          attachments: ls.attachments,
+          isBookmarked: Boolean(ls.bookmarks && ls.bookmarks.length > 0),
           isCompleted,
           progressPercent: prog?.progressPercent ?? 0,
           lastPosition: prog?.lastPosition ?? 0,
@@ -1517,6 +1547,7 @@ export class CourseService {
         selectedOptionId?: string;
         selectedOptionIds?: string[];
         answerText?: string;
+        answerImageUrl?: string;
       }>;
     },
   ) {
@@ -1558,7 +1589,12 @@ export class CourseService {
 
     const userAnswersMap = new Map<
       string,
-      { selectedOptionId?: string; selectedOptionIds?: string[]; answerText?: string }
+      {
+        selectedOptionId?: string;
+        selectedOptionIds?: string[];
+        answerText?: string;
+        answerImageUrl?: string;
+      }
     >();
     if (Array.isArray(data?.answers)) {
       for (const ans of data.answers) {
@@ -1567,6 +1603,7 @@ export class CourseService {
             selectedOptionId: ans.selectedOptionId,
             selectedOptionIds: ans.selectedOptionIds,
             answerText: ans.answerText,
+            answerImageUrl: ans.answerImageUrl,
           });
         }
       }
@@ -1582,6 +1619,7 @@ export class CourseService {
       questionId: string;
       selectedOptionId: string | null;
       answerText: string | null;
+      answerImageUrl: string | null;
       score: number;
     }> = [];
 
@@ -1593,13 +1631,20 @@ export class CourseService {
       let qScoreEarned = 0;
       let sanitizedSelectedOptionId: string | null = null;
       let sanitizedAnswerText: string | null = null;
+      let sanitizedAnswerImageUrl: string | null = null;
 
       if (q.type === 'TEXT') {
         const trimmedText = userAns?.answerText?.trim() || null;
-        if (!trimmedText) {
+        const rawImage = userAns?.answerImageUrl?.trim() || '';
+        const validImage =
+          rawImage && (/^https?:\/\//i.test(rawImage) || rawImage.startsWith('/'))
+            ? rawImage.slice(0, 500)
+            : null;
+        if (!trimmedText && !validImage) {
           skippedCount++;
         } else {
           sanitizedAnswerText = trimmedText;
+          sanitizedAnswerImageUrl = validImage;
         }
       } else if (q.type === 'MULTIPLE_CHOICE') {
         const optionIdSet = new Set(q.options.map((opt) => opt.id));
@@ -1656,6 +1701,7 @@ export class CourseService {
         questionId: q.id,
         selectedOptionId: sanitizedSelectedOptionId,
         answerText: sanitizedAnswerText,
+        answerImageUrl: sanitizedAnswerImageUrl,
         score: qScoreEarned,
       });
     }
@@ -1887,20 +1933,17 @@ export class CourseService {
     const detailedQuestions = submission.assessment.questions.map((q) => {
       const userAns = answersMap.get(q.id);
       const selectedOptionId = userAns?.selectedOptionId || null;
-      let selectedOptionIds: string[] = selectedOptionId ? [selectedOptionId] : [];
-      if (q.type === 'MULTIPLE_CHOICE' && userAns?.answerText) {
-        try {
-          const parsed = JSON.parse(userAns.answerText) as unknown;
-          if (Array.isArray(parsed)) {
-            selectedOptionIds = parsed.filter((item): item is string => typeof item === 'string');
-          }
-        } catch {
-          // fallback single option id
-        }
-      }
+      const selectedOptionIds = this.parseSelectedOptionIds(
+        selectedOptionId,
+        userAns?.answerText,
+        q.type,
+      );
       const textAns = q.type === 'TEXT' ? userAns?.answerText || null : null;
+      const answerImageUrl = q.type === 'TEXT' ? userAns?.answerImageUrl || null : null;
       const isAnswered =
-        q.type === 'TEXT' ? Boolean(textAns?.trim()) : selectedOptionIds.length > 0;
+        q.type === 'TEXT'
+          ? Boolean(textAns?.trim() || answerImageUrl?.trim())
+          : selectedOptionIds.length > 0;
       const scoreAwarded = userAns?.score ?? 0;
       const isCorrect =
         q.type === 'TEXT'
@@ -1927,6 +1970,7 @@ export class CourseService {
         selectedOptionId,
         selectedOptionIds,
         answerText: textAns,
+        answerImageUrl,
         isCorrect: canViewScore ? isCorrect : false,
         options: q.options.map((opt) => ({
           id: opt.id,
@@ -2550,5 +2594,450 @@ export class CourseService {
     });
 
     return { success: true, message: 'Đã xóa ghi chú thành công.' };
+  }
+
+  /**
+   * Kiểm tra học sinh có quyền truy cập đề thi trước khi upload ảnh bài làm tự luận
+   */
+  async assertStudentAssessmentAccess(
+    courseId: string,
+    assessmentId: string,
+    studentId: string,
+  ): Promise<void> {
+    if (!UUID_REGEX.test(courseId) || !UUID_REGEX.test(assessmentId)) {
+      throw new BadRequestException('Mã ID không hợp lệ.');
+    }
+    await this.ensureStudentEnrolled(courseId, studentId);
+
+    const assessment = await this.prisma.assessment.findFirst({
+      where: { id: assessmentId, courseId },
+      select: { id: true, startDate: true, dueDate: true, assignSettings: true },
+    });
+    if (!assessment) {
+      throw new NotFoundException('Đề thi hoặc bài kiểm tra không tồn tại.');
+    }
+
+    const assignSettings = this.parseAssignSettings(assessment.assignSettings);
+    if (
+      assignSettings?.targetType === 'CUSTOM' &&
+      !assignSettings.selectedStudentIds.includes(studentId)
+    ) {
+      throw new ForbiddenException(
+        'Bạn không nằm trong danh sách học sinh được giao bài kiểm tra này.',
+      );
+    }
+    this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate, 30_000);
+  }
+
+  /**
+   * Đánh dấu / Bỏ đánh dấu bài học yêu thích
+   */
+  async toggleLessonBookmark(
+    courseId: string,
+    lessonId: string,
+    studentId: string,
+  ): Promise<{ lessonId: string; isBookmarked: boolean }> {
+    if (!UUID_REGEX.test(courseId) || !UUID_REGEX.test(lessonId)) {
+      throw new BadRequestException('Mã ID không hợp lệ.');
+    }
+    await this.ensureStudentEnrolled(courseId, studentId);
+
+    const lesson = await this.prisma.lesson.findFirst({
+      where: { id: lessonId, chapter: { courseId } },
+      select: { id: true },
+    });
+    if (!lesson) {
+      throw new NotFoundException('Bài học không tồn tại trong khóa học này.');
+    }
+
+    const existing = await this.prisma.lessonBookmark.findUnique({
+      where: { studentId_lessonId: { studentId, lessonId } },
+      select: { id: true },
+    });
+
+    if (existing) {
+      await this.prisma.lessonBookmark.delete({ where: { id: existing.id } });
+      return { lessonId, isBookmarked: false };
+    }
+
+    await this.prisma.lessonBookmark.create({
+      data: { studentId, lessonId },
+    });
+    return { lessonId, isBookmarked: true };
+  }
+
+  private parseSelectedOptionIds(
+    selectedOptionId?: string | null,
+    answerText?: string | null,
+    questionType?: string,
+  ): string[] {
+    if (questionType === 'MULTIPLE_CHOICE' && answerText) {
+      try {
+        const parsed = JSON.parse(answerText) as unknown;
+        if (Array.isArray(parsed)) {
+          return parsed.filter((item): item is string => typeof item === 'string');
+        }
+      } catch {
+        // Keep single selected option fallback
+      }
+    }
+    return selectedOptionId ? [selectedOptionId] : [];
+  }
+
+  /**
+   * Tổng hợp kho câu hỏi học sinh đã làm sai để ôn tập / làm lại
+   */
+  async getStudentWrongQuestions(studentId: string, courseId?: string) {
+    if (courseId && !UUID_REGEX.test(courseId)) {
+      throw new BadRequestException('Mã khóa học không hợp lệ.');
+    }
+
+    const submissions = await this.prisma.assessmentSubmission.findMany({
+      where: {
+        studentId,
+        submittedAt: { not: null },
+        assessment: {
+          ...(courseId ? { courseId } : {}),
+          course: { status: 'ACTIVE' },
+        },
+      },
+      orderBy: [{ submittedAt: 'desc' }, { createdAt: 'desc' }],
+      include: {
+        assessment: {
+          select: {
+            id: true,
+            title: true,
+            type: true,
+            dueDate: true,
+            assignSettings: true,
+            course: { select: { id: true, title: true } },
+          },
+        },
+        answers: {
+          where: {
+            question: { type: { not: 'TEXT' } },
+            OR: [{ selectedOptionId: { not: null } }, { answerText: { not: null } }],
+          },
+          select: {
+            selectedOptionId: true,
+            answerText: true,
+            score: true,
+            question: {
+              select: {
+                id: true,
+                content: true,
+                type: true,
+                score: true,
+                solutionText: true,
+                solutionFileUrl: true,
+                options: {
+                  orderBy: { sortOrder: 'asc' },
+                  select: {
+                    id: true,
+                    content: true,
+                    isCorrect: true,
+                    sortOrder: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const now = new Date();
+    const courseOptionsMap = new Map<string, { id: string; title: string }>();
+    const wrongByQuestionId = new Map<
+      string,
+      {
+        questionId: string;
+        questionContent: string;
+        questionType: string;
+        questionScore: number;
+        courseId: string;
+        courseTitle: string;
+        assessmentId: string;
+        assessmentTitle: string;
+        wrongCount: number;
+        lastAttemptAt: string;
+        selectedOptionId: string | null;
+        selectedOptionIds: string[];
+        solutionText: string | null;
+        solutionFileUrl: string | null;
+        options: Array<{
+          id: string;
+          content: string;
+          isCorrect: boolean;
+          sortOrder: number;
+        }>;
+      }
+    >();
+
+    for (const sub of submissions) {
+      const a = sub.assessment;
+      courseOptionsMap.set(a.course.id, a.course);
+
+      const assignSettings = this.parseAssignSettings(a.assignSettings);
+      const isPastDeadline = !a.dueDate || now >= a.dueDate;
+      const canViewScore =
+        !assignSettings || assignSettings.showScoreImmediately || isPastDeadline;
+      const canViewSolution =
+        !assignSettings ||
+        assignSettings.showSolution === 'IMMEDIATELY' ||
+        (assignSettings.showSolution === 'AFTER_DEADLINE' && isPastDeadline);
+
+      if (!canViewScore || !canViewSolution || assignSettings?.showSolution === 'NEVER') {
+        continue;
+      }
+
+      for (const ans of sub.answers) {
+        const q = ans.question;
+        const selectedOptionIds = this.parseSelectedOptionIds(
+          ans.selectedOptionId,
+          ans.answerText,
+          q.type,
+        );
+
+        if (selectedOptionIds.length === 0) continue;
+
+        const qWeight = q.score > 0 ? q.score : 1;
+        const isWrong = (ans.score ?? 0) < qWeight - 0.001;
+        if (!isWrong) continue;
+
+        const existing = wrongByQuestionId.get(q.id);
+        if (existing) {
+          existing.wrongCount += 1;
+          continue;
+        }
+
+        wrongByQuestionId.set(q.id, {
+          questionId: q.id,
+          questionContent: q.content,
+          questionType: q.type,
+          questionScore: q.score,
+          courseId: a.course.id,
+          courseTitle: a.course.title,
+          assessmentId: a.id,
+          assessmentTitle: a.title,
+          wrongCount: 1,
+          lastAttemptAt: (sub.submittedAt || sub.createdAt).toISOString(),
+          selectedOptionId: ans.selectedOptionId,
+          selectedOptionIds,
+          solutionText: q.solutionText,
+          solutionFileUrl: q.solutionFileUrl,
+          options: q.options.map((opt) => ({
+            id: opt.id,
+            content: opt.content,
+            isCorrect: opt.isCorrect,
+            sortOrder: opt.sortOrder,
+          })),
+        });
+      }
+    }
+
+    const items = Array.from(wrongByQuestionId.values());
+    return {
+      totalWrongQuestions: items.length,
+      courses: Array.from(courseOptionsMap.values()),
+      items,
+    };
+  }
+
+  /**
+   * Tổng kết khóa học & Tự động cấp chứng nhận khi học sinh hoàn thành 100% bài giảng và đạt điểm tối thiểu
+   */
+  async getCourseCertificate(courseId: string, studentId: string) {
+    if (!UUID_REGEX.test(courseId)) {
+      throw new BadRequestException('Mã ID khóa học không hợp lệ.');
+    }
+    await this.ensureStudentEnrolled(courseId, studentId);
+
+    const minimumPassingScore = 5.0;
+
+    const [course, student, lessons, assessments, submissions, existingCertificate] =
+      await Promise.all([
+        this.prisma.course.findUnique({
+          where: { id: courseId },
+          select: {
+            id: true,
+            title: true,
+            grade: true,
+            teacher: { select: { id: true, fullName: true } },
+          },
+        }),
+        this.prisma.user.findUnique({
+          where: { id: studentId },
+          select: { id: true, fullName: true, email: true },
+        }),
+        this.prisma.lesson.findMany({
+          where: { chapter: { courseId } },
+          select: {
+            id: true,
+            progresses: {
+              where: { studentId, isCompleted: true },
+              select: { lessonId: true },
+              take: 1,
+            },
+          },
+        }),
+        this.prisma.assessment.findMany({
+          where: { courseId },
+          select: {
+            id: true,
+            title: true,
+            startDate: true,
+            dueDate: true,
+            assignSettings: true,
+          },
+        }),
+        this.prisma.assessmentSubmission.findMany({
+          where: {
+            studentId,
+            submittedAt: { not: null },
+            assessment: { courseId },
+          },
+          select: { assessmentId: true, score: true },
+        }),
+        this.prisma.courseCertificate.findUnique({
+          where: { studentId_courseId: { studentId, courseId } },
+        }),
+      ]);
+
+    if (!course || !student) {
+      throw new NotFoundException('Không tìm thấy thông tin khóa học hoặc học sinh.');
+    }
+
+    const totalLessons = lessons.length;
+    const completedLessons = lessons.filter((l) => l.progresses.length > 0).length;
+    const lessonProgressPercent =
+      totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
+
+    const bestScoreByAssessment = new Map<string, number>();
+    for (const sub of submissions) {
+      if (typeof sub.score !== 'number') continue;
+      const current = bestScoreByAssessment.get(sub.assessmentId);
+      if (current === undefined || sub.score > current) {
+        bestScoreByAssessment.set(sub.assessmentId, sub.score);
+      }
+    }
+
+    const applicableAssessments = assessments.filter((a) => {
+      const hasSubmitted = bestScoreByAssessment.has(a.id);
+      if (hasSubmitted) return true;
+      const isPublished = Boolean(a.dueDate || a.startDate || a.assignSettings);
+      if (!isPublished) return false;
+      const settings = this.parseAssignSettings(a.assignSettings);
+      if (settings?.targetType === 'CUSTOM') {
+        return settings.selectedStudentIds.includes(studentId);
+      }
+      return true;
+    });
+
+    const totalAssessments = applicableAssessments.length;
+    const completedScores = applicableAssessments
+      .map((a) => bestScoreByAssessment.get(a.id))
+      .filter((score): score is number => typeof score === 'number');
+    const completedAssessments = completedScores.length;
+    const averageAssessmentScore =
+      completedScores.length > 0
+        ? Math.round(
+            (completedScores.reduce((sum, s) => sum + s, 0) / completedScores.length) * 10,
+          ) / 10
+        : null;
+
+    const lessonsCompletedAll = totalLessons > 0 && completedLessons >= totalLessons;
+    const assessmentRequirementMet =
+      totalAssessments === 0 ||
+      (completedAssessments > 0 &&
+        (averageAssessmentScore ?? 0) >= minimumPassingScore);
+    const isEligible = lessonsCompletedAll && assessmentRequirementMet;
+
+    let certificate = existingCertificate;
+    if (isEligible) {
+      const generatedCode = `TKU-CERT-${randomBytes(4).toString('hex').toUpperCase()}`;
+      certificate = await this.prisma.courseCertificate.upsert({
+        where: { studentId_courseId: { studentId, courseId } },
+        create: {
+          studentId,
+          courseId,
+          certificateCode: generatedCode,
+          completedLessons,
+          totalLessons,
+          averageScore: averageAssessmentScore,
+        },
+        update: {
+          completedLessons,
+          totalLessons,
+          averageScore: averageAssessmentScore,
+        },
+      });
+    }
+
+    return {
+      isEligible,
+      minimumPassingScore,
+      lessonsCompletedAll,
+      assessmentRequirementMet,
+      summary: {
+        totalLessons,
+        completedLessons,
+        lessonProgressPercent,
+        totalAssessments,
+        completedAssessments,
+        averageAssessmentScore,
+      },
+      certificate: certificate
+        ? {
+            id: certificate.id,
+            certificateCode: certificate.certificateCode,
+            issuedAt: certificate.issuedAt.toISOString(),
+            studentName: student.fullName,
+            studentEmail: student.email,
+            courseId: course.id,
+            courseTitle: course.title,
+            courseGrade: course.grade,
+            teacherName: course.teacher.fullName,
+            completedLessons: certificate.completedLessons,
+            totalLessons: certificate.totalLessons,
+            averageScore: certificate.averageScore,
+          }
+        : null,
+    };
+  }
+
+  /**
+   * Danh sách chứng nhận đã đạt của học sinh
+   */
+  async getStudentCertificates(studentId: string) {
+    const rows = await this.prisma.courseCertificate.findMany({
+      where: { studentId },
+      orderBy: { issuedAt: 'desc' },
+      include: {
+        course: {
+          select: {
+            id: true,
+            title: true,
+            grade: true,
+            teacher: { select: { fullName: true } },
+          },
+        },
+        student: { select: { fullName: true } },
+      },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      certificateCode: row.certificateCode,
+      issuedAt: row.issuedAt.toISOString(),
+      courseId: row.course.id,
+      courseTitle: row.course.title,
+      courseGrade: row.course.grade,
+      teacherName: row.course.teacher.fullName,
+      studentName: row.student.fullName,
+      completedLessons: row.completedLessons,
+      totalLessons: row.totalLessons,
+      averageScore: row.averageScore,
+    }));
   }
 }
