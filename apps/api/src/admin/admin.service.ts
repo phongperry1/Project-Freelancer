@@ -8,6 +8,7 @@ import {
 import argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { LESSON_ATTACHMENTS_QUERY } from '../common/lesson-attachment.constants.js';
 import {
   CreateCourseDto,
   UpdateCourseDto,
@@ -766,6 +767,7 @@ export class AdminService {
                 sortOrder: true,
                 videoUrl: true,
                 content: true,
+                attachments: LESSON_ATTACHMENTS_QUERY,
                 createdAt: true,
                 updatedAt: true,
               },
@@ -1368,7 +1370,7 @@ export class AdminService {
       );
     }
 
-    const quantity = Math.min(Math.max(1, Number(dto.quantity) || 1), 50);
+    const quantity = Math.min(Math.max(1, Number(dto.quantity) || 1), 100);
     const expiresAt = new Date(Date.now() + hours * 3600 * 1000);
     const now = new Date();
 

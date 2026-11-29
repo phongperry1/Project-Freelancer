@@ -18,6 +18,7 @@ import {
   Users,
   Layers,
   ArrowUpRight,
+  Paperclip,
 } from 'lucide-react';
 import {
   adminService,
@@ -797,6 +798,16 @@ export const AdminContentPage: React.FC = () => {
                                           </div>
 
                                           <div className="tku-content-lesson-right">
+                                            {(lesson.attachments?.length ?? 0) > 0 && (
+                                              <span
+                                                className="tku-content-type-badge tku-content-type-badge--doc"
+                                                title={`${lesson.attachments?.length} tài liệu đính kèm`}
+                                              >
+                                                <Paperclip size={11} style={{ marginRight: 4 }} />
+                                                {lesson.attachments?.length} tài liệu
+                                              </span>
+                                            )}
+
                                             <span
                                               className={`tku-content-type-badge ${
                                                 lesson.videoUrl
@@ -928,6 +939,34 @@ export const AdminContentPage: React.FC = () => {
                   </p>
                 )}
               </div>
+
+              {previewLesson.attachments && previewLesson.attachments.length > 0 && (
+                <div className="tku-content-preview-attachments">
+                  <span className="tku-content-preview-attachments-title">
+                    Tài liệu & Slide đính kèm ({previewLesson.attachments.length}):
+                  </span>
+                  <div className="tku-content-preview-attachments-list">
+                    {previewLesson.attachments.map((att) => (
+                      <a
+                        key={att.id}
+                        href={att.fileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="tku-content-preview-attachment-link"
+                      >
+                        <span className="tku-content-preview-attachment-main">
+                          <Paperclip size={14} className="tku-content-preview-attachment-icon" />
+                          <span className="tku-content-preview-attachment-name">{att.title}</span>
+                        </span>
+                        <span className="tku-content-preview-attachment-meta">
+                          <span>{att.fileType.toUpperCase()}</span>
+                          <ExternalLink size={13} />
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="tku-content-modal-footer">

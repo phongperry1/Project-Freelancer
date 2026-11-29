@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { AssessmentType, QuestionType } from '../generated/prisma/enums.js';
+import { LESSON_ATTACHMENTS_QUERY } from '../common/lesson-attachment.constants.js';
 
 export interface AssessmentAssignSettings {
   targetType: 'ALL' | 'CUSTOM';
@@ -91,6 +92,24 @@ export interface UpdateAssessmentDto {
   targetStudentIds?: string[];
 }
 
+export interface LessonAttachmentInput {
+  title?: string;
+  fileUrl?: string;
+  url?: string;
+  fileType?: string;
+  type?: string;
+  fileSize?: number | null;
+}
+
+export interface LessonAttachmentDto {
+  id: string;
+  title: string;
+  fileUrl: string;
+  fileType: 'pdf' | 'slide' | 'doc' | 'archive' | 'link';
+  fileSize: number | null;
+  sortOrder: number;
+}
+
 export interface LecturerCourseItem {
   id: string;
   title: string;
@@ -115,6 +134,7 @@ export interface LecturerCourseItem {
       durationMinutes?: number | null;
       videoUrl?: string | null;
       content?: string | null;
+      attachments: LessonAttachmentDto[];
     }>;
   }>;
 }
@@ -306,6 +326,42 @@ export class LecturerService {
       : (settings as unknown as Prisma.InputJsonValue);
   }
 
+  private resolveTargetStudentIdsFromSettings(
+    rawSettings: unknown,
+    explicitTargetIds?: string[],
+  ): string[] | undefined {
+    if (explicitTargetIds && explicitTargetIds.length > 0) {
+      return explicitTargetIds;
+    }
+    const normalized = this.normalizeAssignSettings(rawSettings);
+    if (
+      normalized?.targetType === 'CUSTOM' &&
+      normalized.selectedStudentIds.length > 0
+    ) {
+      return normalized.selectedStudentIds;
+    }
+    return undefined;
+  }
+
+  private async tryNotifyAssessmentOnPublish(
+    assessmentId: string,
+    userId: string,
+    role: string | undefined,
+    assignSettings: unknown,
+    explicitTargetIds?: string[],
+  ): Promise<void> {
+    try {
+      await this.notifyStudentsAboutAssessment(assessmentId, userId, role, {
+        targetStudentIds: this.resolveTargetStudentIdsFromSettings(
+          assignSettings,
+          explicitTargetIds,
+        ),
+      });
+    } catch (err) {
+      console.error('Lỗi khi tự động gửi thông báo bài kiểm tra:', err);
+    }
+  }
+
   private resolveAssignedStudentsCount(
     enrolledCount: number,
     assignSettings: AssessmentAssignSettings | null,
@@ -369,6 +425,7 @@ export class LecturerService {
                 sortOrder: true,
                 videoUrl: true,
                 content: true,
+                attachments: LESSON_ATTACHMENTS_QUERY,
               },
             },
             _count: {
@@ -423,20 +480,7 @@ export class LecturerService {
         lessonCount,
         updatedAt: `Cập nhật ${this.formatDate(updatedDate)}`,
         createdAt: c.createdAt.toISOString(),
-        chapters: c.chapters.map((ch) => ({
-          id: ch.id,
-          title: ch.title,
-          sortOrder: ch.sortOrder,
-          lessonCount: ch.lessons.length,
-          lessons: ch.lessons.map((l) => ({
-            id: l.id,
-            title: l.title,
-            sortOrder: l.sortOrder,
-            durationMinutes: null,
-            videoUrl: l.videoUrl,
-            content: l.content,
-          })),
-        })),
+        chapters: this.mapCourseChapters(c.chapters),
       };
     });
 
@@ -450,6 +494,151 @@ export class LecturerService {
       },
       courses,
     };
+  }
+
+  private static readonly ALLOWED_ATTACHMENT_TYPES = new Set<
+    LessonAttachmentDto['fileType']
+  >(['pdf', 'slide', 'doc', 'archive', 'link']);
+
+  private static readonly ATTACHMENT_TYPE_RULES: ReadonlyArray<{
+    type: LessonAttachmentDto['fileType'];
+    keywords: readonly string[];
+  }> = [
+    { type: 'pdf', keywords: ['.pdf', '/pdf'] },
+    {
+      type: 'slide',
+      keywords: ['.ppt', '.pptx', 'presentation', 'slideshare', 'canva.com'],
+    },
+    {
+      type: 'doc',
+      keywords: ['.doc', '.docx', 'docs.google.com', 'drive.google.com'],
+    },
+    {
+      type: 'archive',
+      keywords: ['.zip', '.rar', '.7z', '.tar', '.gz'],
+    },
+  ];
+
+  private normalizeAttachmentType(
+    rawType: string | undefined,
+    url: string,
+    title: string,
+  ): LessonAttachmentDto['fileType'] {
+    if (
+      rawType &&
+      LecturerService.ALLOWED_ATTACHMENT_TYPES.has(
+        rawType as LessonAttachmentDto['fileType'],
+      )
+    ) {
+      return rawType as LessonAttachmentDto['fileType'];
+    }
+    const target = `${title} ${url}`.toLowerCase();
+    for (const rule of LecturerService.ATTACHMENT_TYPE_RULES) {
+      if (rule.keywords.some((kw) => target.includes(kw))) {
+        return rule.type;
+      }
+    }
+    return 'link';
+  }
+
+  private mapCourseChapters(
+    chapters: Array<{
+      id: string;
+      title: string;
+      sortOrder: number;
+      lessons: Array<{
+        id: string;
+        title: string;
+        sortOrder: number;
+        videoUrl: string | null;
+        content: string | null;
+        attachments: Array<{
+          id: string;
+          title: string;
+          fileUrl: string;
+          fileType: string;
+          fileSize: number | null;
+          sortOrder: number;
+        }>;
+      }>;
+    }>,
+  ): LecturerCourseItem['chapters'] {
+    return chapters.map((ch) => ({
+      id: ch.id,
+      title: ch.title,
+      sortOrder: ch.sortOrder,
+      lessonCount: ch.lessons.length,
+      lessons: ch.lessons.map((l) => ({
+        id: l.id,
+        title: l.title,
+        sortOrder: l.sortOrder,
+        durationMinutes: null,
+        videoUrl: l.videoUrl,
+        content: l.content,
+        attachments: l.attachments.map((att) => ({
+          id: att.id,
+          title: att.title,
+          fileUrl: att.fileUrl,
+          fileType: this.normalizeAttachmentType(
+            att.fileType,
+            att.fileUrl,
+            att.title,
+          ),
+          fileSize: att.fileSize,
+          sortOrder: att.sortOrder,
+        })),
+      })),
+    }));
+  }
+
+  private normalizeLessonAttachments(
+    items?: LessonAttachmentInput[],
+  ): Array<{
+    title: string;
+    fileUrl: string;
+    fileType: LessonAttachmentDto['fileType'];
+    fileSize: number | null;
+    sortOrder: number;
+  }> {
+    if (!Array.isArray(items) || items.length === 0) {
+      return [];
+    }
+
+    const result: Array<{
+      title: string;
+      fileUrl: string;
+      fileType: LessonAttachmentDto['fileType'];
+      fileSize: number | null;
+      sortOrder: number;
+    }> = [];
+    const seenUrls = new Set<string>();
+
+    for (const raw of items) {
+      const fileUrl = (raw.fileUrl ?? raw.url ?? '').trim();
+      if (!fileUrl || seenUrls.has(fileUrl)) continue;
+      seenUrls.add(fileUrl);
+
+      const title = (raw.title?.trim() || 'Tài liệu học tập').slice(0, 255);
+      const fileType = this.normalizeAttachmentType(
+        raw.fileType ?? raw.type,
+        fileUrl,
+        title,
+      );
+      const parsedSize =
+        typeof raw.fileSize === 'number' && Number.isFinite(raw.fileSize) && raw.fileSize >= 0
+          ? Math.round(raw.fileSize)
+          : null;
+
+      result.push({
+        title,
+        fileUrl: fileUrl.slice(0, 500),
+        fileType,
+        fileSize: parsedSize,
+        sortOrder: result.length + 1,
+      });
+    }
+
+    return result;
   }
 
   async getCourseDetail(
@@ -471,6 +660,7 @@ export class LecturerService {
                 sortOrder: true,
                 videoUrl: true,
                 content: true,
+                attachments: LESSON_ATTACHMENTS_QUERY,
               },
             },
             _count: {
@@ -516,20 +706,7 @@ export class LecturerService {
       lessonCount,
       updatedAt: `Cập nhật ${this.formatDate(course.updatedAt || course.createdAt)}`,
       createdAt: course.createdAt.toISOString(),
-      chapters: course.chapters.map((ch) => ({
-        id: ch.id,
-        title: ch.title,
-        sortOrder: ch.sortOrder,
-        lessonCount: ch.lessons.length,
-        lessons: ch.lessons.map((l) => ({
-          id: l.id,
-          title: l.title,
-          sortOrder: l.sortOrder,
-          durationMinutes: null,
-          videoUrl: l.videoUrl,
-          content: l.content,
-        })),
-      })),
+      chapters: this.mapCourseChapters(course.chapters),
     };
   }
 
@@ -1228,6 +1405,7 @@ export class LecturerService {
       title: string;
       content?: string | null;
       videoUrl?: string | null;
+      attachments?: LessonAttachmentInput[];
     } = { title: '' },
   ) {
     const chapter = await this.prisma.chapter.findUnique({
@@ -1249,6 +1427,9 @@ export class LecturerService {
       select: { sortOrder: true },
     });
     const sortOrder = (lastLesson?.sortOrder ?? 0) + 1;
+    const normalizedAttachments = this.normalizeLessonAttachments(
+      data.attachments,
+    );
 
     return this.prisma.lesson.create({
       data: {
@@ -1257,6 +1438,16 @@ export class LecturerService {
         content: data.content ?? null,
         videoUrl: data.videoUrl ?? null,
         sortOrder,
+        ...(normalizedAttachments.length > 0
+          ? {
+              attachments: {
+                create: normalizedAttachments,
+              },
+            }
+          : {}),
+      },
+      include: {
+        attachments: LESSON_ATTACHMENTS_QUERY,
       },
     });
   }
@@ -1269,6 +1460,7 @@ export class LecturerService {
       title?: string;
       content?: string | null;
       videoUrl?: string | null;
+      attachments?: LessonAttachmentInput[];
     } = {},
   ) {
     const lesson = await this.prisma.lesson.findUnique({
@@ -1286,13 +1478,37 @@ export class LecturerService {
       );
     }
 
-    return this.prisma.lesson.update({
-      where: { id: lessonId },
-      data: {
-        ...(data.title ? { title: data.title.trim() } : {}),
-        ...(data.content !== undefined ? { content: data.content } : {}),
-        ...(data.videoUrl !== undefined ? { videoUrl: data.videoUrl } : {}),
-      },
+    const normalizedAttachments =
+      data.attachments !== undefined
+        ? this.normalizeLessonAttachments(data.attachments)
+        : undefined;
+
+    return this.prisma.$transaction(async (tx) => {
+      if (normalizedAttachments !== undefined) {
+        await tx.lessonAttachment.deleteMany({
+          where: { lessonId },
+        });
+        if (normalizedAttachments.length > 0) {
+          await tx.lessonAttachment.createMany({
+            data: normalizedAttachments.map((att) => ({
+              lessonId,
+              ...att,
+            })),
+          });
+        }
+      }
+
+      return tx.lesson.update({
+        where: { id: lessonId },
+        data: {
+          ...(data.title ? { title: data.title.trim() } : {}),
+          ...(data.content !== undefined ? { content: data.content } : {}),
+          ...(data.videoUrl !== undefined ? { videoUrl: data.videoUrl } : {}),
+        },
+        include: {
+          attachments: LESSON_ATTACHMENTS_QUERY,
+        },
+      });
     });
   }
 
@@ -1577,6 +1793,7 @@ export class LecturerService {
                 questionId: true,
                 selectedOptionId: true,
                 answerText: true,
+                answerImageUrl: true,
                 score: true,
                 selectedOption: {
                   select: {
@@ -1773,6 +1990,7 @@ export class LecturerService {
           questionType: q.type,
           selectedOptionId,
           selectedOptionContent,
+          answerImageUrl: studentAns?.answerImageUrl || null,
           correctOptionId,
           correctOptionContent,
           isCorrect,
@@ -2068,14 +2286,21 @@ export class LecturerService {
       },
     });
 
-    if (data.notifyStudents) {
-      try {
-        await this.notifyStudentsAboutAssessment(created.id, userId, role, {
-          targetStudentIds: data.targetStudentIds,
-        });
-      } catch (err) {
-        console.error('Lỗi khi tự động gửi thông báo bài kiểm tra:', err);
-      }
+    const hasPublishSchedule = Boolean(
+      data.dueDate || data.startDate || data.assignSettings,
+    );
+    const shouldNotify =
+      data.notifyStudents === true ||
+      (data.notifyStudents !== false && hasPublishSchedule);
+
+    if (shouldNotify) {
+      await this.tryNotifyAssessmentOnPublish(
+        created.id,
+        userId,
+        role,
+        data.assignSettings,
+        data.targetStudentIds,
+      );
     }
 
     return this.getAssessmentById(userId, created.id, role);
@@ -2295,14 +2520,32 @@ export class LecturerService {
       }
     });
 
-    if (data.notifyStudents) {
-      try {
-        await this.notifyStudentsAboutAssessment(assessmentId, userId, role, {
-          targetStudentIds: data.targetStudentIds,
-        });
-      } catch (err) {
-        console.error('Lỗi khi tự động gửi thông báo bài kiểm tra:', err);
-      }
+    const wasPublished = Boolean(
+      existing.dueDate || existing.startDate || existing.assignSettings,
+    );
+    const nextStartDate =
+      data.startDate !== undefined ? data.startDate : existing.startDate;
+    const nextDueDate =
+      data.dueDate !== undefined ? data.dueDate : existing.dueDate;
+    const nextAssignSettings =
+      data.assignSettings !== undefined
+        ? data.assignSettings
+        : existing.assignSettings;
+    const isNowPublished = Boolean(
+      nextStartDate || nextDueDate || nextAssignSettings,
+    );
+    const shouldNotify =
+      data.notifyStudents === true ||
+      (data.notifyStudents !== false && !wasPublished && isNowPublished);
+
+    if (shouldNotify) {
+      await this.tryNotifyAssessmentOnPublish(
+        assessmentId,
+        userId,
+        role,
+        nextAssignSettings,
+        data.targetStudentIds,
+      );
     }
 
     return this.getAssessmentById(userId, assessmentId, role);
@@ -2369,13 +2612,16 @@ export class LecturerService {
       throw new ForbiddenException('Bạn không có quyền thông báo cho bài tập của khóa học này.');
     }
 
-    // Lấy danh sách học sinh đã ghi danh khóa học
+    const effectiveTargetIds = this.resolveTargetStudentIdsFromSettings(
+      assessment.assignSettings,
+      options?.targetStudentIds,
+    );
+
+    // Lấy danh sách học sinh đã ghi danh khóa học (tôn trọng danh sách chỉ định nếu có)
     const enrollments = await this.prisma.courseEnrollment.findMany({
       where: {
         courseId: assessment.courseId,
-        ...(options?.targetStudentIds && options.targetStudentIds.length > 0
-          ? { studentId: { in: options.targetStudentIds } }
-          : {}),
+        ...(effectiveTargetIds ? { studentId: { in: effectiveTargetIds } } : {}),
       },
       select: { studentId: true },
     });

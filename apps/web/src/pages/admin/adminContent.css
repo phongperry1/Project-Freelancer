@@ -1323,9 +1323,78 @@
   transform: translateY(-1px);
 }
 
+.tku-content-confirm-btn:disabled,
 .tku-confirm-btn-action:disabled,
 .tku-confirm-btn-cancel:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* Lesson preview attachments */
+.tku-content-preview-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tku-content-preview-attachments-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tku-content-preview-attachments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tku-content-preview-attachment-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #0f172a;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.tku-content-preview-attachment-link:hover {
+  border-color: #93c5fd;
+  background: #f0f9ff;
+}
+
+.tku-content-preview-attachment-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tku-content-preview-attachment-icon {
+  color: #0284c7;
+  flex-shrink: 0;
+}
+
+.tku-content-preview-attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tku-content-preview-attachment-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #64748b;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
 

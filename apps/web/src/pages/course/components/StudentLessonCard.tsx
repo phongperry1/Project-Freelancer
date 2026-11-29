@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Lock,
   BookOpen,
+  Bookmark,
 } from 'lucide-react';
 import type { StudentLessonItem } from '../../../services/course.service';
 
@@ -126,6 +127,16 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
       );
     };
 
+    const bookmarkBadge = lesson.isBookmarked ? (
+      <span
+        className="tku-lesson-status-pill is-bookmarked"
+        title="Bài học đã lưu yêu thích"
+      >
+        <Bookmark size={11} fill="currentColor" />
+        <span>Đã lưu</span>
+      </span>
+    ) : null;
+
     // ----------------------------------------------------
     // GIAO DIỆN DẠNG DANH SÁCH (LIST VIEW - NGANG, ĐỒNG BỘ, ĐẸP MẮT)
     // ----------------------------------------------------
@@ -182,6 +193,8 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
               <span className={`tku-lesson-grade-pill ${gradeInfo.className}`}>
                 {gradeInfo.label}
               </span>
+
+              {bookmarkBadge}
 
               <span className="tku-lesson-type-text">
                 {lesson.hasVideo ? 'Video bài giảng' : 'Lý thuyết chuyên đề'}
@@ -308,6 +321,8 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
             <span className={`tku-lesson-grade-pill ${gradeInfo.className}`}>
               {gradeInfo.label}
             </span>
+
+            {bookmarkBadge}
 
             {/* Trạng thái tiến độ học tập */}
             {isEnrolled ? (

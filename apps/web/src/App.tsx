@@ -28,6 +28,7 @@ const CourseDetailPage = lazy(() => import('./pages/course/CourseDetailPage'));
 const CourseLearningRoomPage = lazy(() => import('./pages/course/CourseLearningRoomPage'));
 const CourseExamRoomPage = lazy(() => import('./pages/course/CourseExamRoomPage'));
 const CourseExamResultPage = lazy(() => import('./pages/course/CourseExamResultPage'));
+const WrongQuestionsPage = lazy(() => import('./pages/course/WrongQuestionsPage'));
 const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
@@ -191,6 +192,14 @@ export const App: React.FC = () => {
                   element={
                     <ProtectedRoute allowedRoles={['STUDENT']}>
                       <StudentNotificationsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/wrong-questions"
+                  element={
+                    <ProtectedRoute allowedRoles={['STUDENT']}>
+                      <WrongQuestionsPage />
                     </ProtectedRoute>
                   }
                 />

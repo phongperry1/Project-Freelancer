@@ -38,6 +38,7 @@ import {
   type UpdateAssessmentDto,
   type MonitoredStudentsResponse,
   type StudentProgressDetailResponse,
+  type LessonAttachmentInput,
 } from './lecturer.service.js';
 
 @ApiTags('Lecturer')
@@ -231,6 +232,7 @@ export class LecturerController {
       title: string;
       content?: string;
       videoUrl?: string;
+      attachments?: LessonAttachmentInput[];
     },
     @CurrentUser() user: RequestUser,
   ) {
@@ -248,6 +250,7 @@ export class LecturerController {
       title?: string;
       content?: string;
       videoUrl?: string;
+      attachments?: LessonAttachmentInput[];
     },
     @CurrentUser() user: RequestUser,
   ) {

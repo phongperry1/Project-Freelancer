@@ -6,14 +6,18 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Camera,
   CheckCircle2,
   ChevronRight,
   Clock,
+  ExternalLink,
   Flag,
   HelpCircle,
+  ImagePlus,
   Loader2,
   LogOut,
   Send,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -62,10 +66,13 @@ export const CourseExamRoomPage: React.FC = () => {
   // Active question index (0-based)
   const [currentIndex, setCurrentIndex] = useState<number>(0);
 
-  // Answers map: single-choice / true-false, multi-choice, and essay text
+  // Answers map: single-choice / true-false, multi-choice, essay text, and essay photo URL
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
   const [multiAnswers, setMultiAnswers] = useState<Record<string, string[]>>({});
   const [textAnswers, setTextAnswers] = useState<Record<string, string>>({});
+  const [imageAnswers, setImageAnswers] = useState<Record<string, string>>({});
+  const [uploadingImageQuestionId, setUploadingImageQuestionId] = useState<string | null>(null);
+  const essayFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Flagged questions set: Set of questionId
   const [flaggedQuestions, setFlaggedQuestions] = useState<Record<string, boolean>>({});
@@ -125,6 +132,7 @@ export const CourseExamRoomPage: React.FC = () => {
                 answers?: Record<string, string>;
                 multiAnswers?: Record<string, string[]>;
                 textAnswers?: Record<string, string>;
+                imageAnswers?: Record<string, string>;
                 flags?: Record<string, boolean>;
                 updatedAt?: string;
               };
@@ -134,6 +142,7 @@ export const CourseExamRoomPage: React.FC = () => {
 
               if (isSameAttempt) {
                 let restoredCount = 0;
+                const restoredEssayIds = new Set<string>();
                 if (typeof parsed.startedAt === 'number' && parsed.startedAt > 0) {
                   effectiveStartedAt = parsed.startedAt;
                 }
@@ -149,10 +158,21 @@ export const CourseExamRoomPage: React.FC = () => {
                 }
                 if (parsed.textAnswers && typeof parsed.textAnswers === 'object') {
                   setTextAnswers(parsed.textAnswers);
-                  restoredCount += Object.values(parsed.textAnswers).filter(
-                    (v) => typeof v === 'string' && v.trim().length > 0,
-                  ).length;
+                  for (const [qId, val] of Object.entries(parsed.textAnswers)) {
+                    if (typeof val === 'string' && val.trim().length > 0) {
+                      restoredEssayIds.add(qId);
+                    }
+                  }
                 }
+                if (parsed.imageAnswers && typeof parsed.imageAnswers === 'object') {
+                  setImageAnswers(parsed.imageAnswers);
+                  for (const [qId, val] of Object.entries(parsed.imageAnswers)) {
+                    if (typeof val === 'string' && val.trim().length > 0) {
+                      restoredEssayIds.add(qId);
+                    }
+                  }
+                }
+                restoredCount += restoredEssayIds.size;
                 if (parsed.flags && typeof parsed.flags === 'object') {
                   setFlaggedQuestions(parsed.flags);
                 }
@@ -218,6 +238,7 @@ export const CourseExamRoomPage: React.FC = () => {
           answers: selectedAnswers,
           multiAnswers,
           textAnswers,
+          imageAnswers,
           flags: flaggedQuestions,
           updatedAt: now.toISOString(),
         }),
@@ -225,7 +246,7 @@ export const CourseExamRoomPage: React.FC = () => {
     } catch (e) {
       console.error('Lỗi khi lưu bài làm nháp:', e);
     }
-  }, [selectedAnswers, multiAnswers, textAnswers, flaggedQuestions, storageDraftKey, examData]);
+  }, [selectedAnswers, multiAnswers, textAnswers, imageAnswers, flaggedQuestions, storageDraftKey, examData]);
 
   const markDraftSaved = useCallback(() => {
     setLastSavedTime(
@@ -272,6 +293,50 @@ export const CourseExamRoomPage: React.FC = () => {
     [markDraftSaved],
   );
 
+  const handleUploadEssayImage = useCallback(
+    async (questionId: string, file: File | undefined) => {
+      if (!file || !courseId || !assessmentId) return;
+      if (!file.type.startsWith('image/')) {
+        toast.warning('Vui lòng chọn tệp hình ảnh (JPG, PNG, WEBP...).');
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        toast.warning('Dung lượng ảnh tối đa là 10MB.');
+        return;
+      }
+      setUploadingImageQuestionId(questionId);
+      try {
+        const res = await courseService.uploadEssayAnswerImage(courseId, assessmentId, file);
+        setImageAnswers((prev) => ({
+          ...prev,
+          [questionId]: res.url,
+        }));
+        markDraftSaved();
+        toast.success('Đã tải ảnh bài làm tự luận lên thành công.');
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Không thể tải ảnh bài làm.');
+      } finally {
+        setUploadingImageQuestionId(null);
+        if (essayFileInputRef.current) {
+          essayFileInputRef.current.value = '';
+        }
+      }
+    },
+    [courseId, assessmentId, markDraftSaved],
+  );
+
+  const handleRemoveEssayImage = useCallback(
+    (questionId: string) => {
+      setImageAnswers((prev) => {
+        const next = { ...prev };
+        delete next[questionId];
+        return next;
+      });
+      markDraftSaved();
+    },
+    [markDraftSaved],
+  );
+
   // Toggle flag handler
   const handleToggleFlag = useCallback(
     (questionId: string) => {
@@ -299,6 +364,7 @@ export const CourseExamRoomPage: React.FC = () => {
               return {
                 questionId: q.id,
                 answerText: textAnswers[q.id]?.trim() || undefined,
+                answerImageUrl: imageAnswers[q.id]?.trim() || undefined,
               };
             }
             if (q.type === 'MULTIPLE_CHOICE') {
@@ -348,7 +414,7 @@ export const CourseExamRoomPage: React.FC = () => {
         setIsSubmitting(false);
       }
     },
-    [courseId, assessmentId, examData, selectedAnswers, multiAnswers, textAnswers, storageDraftKey, navigate],
+    [courseId, assessmentId, examData, selectedAnswers, multiAnswers, textAnswers, imageAnswers, storageDraftKey, navigate],
   );
 
   const handleAutoSubmitOnTimeout = useCallback(() => {
@@ -426,14 +492,14 @@ export const CourseExamRoomPage: React.FC = () => {
   const isQuestionAnswered = useCallback(
     (q: TakeAssessmentQuestion) => {
       if (q.type === 'TEXT') {
-        return Boolean(textAnswers[q.id]?.trim());
+        return Boolean(textAnswers[q.id]?.trim() || imageAnswers[q.id]?.trim());
       }
       if (q.type === 'MULTIPLE_CHOICE') {
         return (multiAnswers[q.id]?.length ?? 0) > 0;
       }
       return Boolean(selectedAnswers[q.id]);
     },
-    [selectedAnswers, multiAnswers, textAnswers],
+    [selectedAnswers, multiAnswers, textAnswers, imageAnswers],
   );
 
   // Statistics
@@ -819,6 +885,79 @@ export const CourseExamRoomPage: React.FC = () => {
                         fontFamily: 'inherit',
                       }}
                     />
+
+                    {/* Tải ảnh bài làm viết tay / giấy nháp */}
+                    <div className="tku-essay-upload-box">
+                      <input
+                        ref={essayFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          void handleUploadEssayImage(currentQuestion.id, file);
+                        }}
+                      />
+
+                      <div className="tku-essay-upload-head">
+                        <span className="tku-essay-upload-title">
+                          <Camera size={15} />
+                          <span>Đính kèm ảnh chụp giấy làm bài / lời giải viết tay (tối đa 10MB):</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="tku-essay-upload-btn"
+                          disabled={uploadingImageQuestionId === currentQuestion.id}
+                          onClick={() => essayFileInputRef.current?.click()}
+                        >
+                          {uploadingImageQuestionId === currentQuestion.id ? (
+                            <>
+                              <Loader2 size={14} className="tku-exam-spinner" />
+                              <span>Đang tải ảnh lên...</span>
+                            </>
+                          ) : (
+                            <>
+                              <ImagePlus size={14} />
+                              <span>
+                                {imageAnswers[currentQuestion.id]
+                                  ? 'Thay đổi ảnh bài làm'
+                                  : 'Chụp / Tải ảnh bài làm'}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {imageAnswers[currentQuestion.id] && (
+                        <div className="tku-essay-preview-wrap">
+                          <img
+                            src={imageAnswers[currentQuestion.id]}
+                            alt={`Bài làm tự luận câu ${currentIndex + 1}`}
+                            className="tku-essay-preview-img"
+                          />
+                          <div className="tku-essay-preview-actions">
+                            <a
+                              href={imageAnswers[currentQuestion.id]}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="tku-essay-upload-btn"
+                            >
+                              <ExternalLink size={13} />
+                              <span>Xem ảnh cỡ lớn</span>
+                            </a>
+                            <button
+                              type="button"
+                              className="tku-essay-remove-btn"
+                              onClick={() => handleRemoveEssayImage(currentQuestion.id)}
+                            >
+                              <Trash2 size={13} />
+                              <span>Xóa ảnh</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 ) : currentQuestion.type === 'MULTIPLE_CHOICE' ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

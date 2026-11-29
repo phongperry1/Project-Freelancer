@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Award,
+  Bookmark,
   BookOpen,
   Check,
   CheckCircle2,
@@ -24,6 +26,7 @@ import {
   PlayCircle,
   Plus,
   Presentation,
+  Printer,
   RotateCcw,
   Sparkles,
   Trash2,
@@ -37,12 +40,19 @@ import { useAuth } from '../../context/useAuth';
 import { toast } from '../../context/useToast';
 import {
   courseService,
+  type CourseCertificateStatusResponse,
   type CourseLearningRoomResponse,
   type LearningChapterItem,
   type LearningLessonItem,
   type LessonNoteItem,
   type StudentAssessmentItem,
 } from '../../services/course.service';
+import {
+  formatAttachmentSize,
+  mergeLessonAttachments,
+  parseAttachmentsFromContent,
+  type ParsedLessonAttachmentItem,
+} from '../../utils/lessonAttachments';
 import { LessonDiscussionPane } from './components/LessonDiscussionPane';
 import { LessonAiAssistantPane } from './components/LessonAiAssistantPane';
 import './courseLearningRoom.css';
@@ -105,119 +115,7 @@ const formatVideoTime = (seconds: number): string => {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
-export interface LessonAttachment {
-  id: string;
-  title: string;
-  url: string;
-  type: 'pdf' | 'slide' | 'doc' | 'archive' | 'link';
-}
-
-const extractLessonAttachments = (content?: string | null): LessonAttachment[] => {
-  if (!content) return [];
-  const results: LessonAttachment[] = [];
-  const seenUrls = new Set<string>();
-
-  // 1. Kiểm tra định dạng markdown link: [Tên tài liệu](url)
-  const mdRegex = /\[([^\]]+)\]\(((?:https?:\/\/|\/)[^\s)]+)\)/g;
-  let mdMatch: RegExpExecArray | null;
-  while ((mdMatch = mdRegex.exec(content)) !== null) {
-    // Bỏ qua nếu là cú pháp nhúng ảnh ![Ảnh](url)
-    if (mdMatch.index > 0 && content[mdMatch.index - 1] === '!') {
-      continue;
-    }
-
-    const rawTitle = mdMatch[1].trim();
-    const rawUrl = mdMatch[2].trim();
-    if (seenUrls.has(rawUrl)) continue;
-
-    // Bỏ qua nếu là file hình ảnh hoặc video
-    if (/\.(png|jpe?g|gif|webp|svg|mp4|webm|mov)($|\?)/i.test(rawUrl)) continue;
-    if (/youtube\.com|youtu\.be|vimeo\.com/i.test(rawUrl)) continue;
-
-    seenUrls.add(rawUrl);
-
-    let type: LessonAttachment['type'] = 'link';
-    const lower = rawUrl.toLowerCase();
-    if (lower.includes('.pdf') || lower.includes('/pdf')) type = 'pdf';
-    else if (
-      lower.includes('.ppt') ||
-      lower.includes('.pptx') ||
-      lower.includes('presentation') ||
-      lower.includes('slideshare') ||
-      lower.includes('canva.com')
-    ) {
-      type = 'slide';
-    } else if (lower.includes('.doc') || lower.includes('.docx')) {
-      type = 'doc';
-    } else if (lower.includes('.zip') || lower.includes('.rar') || lower.includes('.7z')) {
-      type = 'archive';
-    } else if (lower.includes('drive.google.com') || lower.includes('docs.google.com')) {
-      type = 'doc';
-    }
-
-    results.push({
-      id: `att_md_${results.length}_${rawUrl.slice(-8)}`,
-      title: rawTitle,
-      url: rawUrl,
-      type,
-    });
-  }
-
-  // 2. Kiểm tra link file trực tiếp (.pdf, .pptx, .ppt, .docx, .zip)
-  const urlRegex = /(https?:\/\/[^\s<>"'()]+\.(?:pdf|pptx?|docx?|zip|rar)(?:\?[^\s<>"'()]*)?)/gi;
-  let urlMatch: RegExpExecArray | null;
-  while ((urlMatch = urlRegex.exec(content)) !== null) {
-    const rawUrl = urlMatch[1].trim();
-    if (seenUrls.has(rawUrl)) continue;
-    seenUrls.add(rawUrl);
-
-    const fileName = rawUrl.split('/').pop()?.split('?')[0] || 'Tài liệu bài học';
-    let type: LessonAttachment['type'] = 'link';
-    const lower = rawUrl.toLowerCase();
-    if (lower.includes('.pdf')) type = 'pdf';
-    else if (lower.includes('.ppt')) type = 'slide';
-    else if (lower.includes('.doc')) type = 'doc';
-    else if (lower.includes('.zip') || lower.includes('.rar')) type = 'archive';
-
-    results.push({
-      id: `att_file_${results.length}_${rawUrl.slice(-8)}`,
-      title: decodeURIComponent(fileName),
-      url: rawUrl,
-      type,
-    });
-  }
-
-  // 3. Kiểm tra liên kết tài liệu đám mây Google Drive / Docs / Slides
-  const driveRegex = /(https?:\/\/(?:docs|drive)\.google\.com\/[^\s<>"'()]+)/gi;
-  let driveMatch: RegExpExecArray | null;
-  while ((driveMatch = driveRegex.exec(content)) !== null) {
-    const rawUrl = driveMatch[1].trim();
-    if (seenUrls.has(rawUrl)) continue;
-    seenUrls.add(rawUrl);
-
-    let title = 'Tài liệu bài giảng (Google Drive)';
-    let type: LessonAttachment['type'] = 'doc';
-    if (rawUrl.includes('presentation')) {
-      title = 'Slide bài giảng (Google Slides)';
-      type = 'slide';
-    } else if (rawUrl.includes('document')) {
-      title = 'Văn bản bài học (Google Docs)';
-      type = 'doc';
-    } else if (rawUrl.includes('spreadsheets')) {
-      title = 'Bảng tính thực hành (Google Sheets)';
-      type = 'doc';
-    }
-
-    results.push({
-      id: `att_drive_${results.length}_${rawUrl.slice(-8)}`,
-      title,
-      url: rawUrl,
-      type,
-    });
-  }
-
-  return results;
-};
+export type LessonAttachment = ParsedLessonAttachmentItem;
 
 // Tự động tải YouTube script động chỉ khi người dùng vào phòng học (Lazy Load & Singleton Promise)
 let youtubeApiPromise: Promise<void> | null = null;
@@ -1195,6 +1093,14 @@ export const CourseLearningRoomPage: React.FC = () => {
   const [seekWarningWatchedSec, setSeekWarningWatchedSec] = useState<number>(0);
   const [resumeTrigger, setResumeTrigger] = useState<number>(0);
 
+  // Bookmark & Course Certificate modal states
+  const [sidebarFilter, setSidebarFilter] = useState<'all' | 'bookmarked'>('all');
+  const [isTogglingBookmark, setIsTogglingBookmark] = useState<boolean>(false);
+  const [showCertificateModal, setShowCertificateModal] = useState<boolean>(false);
+  const [certificateData, setCertificateData] =
+    useState<CourseCertificateStatusResponse | null>(null);
+  const [isLoadingCertificate, setIsLoadingCertificate] = useState<boolean>(false);
+
   // Tải danh sách bài tập & đề thi của khóa học
   useEffect(() => {
     if (!courseId) return;
@@ -1310,8 +1216,11 @@ export const CourseLearningRoomPage: React.FC = () => {
 
   // 6. Tài liệu đính kèm & Slide bài học (PDF / Slide / Docs / Drive)
   const lessonAttachments = useMemo<LessonAttachment[]>(() => {
-    return extractLessonAttachments(activeLesson?.content);
-  }, [activeLesson?.content]);
+    const { attachments: legacy } = parseAttachmentsFromContent(activeLesson?.content, {
+      includeDirectUrls: true,
+    });
+    return mergeLessonAttachments(activeLesson?.attachments, legacy);
+  }, [activeLesson?.attachments, activeLesson?.content]);
 
   const handleDownloadAttachment = useCallback((att: LessonAttachment) => {
     if (att.url.startsWith('http')) {
@@ -1380,7 +1289,59 @@ ${rawText}
   }, [lessonAttachments, handleDownloadAttachment, setActiveTab, activeLesson, handleDownloadLessonNotesText]);
 
 
-  // 7. Navigation to lesson
+  // 7. Navigation to lesson, bookmarks & certificate
+  const bookmarkedLessonsCount = useMemo(() => {
+    return allLessons.filter((l) => l.isBookmarked).length;
+  }, [allLessons]);
+
+  const handleToggleBookmark = useCallback(async () => {
+    if (!courseId || !activeLesson || isTogglingBookmark) return;
+    setIsTogglingBookmark(true);
+    try {
+      const res = await courseService.toggleLessonBookmark(courseId, activeLesson.id);
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          chapters: prev.chapters.map((ch) => ({
+            ...ch,
+            lessons: ch.lessons.map((l) =>
+              l.id === activeLesson.id ? { ...l, isBookmarked: res.isBookmarked } : l,
+            ),
+          })),
+        };
+      });
+      toast.success(
+        res.isBookmarked
+          ? 'Đã lưu bài học vào danh sách yêu thích!'
+          : 'Đã bỏ lưu bài học khỏi danh sách yêu thích.',
+      );
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : 'Không thể cập nhật đánh dấu bài học.',
+      );
+    } finally {
+      setIsTogglingBookmark(false);
+    }
+  }, [courseId, activeLesson, isTogglingBookmark]);
+
+  const handleOpenCertificateModal = useCallback(async () => {
+    if (!courseId) return;
+    setShowCertificateModal(true);
+    setIsLoadingCertificate(true);
+    try {
+      const res = await courseService.getCourseCertificate(courseId);
+      setCertificateData(res);
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : 'Không thể kiểm tra chứng nhận khóa học.',
+      );
+      setShowCertificateModal(false);
+    } finally {
+      setIsLoadingCertificate(false);
+    }
+  }, [courseId]);
+
   const handleSelectLesson = useCallback(
     (targetLessonId: string) => {
       if (!courseId) return;
@@ -1648,6 +1609,27 @@ ${rawText}
               </div>
 
               <div className="tku-learning-player-header__right">
+                <Link
+                  to={`/wrong-questions?courseId=${encodeURIComponent(course.id)}`}
+                  className="tku-learning-header-pill-btn"
+                  title="Ôn tập lại các câu hỏi bạn đã làm sai trong khóa học"
+                >
+                  <RotateCcw size={13} />
+                  <span>Ôn câu sai</span>
+                </Link>
+
+                <button
+                  type="button"
+                  className={`tku-learning-header-pill-btn ${
+                    progressPercent >= 100 ? 'is-earned' : ''
+                  }`}
+                  onClick={() => void handleOpenCertificateModal()}
+                  title="Xem tổng kết khóa học và chứng nhận hoàn thành"
+                >
+                  <Award size={14} />
+                  <span>Chứng nhận</span>
+                </button>
+
                 {/* Khi danh mục bài học đang ẩn, hiện nút mở lại ngay trên Player */}
                 {!isSidebarOpen && (
                   <button
@@ -1761,6 +1743,27 @@ ${rawText}
               </div>
 
               <div className="tku-learning-nav-btns">
+                {/* Nút Đánh dấu / Lưu bài học yêu thích */}
+                <button
+                  type="button"
+                  className={`tku-learning-btn tku-learning-btn--bookmark ${
+                    activeLesson?.isBookmarked ? 'is-bookmarked' : ''
+                  }`}
+                  onClick={() => void handleToggleBookmark()}
+                  disabled={!activeLesson || isTogglingBookmark}
+                  title={
+                    activeLesson?.isBookmarked
+                      ? 'Bỏ đánh dấu bài học này'
+                      : 'Đánh dấu / Lưu bài học quan trọng để mở lại nhanh'
+                  }
+                >
+                  <Bookmark
+                    size={15}
+                    fill={activeLesson?.isBookmarked ? 'currentColor' : 'none'}
+                  />
+                  <span>{activeLesson?.isBookmarked ? 'Đã lưu' : 'Lưu bài học'}</span>
+                </button>
+
                 {/* Nút Tải tài liệu đính kèm (PDF/Slide) */}
                 <button
                   type="button"
@@ -1943,6 +1946,9 @@ ${rawText}
                               </div>
                               <p className="tku-resource-card__desc">
                                 Học liệu bổ trợ chính thức cho bài học "{activeLesson?.title}"
+                                {formatAttachmentSize(att.fileSize)
+                                  ? ` • ${formatAttachmentSize(att.fileSize)}`
+                                  : ''}
                               </p>
                             </div>
                           </div>
@@ -2090,6 +2096,32 @@ ${rawText}
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
+
+              <div className="tku-learning-sidebar__filter-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sidebarFilter === 'all'}
+                  className={`tku-learning-sidebar-filter-btn ${
+                    sidebarFilter === 'all' ? 'is-active' : ''
+                  }`}
+                  onClick={() => setSidebarFilter('all')}
+                >
+                  Tất cả ({totalLessons})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sidebarFilter === 'bookmarked'}
+                  className={`tku-learning-sidebar-filter-btn ${
+                    sidebarFilter === 'bookmarked' ? 'is-active' : ''
+                  }`}
+                  onClick={() => setSidebarFilter('bookmarked')}
+                >
+                  <Bookmark size={11} />
+                  <span>Đã lưu ({bookmarkedLessonsCount})</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -2098,6 +2130,16 @@ ${rawText}
             {chapters.map((chapter, chIdx) => {
               const isOpen = openChapters[chapter.id] ?? true;
               const chapterCompletedCount = chapter.lessons.filter((l) => l.isCompleted).length;
+              const indexedChapterLessons = chapter.lessons
+                .map((lesson, originalIdx) => ({ lesson, originalIdx }))
+                .filter(
+                  ({ lesson }) =>
+                    sidebarFilter === 'all' || Boolean(lesson.isBookmarked),
+                );
+
+              if (sidebarFilter === 'bookmarked' && indexedChapterLessons.length === 0) {
+                return null;
+              }
 
               return (
                 <div key={chapter.id} className="tku-learning-chapter-group">
@@ -2126,8 +2168,8 @@ ${rawText}
 
                   {isOpen && (
                     <div className="tku-learning-lesson-list">
-                      {chapter.lessons.length > 0 ? (
-                        chapter.lessons.map((lesson, lesIdx) => {
+                      {indexedChapterLessons.length > 0 ? (
+                        indexedChapterLessons.map(({ lesson, originalIdx }) => {
                           const isActive = activeLesson?.id === lesson.id;
                           const lessonQuizzes = assessmentsByLessonId.get(lesson.id) || [];
 
@@ -2160,7 +2202,7 @@ ${rawText}
 
                                 <div className="tku-learning-lesson-info">
                                   <span className="tku-learning-lesson-name" title={lesson.title}>
-                                    {formatLessonTitle(lesson.title, lesIdx)}
+                                    {formatLessonTitle(lesson.title, originalIdx)}
                                   </span>
                                   <div className="tku-learning-lesson-meta">
                                     <span className="tku-learning-lesson-tag">
@@ -2182,6 +2224,14 @@ ${rawText}
                                         <span>{lessonQuizzes.length} bài tập</span>
                                       </span>
                                     )}
+                                    {lesson.isBookmarked && (
+                                      <span
+                                        className="tku-learning-lesson-bookmark-tag"
+                                        title="Bài học đã lưu yêu thích"
+                                      >
+                                        <Bookmark size={10} fill="currentColor" />
+                                      </span>
+                                    )}
                                     {lesson.isCompleted && (
                                       <span style={{ color: '#10b981', fontWeight: 500 }}>· Hoàn thành</span>
                                     )}
@@ -2194,7 +2244,7 @@ ${rawText}
                                 <div className="tku-learning-lesson-sub-exercises">
                                   {lessonQuizzes.map((quiz) => {
                                     const isDone = quiz.bestScore !== null;
-                                    const formattedTitle = formatLessonTitle(lesson.title, lesIdx);
+                                    const formattedTitle = formatLessonTitle(lesson.title, originalIdx);
                                     return (
                                       <div
                                         key={quiz.id}
@@ -2322,6 +2372,174 @@ ${rawText}
         onClose={handleCloseQuizGuide}
         onStart={handleStartQuiz}
       />
+    )}
+
+    {/* MODAL TỔNG KẾT & CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC */}
+    {showCertificateModal && (
+      <div
+        className="tku-learning-seek-modal-backdrop"
+        onClick={() => setShowCertificateModal(false)}
+      >
+        <div
+          className="tku-certificate-modal"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="tku-certificate-modal__head">
+            <div className="tku-certificate-modal__title-row">
+              <Award size={20} style={{ color: '#d97706' }} />
+              <h3>Tổng kết & Chứng nhận hoàn thành khóa học</h3>
+            </div>
+            <button
+              type="button"
+              className="tku-exam-modal-close-btn"
+              onClick={() => setShowCertificateModal(false)}
+              aria-label="Đóng cửa sổ chứng nhận"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="tku-certificate-modal__body">
+            {isLoadingCertificate ? (
+              <div className="tku-certificate-loading">
+                <Loader2 size={28} className="tku-learning-spinner" />
+                <span>Đang kiểm tra điều kiện tốt nghiệp khóa học...</span>
+              </div>
+            ) : certificateData ? (
+              <>
+                <div className="tku-certificate-checklist">
+                  <div
+                    className={`tku-certificate-check-item ${
+                      certificateData.lessonsCompletedAll ? 'is-met' : ''
+                    }`}
+                  >
+                    <CheckCircle2 size={17} />
+                    <div>
+                      <strong>
+                        Hoàn thành 100% bài giảng ({certificateData.summary.completedLessons}/
+                        {certificateData.summary.totalLessons} bài —{' '}
+                        {certificateData.summary.lessonProgressPercent}%)
+                      </strong>
+                      <span>
+                        {certificateData.lessonsCompletedAll
+                          ? 'Đã hoàn thành toàn bộ bài giảng trong giáo trình.'
+                          : 'Bạn cần hoàn thành hết tất cả bài giảng để mở khóa chứng nhận.'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`tku-certificate-check-item ${
+                      certificateData.assessmentRequirementMet ? 'is-met' : ''
+                    }`}
+                  >
+                    <CheckCircle2 size={17} />
+                    <div>
+                      <strong>
+                        Kết quả kiểm tra & đánh giá (
+                        {certificateData.summary.completedAssessments}/
+                        {certificateData.summary.totalAssessments} bài •{' '}
+                        {certificateData.summary.averageAssessmentScore !== null
+                          ? `Điểm TB: ${certificateData.summary.averageAssessmentScore}/10`
+                          : 'Chưa có bài chấm'}
+                        )
+                      </strong>
+                      <span>
+                        {certificateData.summary.totalAssessments === 0
+                          ? 'Khóa học không yêu cầu bài kiểm tra bắt buộc.'
+                          : `Cần làm bài kiểm tra và đạt điểm trung bình tối thiểu ${certificateData.minimumPassingScore}/10.`}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {certificateData.isEligible && certificateData.certificate ? (
+                  <div className="tku-certificate-sheet">
+                    <div className="tku-certificate-sheet__border">
+                      <div className="tku-certificate-sheet__brand">
+                        HỌC VIỆN HÓA HỌC TKU • CERTIFICATE OF COMPLETION
+                      </div>
+                      <h4 className="tku-certificate-sheet__heading">
+                        CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC
+                      </h4>
+                      <p className="tku-certificate-sheet__intro">
+                        Trân trọng chứng nhận học viên
+                      </p>
+                      <div className="tku-certificate-sheet__student">
+                        {certificateData.certificate.studentName}
+                      </div>
+                      <p className="tku-certificate-sheet__intro">
+                        Đã hoàn thành xuất sắc toàn bộ chương trình học và yêu cầu đánh giá của khóa học:
+                      </p>
+                      <div className="tku-certificate-sheet__course">
+                        “{certificateData.certificate.courseTitle}”
+                      </div>
+
+                      <div className="tku-certificate-sheet__meta-grid">
+                        <div>
+                          <span>Giảng viên phụ trách</span>
+                          <strong>{certificateData.certificate.teacherName}</strong>
+                        </div>
+                        <div>
+                          <span>Số bài giảng hoàn thành</span>
+                          <strong>
+                            {certificateData.certificate.completedLessons}/
+                            {certificateData.certificate.totalLessons} bài (100%)
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Điểm tổng kết đánh giá</span>
+                          <strong>
+                            {certificateData.certificate.averageScore !== null
+                              ? `${certificateData.certificate.averageScore}/10`
+                              : 'Hoàn thành'}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Ngày cấp & Mã xác thực</span>
+                          <strong>
+                            {new Date(certificateData.certificate.issuedAt).toLocaleDateString(
+                              'vi-VN',
+                            )}{' '}
+                            • {certificateData.certificate.certificateCode}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="tku-certificate-locked-note">
+                    <AlertCircle size={18} />
+                    <span>
+                      Hãy hoàn tất các tiêu chí còn lại ở trên để hệ thống tự động cấp chứng nhận chính thức mang tên bạn!
+                    </span>
+                  </div>
+                )}
+              </>
+            ) : null}
+          </div>
+
+          <div className="tku-certificate-modal__foot">
+            <button
+              type="button"
+              className="tku-learning-btn tku-learning-btn--secondary"
+              onClick={() => setShowCertificateModal(false)}
+            >
+              Đóng
+            </button>
+            {certificateData?.isEligible && certificateData.certificate && (
+              <button
+                type="button"
+                className="tku-learning-btn tku-learning-btn--primary"
+                onClick={() => window.print()}
+              >
+                <Printer size={15} />
+                <span>In / Xuất PDF chứng nhận</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
     )}
 
     {/* GLOBAL FOOTER */}

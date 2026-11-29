@@ -731,6 +731,12 @@
   color: #b45309;
 }
 
+.tku-lesson-status-pill.is-bookmarked {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
 /* Nội dung bài học */
 .tku-student-lesson-card__body {
   display: flex;

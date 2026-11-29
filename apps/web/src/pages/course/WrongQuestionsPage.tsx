@@ -1,0 +1,569 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  ExternalLink,
+  Lightbulb,
+  Loader2,
+  Play,
+  RotateCcw,
+  Search,
+  Shuffle,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
+import {
+  courseService,
+  type WrongQuestionBankItem,
+  type WrongQuestionsResponse,
+} from '../../services/course.service';
+import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
+import { MathText } from '../../components/common/MathText';
+import { toast } from '../../context/useToast';
+import './courseExamRoom.css';
+import './wrongQuestionsPage.css';
+
+const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+function shuffleItems<T>(items: readonly T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+const renderSolutionExplainBox = (
+  solutionText: string | null,
+  solutionFileUrl: string | null,
+  linkLabel: string,
+) => {
+  if (!solutionText && !solutionFileUrl) return null;
+  return (
+    <div className="tku-solution-explain-box" style={{ marginTop: 12 }}>
+      <div className="tku-solution-explain-box__title">
+        <Lightbulb size={15} />
+        <span>Lời giải chi tiết</span>
+      </div>
+      {solutionText && (
+        <div className="tku-solution-explain-box__content">
+          <MathText content={solutionText} />
+        </div>
+      )}
+      {solutionFileUrl && (
+        <a
+          href={solutionFileUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="tku-essay-upload-btn"
+          style={{ marginTop: 8, width: 'fit-content' }}
+        >
+          <ExternalLink size={13} />
+          <span>{linkLabel}</span>
+        </a>
+      )}
+    </div>
+  );
+};
+
+export const WrongQuestionsPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialCourseId = searchParams.get('courseId') || 'ALL';
+
+  const [data, setData] = useState<WrongQuestionsResponse | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [selectedCourseId, setSelectedCourseId] = useState<string>(initialCourseId);
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [shuffleEnabled, setShuffleEnabled] = useState<boolean>(true);
+
+  // Interactive Practice Mode states
+  const [practiceQuestions, setPracticeQuestions] = useState<WrongQuestionBankItem[] | null>(null);
+  const [practiceAnswers, setPracticeAnswers] = useState<Record<string, string[]>>({});
+  const [practiceSubmitted, setPracticeSubmitted] = useState<boolean>(false);
+
+  const loadWrongQuestions = useCallback((isCancelled?: () => boolean) => {
+    return courseService
+      .getWrongQuestions()
+      .then((res) => {
+        if (isCancelled?.()) return;
+        setData(res);
+        setErrorMessage(null);
+      })
+      .catch((err: unknown) => {
+        if (isCancelled?.()) return;
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Không thể tải kho câu hỏi làm sai.',
+        );
+      })
+      .finally(() => {
+        if (!isCancelled?.()) setIsLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    void loadWrongQuestions(() => !isMounted);
+    return () => {
+      isMounted = false;
+    };
+  }, [loadWrongQuestions]);
+
+  const courseOptions = useMemo<CustomSelectOption[]>(() => {
+    const base: CustomSelectOption[] = [
+      { value: 'ALL', label: 'Tất cả khóa học' },
+    ];
+    if (!data?.courses) return base;
+    return [
+      ...base,
+      ...data.courses.map((c) => ({ value: c.id, label: c.title })),
+    ];
+  }, [data]);
+
+  const filteredItems = useMemo<WrongQuestionBankItem[]>(() => {
+    if (!data?.items) return [];
+    const q = searchTerm.trim().toLowerCase();
+    return data.items.filter((item) => {
+      if (selectedCourseId !== 'ALL' && item.courseId !== selectedCourseId) {
+        return false;
+      }
+      if (q) {
+        const matchQ = item.questionContent.toLowerCase().includes(q);
+        const matchA = item.assessmentTitle.toLowerCase().includes(q);
+        const matchC = item.courseTitle.toLowerCase().includes(q);
+        if (!matchQ && !matchA && !matchC) return false;
+      }
+      return true;
+    });
+  }, [data, selectedCourseId, searchTerm]);
+
+  const totalWrongAttempts = useMemo(() => {
+    return filteredItems.reduce((sum, item) => sum + item.wrongCount, 0);
+  }, [filteredItems]);
+
+  const handleCourseChange = (val: string) => {
+    setSelectedCourseId(val);
+    if (val === 'ALL') {
+      searchParams.delete('courseId');
+      setSearchParams(searchParams, { replace: true });
+    } else {
+      setSearchParams({ courseId: val }, { replace: true });
+    }
+  };
+
+  const handleStartPractice = (limitCount?: number) => {
+    if (filteredItems.length === 0) {
+      toast.warning('Chưa có câu hỏi làm sai nào trong bộ lọc hiện tại.');
+      return;
+    }
+    const baseList = shuffleEnabled ? shuffleItems(filteredItems) : [...filteredItems];
+    const sliced = limitCount ? baseList.slice(0, limitCount) : baseList;
+    const prepared = sliced.map((q) => ({
+      ...q,
+      options:
+        shuffleEnabled && q.questionType !== 'TRUE_FALSE'
+          ? shuffleItems(q.options)
+          : q.options,
+    }));
+
+    setPracticeQuestions(prepared);
+    setPracticeAnswers({});
+    setPracticeSubmitted(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectPracticeOption = (
+    question: WrongQuestionBankItem,
+    optionId: string,
+  ) => {
+    if (practiceSubmitted) return;
+    setPracticeAnswers((prev) => {
+      if (question.questionType === 'MULTIPLE_CHOICE') {
+        const current = prev[question.questionId] || [];
+        const next = current.includes(optionId)
+          ? current.filter((id) => id !== optionId)
+          : [...current, optionId];
+        return { ...prev, [question.questionId]: next };
+      }
+      return { ...prev, [question.questionId]: [optionId] };
+    });
+  };
+
+  const practiceResultSummary = useMemo(() => {
+    if (!practiceQuestions) return { correct: 0, total: 0 };
+    let correct = 0;
+    for (const q of practiceQuestions) {
+      const selectedIds = practiceAnswers[q.questionId] || [];
+      const correctIds = q.options.filter((opt) => opt.isCorrect).map((opt) => opt.id);
+      const isRight =
+        correctIds.length > 0 &&
+        selectedIds.length === correctIds.length &&
+        correctIds.every((id) => selectedIds.includes(id));
+      if (isRight) correct++;
+    }
+    return { correct, total: practiceQuestions.length };
+  }, [practiceQuestions, practiceAnswers]);
+
+  const practiceAnsweredCount = useMemo(() => {
+    if (!practiceQuestions) return 0;
+    return practiceQuestions.filter(
+      (q) => (practiceAnswers[q.questionId]?.length ?? 0) > 0,
+    ).length;
+  }, [practiceQuestions, practiceAnswers]);
+
+  const handleSubmitPractice = () => {
+    if (!practiceQuestions) return;
+    setPracticeSubmitted(true);
+    toast.success(
+      `Bạn đã làm đúng ${practiceResultSummary.correct}/${practiceResultSummary.total} câu ôn tập!`,
+    );
+  };
+
+  return (
+    <div className="tku-wq-page">
+      {/* Header Banner */}
+      <section className="tku-wq-hero">
+        <div className="tku-container tku-wq-hero__inner">
+          <div>
+            <div className="tku-wq-hero__badge">
+              <RotateCcw size={13} />
+              <span>Kho câu đã làm sai & Bộ đề ôn tập cá nhân hóa</span>
+            </div>
+            <h1 className="tku-wq-hero__title">Ôn tập các câu hỏi từng làm sai</h1>
+            <p className="tku-wq-hero__desc">
+              Hệ thống tự động tổng hợp các câu hỏi bạn trả lời chưa chính xác từ các bài kiểm tra trước,
+              kèm xáo trộn câu hỏi & đáp án giúp bạn luyện lại đúng lỗ hổng kiến thức.
+            </p>
+          </div>
+
+          <div className="tku-wq-hero__stats">
+            <div className="tku-wq-stat-pill">
+              <span>Tổng câu hay sai</span>
+              <strong>{filteredItems.length}</strong>
+            </div>
+            <div className="tku-wq-stat-pill">
+              <span>Lượt nhầm lẫn</span>
+              <strong>{totalWrongAttempts}</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="tku-container">
+        {isLoading ? (
+          <div style={{ textAlign: 'center', padding: '64px 20px', color: '#64748b' }}>
+            <Loader2 size={32} className="tku-exam-spinner" style={{ margin: '0 auto 12px', display: 'block' }} />
+            <span>Đang tổng hợp kho câu hỏi đã làm sai của bạn...</span>
+          </div>
+        ) : errorMessage ? (
+          <div className="tku-wq-card" style={{ textAlign: 'center', padding: '40px 24px' }}>
+            <AlertCircle size={36} style={{ color: '#ef4444', marginBottom: 10 }} />
+            <h3 style={{ margin: '0 0 8px' }}>Không thể tải dữ liệu ôn tập</h3>
+            <p style={{ color: '#64748b', marginBottom: 16 }}>{errorMessage}</p>
+            <button
+              type="button"
+              className="tku-wq-start-btn"
+              onClick={() => {
+                setIsLoading(true);
+                void loadWrongQuestions();
+              }}
+            >
+              <RotateCcw size={15} />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        ) : practiceQuestions ? (
+          <div>
+            {/* Practice Mode Bar */}
+            <div className="tku-wq-practice-banner">
+              <div>
+                <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#0f172a' }}>
+                  Chế độ luyện tập lại ({practiceQuestions.length} câu sai)
+                </h2>
+                <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
+                  {shuffleEnabled
+                    ? 'Đang bật chế độ xáo trộn thứ tự câu hỏi và đáp án.'
+                    : 'Đang hiển thị theo thứ tự mặc định.'}{' '}
+                  • Đã chọn: <strong>{practiceAnsweredCount}/{practiceQuestions.length}</strong> câu
+                </p>
+              </div>
+
+              <div className="tku-wq-practice-summary">
+                {practiceSubmitted && (
+                  <span className="tku-wq-practice-score-pill">
+                    Kết quả: {practiceResultSummary.correct}/{practiceResultSummary.total} câu đúng
+                  </span>
+                )}
+                {!practiceSubmitted ? (
+                  <button
+                    type="button"
+                    className="tku-wq-start-btn"
+                    onClick={handleSubmitPractice}
+                  >
+                    <CheckCircle2 size={15} />
+                    <span>Kiểm tra đáp án</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="tku-wq-start-btn"
+                    onClick={() => handleStartPractice(practiceQuestions.length)}
+                  >
+                    <Shuffle size={15} />
+                    <span>Xáo trộn & làm lại</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="tku-exam-back-btn"
+                  onClick={() => setPracticeQuestions(null)}
+                >
+                  <ArrowLeft size={15} />
+                  <span>Quay lại kho câu sai</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="tku-wq-list">
+              {practiceQuestions.map((q, idx) => {
+                const selectedIds = practiceAnswers[q.questionId] || [];
+                const correctIds = q.options.filter((opt) => opt.isCorrect).map((opt) => opt.id);
+                const isRight =
+                  correctIds.length > 0 &&
+                  selectedIds.length === correctIds.length &&
+                  correctIds.every((id) => selectedIds.includes(id));
+
+                return (
+                  <div
+                    key={q.questionId}
+                    className={`tku-solution-card ${
+                      practiceSubmitted ? (isRight ? 'is-correct' : 'is-wrong') : ''
+                    }`}
+                  >
+                    <div className="tku-wq-card__head">
+                      <div className="tku-wq-card__tags">
+                        <span className="tku-question-card__badge">Câu {idx + 1}</span>
+                        {q.questionType === 'MULTIPLE_CHOICE' && (
+                          <span className="tku-wq-tag">Nhiều lựa chọn</span>
+                        )}
+                        <span className="tku-wq-tag">{q.courseTitle}</span>
+                        <span className="tku-wq-tag">{q.assessmentTitle}</span>
+                      </div>
+                      {practiceSubmitted && (
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            fontWeight: 700,
+                            fontSize: 13,
+                            color: isRight ? '#059669' : '#dc2626',
+                          }}
+                        >
+                          {isRight ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+                          <span>{isRight ? 'Chính xác' : 'Chưa đúng'}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="tku-wq-card__content">
+                      <MathText content={q.questionContent} />
+                    </div>
+
+                    <div className="tku-choice-list">
+                      {q.options.map((opt, optIdx) => {
+                        const letter = OPTION_LETTERS[optIdx] || String(optIdx + 1);
+                        const isPicked = selectedIds.includes(opt.id);
+
+                        let className = 'tku-choice-item';
+                        if (practiceSubmitted) {
+                          className = 'tku-solution-choice';
+                          if (opt.isCorrect) className += ' tku-solution-choice--correct-ans';
+                          else if (isPicked) className += ' tku-solution-choice--wrong-user';
+                        } else if (isPicked) {
+                          className += ' is-selected';
+                        }
+
+                        return (
+                          <div
+                            key={opt.id}
+                            role="button"
+                            tabIndex={0}
+                            className={className}
+                            onClick={() => handleSelectPracticeOption(q, opt.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleSelectPracticeOption(q, opt.id);
+                              }
+                            }}
+                          >
+                            <span className="tku-choice-letter">{letter}</span>
+                            <span className="tku-choice-text">
+                              <MathText content={opt.content} />
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {practiceSubmitted &&
+                      renderSolutionExplainBox(
+                        q.solutionText,
+                        q.solutionFileUrl,
+                        'Xem file lời giải đính kèm',
+                      )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Toolbar */}
+            <div className="tku-wq-toolbar">
+              <div className="tku-wq-filters">
+                <div className="tku-wq-search-wrap">
+                  <Search size={16} className="tku-wq-search-icon" />
+                  <input
+                    type="text"
+                    className="tku-wq-search-input"
+                    placeholder="Tìm câu hỏi hoặc đề kiểm tra..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                  />
+                </div>
+
+                <CustomSelect
+                  value={selectedCourseId}
+                  onChange={handleCourseChange}
+                  options={courseOptions}
+                  icon={<BookOpen size={14} />}
+                  ariaLabel="Lọc theo khóa học"
+                  defaultValue="ALL"
+                />
+              </div>
+
+              <div className="tku-wq-practice-controls">
+                <label className="tku-wq-shuffle-toggle">
+                  <input
+                    type="checkbox"
+                    checked={shuffleEnabled}
+                    onChange={(e) => setShuffleEnabled(e.target.checked)}
+                  />
+                  <Shuffle size={14} />
+                  <span>Xáo trộn câu & đáp án</span>
+                </label>
+
+                <button
+                  type="button"
+                  className="tku-wq-start-btn"
+                  disabled={filteredItems.length === 0}
+                  onClick={() => handleStartPractice()}
+                >
+                  <Play size={14} fill="currentColor" />
+                  <span>Luyện tất cả ({filteredItems.length})</span>
+                </button>
+
+                {filteredItems.length > 10 && (
+                  <button
+                    type="button"
+                    className="tku-exam-back-btn"
+                    onClick={() => handleStartPractice(10)}
+                  >
+                    <Sparkles size={14} />
+                    <span>Đề nhanh 10 câu</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {filteredItems.length === 0 ? (
+              <div className="tku-wq-card" style={{ textAlign: 'center', padding: '56px 24px', borderLeftColor: '#10b981' }}>
+                <CheckCircle2 size={44} style={{ color: '#10b981', marginBottom: 12 }} />
+                <h3 style={{ margin: '0 0 8px', fontSize: 18, color: '#0f172a' }}>
+                  Tuyệt vời! Hiện chưa có câu hỏi nào làm sai
+                </h3>
+                <p style={{ margin: '0 0 18px', fontSize: 14, color: '#64748b' }}>
+                  Mỗi khi bạn trả lời sai ở một bài kiểm tra đã công bố đáp án, câu hỏi sẽ tự động xuất hiện tại đây để bạn luyện tập lại.
+                </p>
+                <Link to="/lessons" className="tku-wq-start-btn" style={{ textDecoration: 'none' }}>
+                  <BookOpen size={15} />
+                  <span>Quay lại kho bài giảng</span>
+                </Link>
+              </div>
+            ) : (
+              <div className="tku-wq-list">
+                {filteredItems.map((item, idx) => (
+                  <article key={item.questionId} className="tku-wq-card">
+                    <div className="tku-wq-card__head">
+                      <div className="tku-wq-card__tags">
+                        <span className="tku-question-card__badge">#{idx + 1}</span>
+                        <span className="tku-wq-tag">{item.courseTitle}</span>
+                        <span className="tku-wq-tag">{item.assessmentTitle}</span>
+                        <span className="tku-wq-tag tku-wq-tag--wrong">
+                          Sai {item.wrongCount} lần
+                        </span>
+                      </div>
+                      <span style={{ fontSize: 12, color: '#64748b' }}>
+                        Gần nhất: {new Date(item.lastAttemptAt).toLocaleDateString('vi-VN')}
+                      </span>
+                    </div>
+
+                    <div className="tku-wq-card__content">
+                      <MathText content={item.questionContent} />
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {item.options.map((opt, optIdx) => {
+                        const letter = OPTION_LETTERS[optIdx] || String(optIdx + 1);
+                        const wasChosen = item.selectedOptionIds.includes(opt.id);
+                        let cls = 'tku-solution-choice';
+                        if (opt.isCorrect) cls += ' tku-solution-choice--correct-ans';
+                        else if (wasChosen) cls += ' tku-solution-choice--wrong-user';
+
+                        return (
+                          <div key={opt.id} className={cls}>
+                            <span className="tku-choice-letter" style={{ width: 26, height: 26, fontSize: 12 }}>
+                              {letter}
+                            </span>
+                            <span style={{ flex: 1 }}>
+                              <MathText content={opt.content} />
+                            </span>
+                            {opt.isCorrect && (
+                              <span style={{ fontSize: 12, fontWeight: 700, color: '#059669' }}>
+                                Đáp án đúng
+                              </span>
+                            )}
+                            {wasChosen && !opt.isCorrect && (
+                              <span style={{ fontSize: 12, fontWeight: 700, color: '#dc2626' }}>
+                                Bạn đã chọn
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {renderSolutionExplainBox(
+                      item.solutionText,
+                      item.solutionFileUrl,
+                      'Xem ảnh/file lời giải',
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default WrongQuestionsPage;

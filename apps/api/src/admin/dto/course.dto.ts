@@ -154,14 +154,14 @@ export class CreateActivationKeysDto {
   expiresInHours!: number;
 
   @ApiPropertyOptional({
-    description: 'Số lượng key cần tạo đồng loạt (1 - 50 key)',
-    example: 5,
+    description: 'Số lượng key cần tạo đồng loạt (1 - 100 key)',
+    example: 30,
     default: 1,
   })
   @IsOptional()
   @IsNumber({}, { message: 'Số lượng key phải là số nguyên.' })
   @Min(1, { message: 'Số lượng key tối thiểu là 1.' })
-  @Max(50, { message: 'Số lượng key tối đa tạo 1 lần là 50 mã.' })
+  @Max(100, { message: 'Số lượng key tối đa tạo 1 lần là 100 mã.' })
   quantity?: number;
 }
 
