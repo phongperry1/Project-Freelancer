@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   Injectable,
   BadRequestException,
@@ -315,108 +316,6 @@ export class AdminService {
 
   async getDashboardStats(): Promise<DashboardStatsResponse> {
     const now = new Date();
-
-    let totalUsers = 0;
-    let activeUsers = 0;
-    let activeCourses = 0;
-    let totalLessons = 0;
-    let studentCount = 0;
-    let teacherCount = 0;
-    let adminCount = 0;
-
-    let recentDbCourses: Array<{
-      id: string;
-      title: string;
-      description: string | null;
-      status: string;
-      createdAt: Date;
-      teacher: { fullName: string } | null;
-      _count: { enrollments: number; chapters: number };
-    }> = [];
-
-    let recentUsers: Array<{
-      id: string;
-      fullName: string;
-      role: string;
-      createdAt: Date;
-    }> = [];
-
-    let recentCreatedCourses: Array<{
-      id: string;
-      title: string;
-      createdAt: Date;
-    }> = [];
-
-    try {
-      const [
-        totalUsersRes,
-        activeUsersRes,
-        activeCoursesRes,
-        totalLessonsRes,
-        studentCountRes,
-        teacherCountRes,
-        adminCountRes,
-        dbCourses,
-        dbUsers,
-        dbCreatedCourses,
-      ] = await Promise.all([
-        this.prisma.user.count(),
-        this.prisma.user.count({ where: { status: 'ACTIVE' } }),
-        this.prisma.course.count({ where: { status: 'ACTIVE' } }),
-        this.prisma.lesson.count(),
-        this.prisma.user.count({ where: { role: 'STUDENT' } }),
-        this.prisma.user.count({ where: { role: 'TEACHER' } }),
-        this.prisma.user.count({ where: { role: 'ADMIN' } }),
-        this.prisma.course.findMany({
-          take: 5,
-          orderBy: { createdAt: 'desc' },
-          include: {
-            teacher: { select: { fullName: true } },
-            _count: { select: { enrollments: true, chapters: true } },
-          },
-        }),
-        this.prisma.user.findMany({
-          take: 15,
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            fullName: true,
-            role: true,
-            createdAt: true,
-          },
-        }),
-        this.prisma.course.findMany({
-          take: 15,
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            title: true,
-            createdAt: true,
-          },
-        }),
-      ]);
-
-      totalUsers = totalUsersRes;
-      activeUsers = activeUsersRes;
-      activeCourses = activeCoursesRes;
-      totalLessons = totalLessonsRes;
-      studentCount = studentCountRes;
-      teacherCount = teacherCountRes;
-      adminCount = adminCountRes;
-      recentDbCourses = dbCourses;
-      recentUsers = dbUsers;
-      recentCreatedCourses = dbCreatedCourses;
-    } catch {}
-
-    const userGrowth = null;
-    const courseGrowth = null;
-    const lessonGrowth = null;
-
-    const activeUserPercentage =
-      totalUsers > 0
-        ? Math.round((activeUsers / totalUsers) * 1000) / 10
-        : 0;
-
     const monthNames = [
       'Tháng 1',
       'Tháng 2',
@@ -432,10 +331,10 @@ export class AdminService {
       'Tháng 12',
     ];
 
-    const currentYear = now.getFullYear();
     const monthConfigs = Array.from({ length: 6 }, (_, i) => {
-      const d = new Date(currentYear, 8 + i, 1);
+      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
       return {
+        key: `${d.getFullYear()}-${d.getMonth()}`,
         monthLabel: monthNames[d.getMonth()],
         startOfMonth: new Date(d.getFullYear(), d.getMonth(), 1),
         endOfMonth: new Date(
@@ -450,44 +349,115 @@ export class AdminService {
       };
     });
 
-    const userActivityByMonth = await Promise.all(
-      monthConfigs.map(async ({ monthLabel, startOfMonth, endOfMonth }) => {
-        let mTotal = 0;
-        let mStudents = 0;
+    const firstMonthStart = monthConfigs[0].startOfMonth;
+    const lastMonthEnd = monthConfigs[monthConfigs.length - 1].endOfMonth;
 
-        if (totalUsers > 0 && startOfMonth <= now) {
-          try {
-            const [total, students] = await Promise.all([
-              this.prisma.user.count({
-                where: {
-                  createdAt: {
-                    gte: startOfMonth,
-                    lte: endOfMonth,
-                  },
-                },
-              }),
-              this.prisma.user.count({
-                where: {
-                  role: 'STUDENT',
-                  createdAt: {
-                    gte: startOfMonth,
-                    lte: endOfMonth,
-                  },
-                },
-              }),
-            ]);
-            mTotal = total;
-            mStudents = students;
-          } catch {}
-        }
-
-        return {
-          month: monthLabel,
-          studentCount: mStudents,
-          totalCount: mTotal,
-        };
+    const [
+      userCountsByRoleStatus,
+      activeCourses,
+      totalLessons,
+      recentDbCourses,
+      recentUsers,
+      recentCreatedCourses,
+      sixMonthUsers,
+    ] = await Promise.all([
+      this.prisma.user.groupBy({
+        by: ['role', 'status'],
+        _count: { _all: true },
       }),
-    );
+      this.prisma.course.count({ where: { status: 'ACTIVE' } }),
+      this.prisma.lesson.count(),
+      this.prisma.course.findMany({
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          teacher: { select: { fullName: true } },
+          _count: { select: { enrollments: true, chapters: true } },
+        },
+      }),
+      this.prisma.user.findMany({
+        take: 15,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          fullName: true,
+          role: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.course.findMany({
+        take: 15,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          title: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.user.findMany({
+        where: {
+          createdAt: {
+            gte: firstMonthStart,
+            lte: lastMonthEnd,
+          },
+        },
+        select: {
+          role: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    let totalUsers = 0;
+    let activeUsers = 0;
+    let studentCount = 0;
+    let teacherCount = 0;
+    let adminCount = 0;
+
+    for (const group of userCountsByRoleStatus) {
+      const cnt = group._count._all;
+      totalUsers += cnt;
+      if (group.status === 'ACTIVE') activeUsers += cnt;
+      if (group.role === 'STUDENT') studentCount += cnt;
+      else if (group.role === 'TEACHER') teacherCount += cnt;
+      else if (group.role === 'ADMIN') adminCount += cnt;
+    }
+
+    const userGrowth = null;
+    const courseGrowth = null;
+    const lessonGrowth = null;
+
+    const activeUserPercentage =
+      totalUsers > 0
+        ? Math.round((activeUsers / totalUsers) * 1000) / 10
+        : 0;
+
+    const monthlyBuckets = new Map<string, { totalCount: number; studentCount: number }>();
+    for (const cfg of monthConfigs) {
+      monthlyBuckets.set(cfg.key, { totalCount: 0, studentCount: 0 });
+    }
+    for (const u of sixMonthUsers) {
+      const key = `${u.createdAt.getFullYear()}-${u.createdAt.getMonth()}`;
+      const bucket = monthlyBuckets.get(key);
+      if (bucket) {
+        bucket.totalCount += 1;
+        if (u.role === 'STUDENT') {
+          bucket.studentCount += 1;
+        }
+      }
+    }
+
+    const userActivityByMonth = monthConfigs.map((cfg) => {
+      const counts = monthlyBuckets.get(cfg.key) ?? {
+        totalCount: 0,
+        studentCount: 0,
+      };
+      return {
+        month: cfg.monthLabel,
+        studentCount: counts.studentCount,
+        totalCount: counts.totalCount,
+      };
+    });
 
     const recentCourses = recentDbCourses.map((c) => {
       let status: 'ACTIVE' | 'PENDING' | 'DRAFT' = 'ACTIVE';
@@ -1017,6 +987,7 @@ export class AdminService {
         teacherCount += count;
       } else if (group.role === 'ADMIN') {
         adminCount += count;
+        continue;
       }
 
       if (group.status === 'ACTIVE') {
@@ -1151,27 +1122,44 @@ export class AdminService {
       throw new BadRequestException('Không thể thay đổi trạng thái của tài khoản Quản trị viên.');
     }
 
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: { status },
-      select: {
-        id: true,
-        email: true,
-        fullName: true,
-        avatarUrl: true,
-        phoneNumber: true,
-        dateOfBirth: true,
-        role: true,
-        status: true,
-        createdAt: true,
-        _count: {
-          select: {
-            enrollments: true,
-            taughtCourses: true,
-            devices: true,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const userRecord = await tx.user.update({
+        where: { id },
+        data: { status },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          avatarUrl: true,
+          phoneNumber: true,
+          dateOfBirth: true,
+          role: true,
+          status: true,
+          createdAt: true,
+          _count: {
+            select: {
+              enrollments: true,
+              taughtCourses: true,
+              devices: true,
+            },
           },
         },
-      },
+      });
+
+      if (status === 'SUSPENDED') {
+        await Promise.all([
+          tx.userDevice.updateMany({
+            where: { userId: id },
+            data: { sessionToken: null },
+          }),
+          tx.authToken.updateMany({
+            where: { userId: id, revokedAt: null },
+            data: { revokedAt: new Date() },
+          }),
+        ]);
+      }
+
+      return userRecord;
     });
 
     return this.mapToAdminUserItem(updated);
@@ -1233,54 +1221,90 @@ export class AdminService {
       select: { email: true },
     });
     const existingEmailSet = new Set(existingUsers.map((u) => u.email));
+    const defaultRawPassword = 'Giangvien@123';
+    const uniqueRawPasswords = Array.from(
+      new Set(dto.users.map((u) => u.password?.trim() || defaultRawPassword)),
+    );
+    const hashedPairs = await Promise.all(
+      uniqueRawPasswords.map(async (pwd) => [
+        pwd,
+        await argon2.hash(pwd, { type: argon2.argon2id }),
+      ] as const),
+    );
+    const passwordHashMap = new Map<string, string>(hashedPairs);
 
-    const defaultPasswordHash = await argon2.hash('Giangvien@123', { type: argon2.argon2id });
+    const userSelect = {
+      id: true,
+      email: true,
+      fullName: true,
+      avatarUrl: true,
+      phoneNumber: true,
+      dateOfBirth: true,
+      role: true,
+      status: true,
+      createdAt: true,
+    } as const;
+
+    const toCreate: Array<{
+      email: string;
+      fullName: string;
+      passwordHash: string;
+      role: 'STUDENT' | 'TEACHER' | 'ADMIN';
+      status: 'ACTIVE' | 'SUSPENDED';
+      avatarUrl: string | null;
+      phoneNumber: string | null;
+      dateOfBirth: Date | null;
+    }> = [];
 
     for (const item of dto.users) {
       const normalizedEmail = item.email.trim().toLowerCase();
+      if (existingEmailSet.has(normalizedEmail)) {
+        errors.push({ email: normalizedEmail, reason: 'Email này đã tồn tại trên hệ thống.' });
+        continue;
+      }
+      existingEmailSet.add(normalizedEmail);
+      const rawPassword = item.password?.trim() || defaultRawPassword;
+      toCreate.push({
+        email: normalizedEmail,
+        fullName: item.fullName.trim(),
+        passwordHash: passwordHashMap.get(rawPassword) ?? '',
+        role: item.role,
+        status: item.status || 'ACTIVE',
+        avatarUrl: item.avatarUrl?.trim() || null,
+        phoneNumber: item.phoneNumber?.trim() || null,
+        dateOfBirth: this.parseDateString(item.dateOfBirth),
+      });
+    }
+
+    const BATCH_SIZE = 25;
+    for (let i = 0; i < toCreate.length; i += BATCH_SIZE) {
+      const batch = toCreate.slice(i, i + BATCH_SIZE);
       try {
-        if (existingEmailSet.has(normalizedEmail)) {
-          errors.push({ email: normalizedEmail, reason: 'Email này đã tồn tại trên hệ thống.' });
-          continue;
+        const createdBatch = await this.prisma.$transaction(
+          batch.map((data) =>
+            this.prisma.user.create({
+              data,
+              select: userSelect,
+            }),
+          ),
+        );
+        for (const u of createdBatch) {
+          createdUsers.push(this.mapToAdminUserItem(u));
         }
-
-        const rawPassword = item.password?.trim() || 'Giangvien@123';
-        const passwordHash =
-          rawPassword === 'Giangvien@123'
-            ? defaultPasswordHash
-            : await argon2.hash(rawPassword, { type: argon2.argon2id });
-
-        const parsedDob = this.parseDateString(item.dateOfBirth);
-
-        const user = await this.prisma.user.create({
-          data: {
-            email: normalizedEmail,
-            fullName: item.fullName.trim(),
-            passwordHash,
-            role: item.role,
-            status: item.status || 'ACTIVE',
-            avatarUrl: item.avatarUrl?.trim() || null,
-            phoneNumber: item.phoneNumber?.trim() || null,
-            dateOfBirth: parsedDob,
-          },
-          select: {
-            id: true,
-            email: true,
-            fullName: true,
-            avatarUrl: true,
-            phoneNumber: true,
-            dateOfBirth: true,
-            role: true,
-            status: true,
-            createdAt: true,
-          },
-        });
-
-        existingEmailSet.add(normalizedEmail);
-        createdUsers.push(this.mapToAdminUserItem(user));
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Lỗi khi tạo tài khoản.';
-        errors.push({ email: normalizedEmail, reason: msg });
+      } catch {
+        // Fallback per-row only if a batch hits a concurrent unique conflict
+        for (const data of batch) {
+          try {
+            const u = await this.prisma.user.create({
+              data,
+              select: userSelect,
+            });
+            createdUsers.push(this.mapToAdminUserItem(u));
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : 'Lỗi khi tạo tài khoản.';
+            errors.push({ email: data.email, reason: msg });
+          }
+        }
       }
     }
 
@@ -1302,7 +1326,7 @@ export class AdminService {
     const segment = (len: number) => {
       let str = '';
       for (let i = 0; i < len; i++) {
-        str += chars.charAt(Math.floor(Math.random() * chars.length));
+        str += chars.charAt(randomInt(0, chars.length));
       }
       return str;
     };
@@ -1367,6 +1391,7 @@ export class AdminService {
     while (finalKeys.length < quantity) {
       const extraKey = this.generateRandomKeyString();
       if (!keysSet.has(extraKey) && !existingKeySet.has(extraKey)) {
+        keysSet.add(extraKey);
         finalKeys.push(extraKey);
       }
     }
@@ -1405,35 +1430,79 @@ export class AdminService {
     };
   }
 
+  private resolveActivationKeyStatus(
+    usedById: string | null,
+    expiresAt: Date,
+    now: Date,
+  ): 'ACTIVE' | 'USED' | 'EXPIRED' {
+    if (usedById) return 'USED';
+    if (now > new Date(expiresAt)) return 'EXPIRED';
+    return 'ACTIVE';
+  }
+
+  private mapActivationKeyItem(
+    record: {
+      id: string;
+      key: string;
+      courseId: string;
+      expiresAt: Date;
+      usedById: string | null;
+      createdAt: Date;
+      usedBy: {
+        id: string;
+        fullName: string;
+        email: string;
+        avatarUrl: string | null;
+      } | null;
+    },
+    now: Date,
+  ): AdminActivationKeyItem {
+    return {
+      id: record.id,
+      key: record.key,
+      courseId: record.courseId,
+      expiresAt: record.expiresAt,
+      usedById: record.usedById,
+      createdAt: record.createdAt,
+      status: this.resolveActivationKeyStatus(
+        record.usedById,
+        record.expiresAt,
+        now,
+      ),
+      usedBy: record.usedBy ?? null,
+    };
+  }
+
   /**
    * Lấy danh sách tất cả mã Key của khóa học kèm trạng thái thực tế
    */
   async getCourseActivationKeys(
     courseId: string,
   ): Promise<AdminActivationKeysResponse> {
-    const course = await this.prisma.course.findUnique({
-      where: { id: courseId },
-      select: { id: true, title: true },
-    });
+    const [course, records] = await Promise.all([
+      this.prisma.course.findUnique({
+        where: { id: courseId },
+        select: { id: true, title: true },
+      }),
+      this.prisma.courseActivationKey.findMany({
+        where: { courseId },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          usedBy: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              avatarUrl: true,
+            },
+          },
+        },
+      }),
+    ]);
 
     if (!course) {
       throw new NotFoundException('Khóa học không tồn tại.');
     }
-
-    const records = await this.prisma.courseActivationKey.findMany({
-      where: { courseId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        usedBy: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            avatarUrl: true,
-          },
-        },
-      },
-    });
 
     const now = new Date();
     let activeCount = 0;
@@ -1441,29 +1510,11 @@ export class AdminService {
     let expiredCount = 0;
 
     const keys: AdminActivationKeyItem[] = records.map((r) => {
-      let status: 'ACTIVE' | 'USED' | 'EXPIRED';
-
-      if (r.usedById) {
-        status = 'USED';
-        usedCount++;
-      } else if (now > new Date(r.expiresAt)) {
-        status = 'EXPIRED';
-        expiredCount++;
-      } else {
-        status = 'ACTIVE';
-        activeCount++;
-      }
-
-      return {
-        id: r.id,
-        key: r.key,
-        courseId: r.courseId,
-        expiresAt: r.expiresAt,
-        usedById: r.usedById,
-        createdAt: r.createdAt,
-        status,
-        usedBy: r.usedBy ?? null,
-      };
+      const item = this.mapActivationKeyItem(r, now);
+      if (item.status === 'USED') usedCount++;
+      else if (item.status === 'EXPIRED') expiredCount++;
+      else activeCount++;
+      return item;
     });
 
     return {
@@ -1525,21 +1576,14 @@ export class AdminService {
     courses: Array<{ id: string; title: string }>;
     keys: Array<AdminActivationKeyItem & { courseTitle: string }>;
   }> {
-    // 1. Lấy danh sách tất cả các khóa học phục vụ bộ lọc
-    const courses = await this.prisma.course.findMany({
-      select: { id: true, title: true },
-      orderBy: { title: 'asc' },
-    });
-
-    // 2. Xây dựng điều kiện tìm kiếm
-    const where: Prisma.CourseActivationKeyWhereInput = {};
+    const baseWhere: Prisma.CourseActivationKeyWhereInput = {};
     if (options?.courseId && options.courseId !== 'ALL') {
-      where.courseId = options.courseId;
+      baseWhere.courseId = options.courseId;
     }
 
     if (options?.search?.trim()) {
       const keyword = options.search.trim();
-      where.OR = [
+      baseWhere.OR = [
         { key: { contains: keyword, mode: 'insensitive' } },
         {
           usedBy: {
@@ -1552,63 +1596,57 @@ export class AdminService {
       ];
     }
 
-    const records = await this.prisma.courseActivationKey.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        course: {
-          select: { id: true, title: true },
-        },
-        usedBy: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            avatarUrl: true,
-          },
-        },
-      },
-    });
-
     const now = new Date();
-    let totalKeys = 0;
-    let activeCount = 0;
-    let usedCount = 0;
-    let expiredCount = 0;
+    const listWhere: Prisma.CourseActivationKeyWhereInput = { ...baseWhere };
+    if (options?.status === 'USED') {
+      listWhere.usedById = { not: null };
+    } else if (options?.status === 'EXPIRED') {
+      listWhere.usedById = null;
+      listWhere.expiresAt = { lte: now };
+    } else if (options?.status === 'ACTIVE') {
+      listWhere.usedById = null;
+      listWhere.expiresAt = { gt: now };
+    }
 
-    const allKeys = records.map((r) => {
-      totalKeys++;
-      let status: 'ACTIVE' | 'USED' | 'EXPIRED';
+    const [courses, usedCount, expiredCount, activeCount, records] =
+      await Promise.all([
+        this.prisma.course.findMany({
+          select: { id: true, title: true },
+          orderBy: { title: 'asc' },
+        }),
+        this.prisma.courseActivationKey.count({
+          where: { ...baseWhere, usedById: { not: null } },
+        }),
+        this.prisma.courseActivationKey.count({
+          where: { ...baseWhere, usedById: null, expiresAt: { lte: now } },
+        }),
+        this.prisma.courseActivationKey.count({
+          where: { ...baseWhere, usedById: null, expiresAt: { gt: now } },
+        }),
+        this.prisma.courseActivationKey.findMany({
+          where: listWhere,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            course: {
+              select: { id: true, title: true },
+            },
+            usedBy: {
+              select: {
+                id: true,
+                fullName: true,
+                email: true,
+                avatarUrl: true,
+              },
+            },
+          },
+        }),
+      ]);
 
-      if (r.usedById) {
-        status = 'USED';
-        usedCount++;
-      } else if (now > new Date(r.expiresAt)) {
-        status = 'EXPIRED';
-        expiredCount++;
-      } else {
-        status = 'ACTIVE';
-        activeCount++;
-      }
-
-      return {
-        id: r.id,
-        key: r.key,
-        courseId: r.courseId,
-        courseTitle: r.course?.title || 'Khóa học',
-        expiresAt: r.expiresAt,
-        usedById: r.usedById,
-        createdAt: r.createdAt,
-        status,
-        usedBy: r.usedBy ?? null,
-      };
-    });
-
-    // Lọc theo trạng thái nếu có
-    const filteredKeys =
-      options?.status && options.status !== 'ALL'
-        ? allKeys.filter((k) => k.status === options.status)
-        : allKeys;
+    const totalKeys = activeCount + usedCount + expiredCount;
+    const keys = records.map((r) => ({
+      ...this.mapActivationKeyItem(r, now),
+      courseTitle: r.course?.title || 'Khóa học',
+    }));
 
     return {
       stats: {
@@ -1618,7 +1656,7 @@ export class AdminService {
         expiredCount,
       },
       courses,
-      keys: filteredKeys,
+      keys,
     };
   }
 }

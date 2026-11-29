@@ -89,8 +89,12 @@ const UserAvatar: React.FC<{
 UserAvatar.displayName = 'UserAvatar';
 
 export const AdminUsersPage: React.FC = () => {
-  const [data, setData] = useState<AdminUsersResponse | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [data, setData] = useState<AdminUsersResponse | null>(
+    () => adminService.peekUsersList(),
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !adminService.peekUsersList(),
+  );
   const [error, setError] = useState<string | null>(null);
 
   const [searchKeyword, setSearchKeyword] = useState<string>('');
@@ -99,7 +103,7 @@ export const AdminUsersPage: React.FC = () => {
 
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const pageSize = 5;
+  const pageSize = 10;
 
   const navigate = useNavigate();
 
@@ -113,54 +117,44 @@ export const AdminUsersPage: React.FC = () => {
     setCurrentPage(1);
   }, []);
 
-  useEffect(() => {
-    let isMounted = true;
-    adminService
-      .getUsersList()
-      .then((res) => {
-        if (isMounted) {
+  const syncUsersList = useCallback(
+    (forceRefresh: boolean, isCancelled?: () => boolean) =>
+      adminService
+        .getUsersList({ forceRefresh })
+        .then((res) => {
+          if (isCancelled?.()) return;
           setData(res);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
           setError(
             err instanceof Error
               ? err.message
               : 'Không thể tải danh sách người dùng.',
           );
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      });
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoading(false);
+          }
+        }),
+    [],
+  );
 
+  useEffect(() => {
+    let isMounted = true;
+    void syncUsersList(false, () => !isMounted);
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [syncUsersList]);
 
   const handleRetry = useCallback(() => {
     setIsLoading(true);
     setError(null);
-    adminService
-      .getUsersList()
-      .then((res) => {
-        setData(res);
-      })
-      .catch((err: unknown) => {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải danh sách người dùng.',
-        );
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  }, []);
+    void syncUsersList(true);
+  }, [syncUsersList]);
 
   const usersList = data?.users;
   const filteredUsers = useMemo(() => {
@@ -450,12 +444,11 @@ export const AdminUsersPage: React.FC = () => {
                           <tr
                             key={u.id}
                             className={u.status === 'SUSPENDED' ? 'tku-users-row--suspended' : ''}
+                            onClick={() => navigate(`/admin/users/${u.id}`)}
                           >
                             <td>
                               <div
                                 className="tku-user-cell"
-                                style={{ cursor: 'pointer' }}
-                                onClick={() => navigate(`/admin/users/${u.id}`)}
                                 title="Xem chi tiết người dùng"
                               >
                                 <UserAvatar
@@ -532,7 +525,10 @@ export const AdminUsersPage: React.FC = () => {
                             </td>
 
                             <td>
-                              <div className="tku-users-actions">
+                              <div
+                                className="tku-users-actions"
+                                onClick={(e) => e.stopPropagation()}
+                              >
                                 <button
                                   type="button"
                                   className={`tku-users-action-btn ${

@@ -414,19 +414,34 @@
 }
 
 .tku-users-table tbody tr {
-  transition: background-color 0.12s ease;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
 }
 
-.tku-users-table tbody tr:hover {
-  background-color: #fbfcfe;
+.tku-users-table tbody tr td {
+  transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
-.tku-users-row--suspended {
+.tku-users-table tbody tr:hover td {
+  background-color: #eff6ff;
+  border-bottom-color: #dbeafe;
+}
+
+.tku-users-table tbody tr:hover .tku-user-name {
+  color: #1d68f2;
+}
+
+.tku-users-row--suspended td {
   background-color: #fffbfa;
 }
 
-.tku-users-row--suspended:hover {
-  background-color: #fff5f5;
+.tku-users-table tbody tr.tku-users-row--suspended:hover td {
+  background-color: #fef2f2;
+  border-bottom-color: #fecaca;
+}
+
+.tku-users-table tbody tr.tku-users-row--suspended:hover .tku-user-name {
+  color: #dc2626;
 }
 
 .tku-user-cell {
@@ -478,6 +493,7 @@
   font-size: 14px;
   font-weight: 700;
   color: #0f172a;
+  transition: color 0.16s ease;
 }
 
 .tku-user-email {

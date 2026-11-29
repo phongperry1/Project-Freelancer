@@ -367,50 +367,50 @@
   flex-direction: column;
 }
 
-.tku-form-group {
+.tku-auth-form .tku-form-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-bottom: 16px;
 }
 
-.tku-form-label {
+.tku-auth-form .tku-form-label {
   font-size: 13.5px;
   font-weight: 600;
   color: #1e293b;
 }
 
-.tku-form-label-row {
+.tku-auth-form .tku-form-label-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.tku-forgot-link {
+.tku-auth-form .tku-forgot-link {
   font-size: 13px;
   font-weight: 600;
   color: var(--color-primary);
   text-decoration: none;
 }
 
-.tku-forgot-link:hover {
+.tku-auth-form .tku-forgot-link:hover {
   text-decoration: underline;
 }
 
-.tku-input-wrapper {
+.tku-auth-form .tku-input-wrapper {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.tku-input-icon {
+.tku-auth-form .tku-input-icon {
   position: absolute;
   left: 14px;
   color: #94a3b8;
   pointer-events: none;
 }
 
-.tku-form-input {
+.tku-auth-form .tku-form-input {
   width: 100%;
   padding: 11px 14px 11px 42px;
   border: 1px solid #e2e8f0;
@@ -422,12 +422,12 @@
   transition: all var(--transition-fast);
 }
 
-.tku-form-input:focus {
+.tku-auth-form .tku-form-input:focus {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.15);
 }
 
-.tku-form-input--pwd {
+.tku-auth-form .tku-form-input--pwd {
   padding-right: 42px;
 }
 

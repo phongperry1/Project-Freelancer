@@ -17,6 +17,7 @@ import {
   UserCheck,
   Users,
   Layers,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
   adminService,
@@ -26,7 +27,7 @@ import {
   type CourseChapter,
   type CourseLesson,
 } from '../../services/admin.service';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from '../../context/toastService';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
 import './adminContent.css';
@@ -58,8 +59,12 @@ export const AdminContentPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const queryCourseId = searchParams.get('courseId');
 
-  const [data, setData] = useState<AdminCoursesResponse | null>(null);
-  const [isLoadingList, setIsLoadingList] = useState<boolean>(true);
+  const [data, setData] = useState<AdminCoursesResponse | null>(
+    () => adminService.peekCoursesList(),
+  );
+  const [isLoadingList, setIsLoadingList] = useState<boolean>(
+    () => !adminService.peekCoursesList(),
+  );
   const [listError, setListError] = useState<string | null>(null);
 
   // Search & Filter
@@ -68,13 +73,27 @@ export const AdminContentPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   // Selected Course & Detail
-  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
-  const [courseDetail, setCourseDetail] = useState<AdminCourseDetail | null>(null);
-  const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
+  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(() => {
+    const cached = adminService.peekCoursesList();
+    if (!cached?.courses.length) return null;
+    if (queryCourseId && cached.courses.some((c) => c.id === queryCourseId)) {
+      return queryCourseId;
+    }
+    return cached.courses[0].id;
+  });
+  const [courseDetail, setCourseDetail] = useState<AdminCourseDetail | null>(
+    () => (selectedCourseId ? adminService.peekCourseById(selectedCourseId) : null),
+  );
+  const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(
+    () => Boolean(selectedCourseId && !adminService.peekCourseById(selectedCourseId)),
+  );
   const [detailError, setDetailError] = useState<string | null>(null);
 
   // Accordion Chapters
-  const [openChapterIds, setOpenChapterIds] = useState<Record<string, boolean>>({});
+  const [openChapterIds, setOpenChapterIds] = useState<Record<string, boolean>>(() => {
+    const firstChapterId = courseDetail?.chapters?.[0]?.id;
+    return firstChapterId ? { [firstChapterId]: true } : {};
+  });
 
   // Preview Lesson Modal
   const [previewLesson, setPreviewLesson] = useState<CourseLesson | null>(null);
@@ -83,144 +102,117 @@ export const AdminContentPage: React.FC = () => {
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
   const [isTogglingStatus, setIsTogglingStatus] = useState<boolean>(false);
 
-  // 1. Initial Load Courses (Không gọi setState đồng bộ trong effect để tránh cascading renders)
+  const syncCoursesList = useCallback(
+    (forceRefresh: boolean, isCancelled?: () => boolean) =>
+      adminService
+        .getCoursesList({ forceRefresh })
+        .then((res) => {
+          if (isCancelled?.()) return;
+          setData(res);
+          setListError(null);
+          if (res.courses.length > 0) {
+            setSelectedCourseId((prevId) => {
+              const targetId = queryCourseId || prevId;
+              const exists = res.courses.some((c) => c.id === targetId);
+              return exists ? (targetId as string) : res.courses[0].id;
+            });
+          }
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
+          setListError(
+            err instanceof Error
+              ? err.message
+              : 'Không thể tải danh sách nội dung khóa học.',
+          );
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoadingList(false);
+          }
+        }),
+    [queryCourseId],
+  );
+
+  // 1. Initial Load Courses
   useEffect(() => {
     let isMounted = true;
-
-    adminService
-      .getCoursesList()
-      .then((res) => {
-        if (!isMounted) return;
-        setData(res);
-        if (res.courses.length > 0) {
-          setSelectedCourseId((prevId) => {
-            const targetId = queryCourseId || prevId;
-            const exists = res.courses.some((c) => c.id === targetId);
-            return exists ? (targetId as string) : res.courses[0].id;
-          });
-        }
-      })
-      .catch((err: unknown) => {
-        if (!isMounted) return;
-        setListError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải danh sách nội dung khóa học.',
-        );
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoadingList(false);
-        }
-      });
-
+    void syncCoursesList(false, () => !isMounted);
     return () => {
       isMounted = false;
     };
-  }, [queryCourseId]);
+  }, [syncCoursesList]);
 
   // Hàm thủ công tải lại danh sách (dùng cho nút Thử lại)
-  const handleRefreshList = useCallback(async () => {
+  const handleRefreshList = useCallback(() => {
     setIsLoadingList(true);
     setListError(null);
-    try {
-      const res = await adminService.getCoursesList();
-      setData(res);
-      if (res.courses.length > 0) {
-        setSelectedCourseId((prevId) => {
-          const exists = res.courses.some((c) => c.id === prevId);
-          return exists ? prevId : res.courses[0].id;
-        });
-      }
-    } catch (err: unknown) {
-      setListError(
-        err instanceof Error
-          ? err.message
-          : 'Không thể tải danh sách nội dung khóa học.',
-      );
-    } finally {
-      setIsLoadingList(false);
-    }
-  }, []);
+    void syncCoursesList(true);
+  }, [syncCoursesList]);
 
-  // 2. Load Course Detail when selectedCourseId changes (Không gọi setState đồng bộ trong effect)
+  const syncCourseDetail = useCallback(
+    (courseId: string, forceRefresh: boolean, isCancelled?: () => boolean) =>
+      adminService
+        .getCourseById(courseId, { forceRefresh })
+        .then((detail) => {
+          if (isCancelled?.()) return;
+          setCourseDetail(detail);
+          setDetailError(null);
+
+          const initialOpen: Record<string, boolean> = {};
+          if (detail.chapters && detail.chapters.length > 0) {
+            initialOpen[detail.chapters[0].id] = true;
+          }
+          setOpenChapterIds(initialOpen);
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
+          setDetailError(
+            err instanceof Error
+              ? err.message
+              : 'Không thể tải chi tiết giáo trình khóa học.',
+          );
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoadingDetail(false);
+          }
+        }),
+    [],
+  );
+
+  // 2. Load Course Detail when selectedCourseId changes
   useEffect(() => {
-    if (!selectedCourseId) {
-      return;
-    }
-
+    if (!selectedCourseId) return;
     let isMounted = true;
-
-    adminService
-      .getCourseById(selectedCourseId)
-      .then((detail) => {
-        if (!isMounted) return;
-        setCourseDetail(detail);
-
-        // Auto-open first chapter
-        const initialOpen: Record<string, boolean> = {};
-        if (detail.chapters && detail.chapters.length > 0) {
-          detail.chapters.forEach((ch, idx) => {
-            if (idx === 0) initialOpen[ch.id] = true;
-          });
-        }
-        setOpenChapterIds(initialOpen);
-      })
-      .catch((err: unknown) => {
-        if (!isMounted) return;
-        setDetailError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải chi tiết giáo trình khóa học.',
-        );
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoadingDetail(false);
-        }
-      });
-
+    void syncCourseDetail(selectedCourseId, false, () => !isMounted);
     return () => {
       isMounted = false;
     };
-  }, [selectedCourseId]);
+  }, [selectedCourseId, syncCourseDetail]);
 
   // Chọn khóa học mới từ danh sách
-  const handleSelectCourse = useCallback((courseId: string) => {
-    setSelectedCourseId((prev) => {
-      if (prev === courseId) return prev;
-      setIsLoadingDetail(true);
+  const handleSelectCourse = useCallback(
+    (courseId: string) => {
+      if (courseId === selectedCourseId) return;
+      const cachedDetail = adminService.peekCourseById(courseId);
+      setSelectedCourseId(courseId);
+      setIsLoadingDetail(!cachedDetail);
       setDetailError(null);
-      return courseId;
-    });
-  }, []);
+      if (cachedDetail) {
+        setCourseDetail(cachedDetail);
+      }
+    },
+    [selectedCourseId],
+  );
 
   // Thử lại khi tải chi tiết giáo trình thất bại
-  const handleRetryDetail = useCallback(async () => {
+  const handleRetryDetail = useCallback(() => {
     if (!selectedCourseId) return;
     setIsLoadingDetail(true);
     setDetailError(null);
-    try {
-      const detail = await adminService.getCourseById(selectedCourseId);
-      setCourseDetail(detail);
-
-      const initialOpen: Record<string, boolean> = {};
-      if (detail.chapters && detail.chapters.length > 0) {
-        detail.chapters.forEach((ch, idx) => {
-          if (idx === 0) initialOpen[ch.id] = true;
-        });
-      }
-      setOpenChapterIds(initialOpen);
-    } catch (err: unknown) {
-      setDetailError(
-        err instanceof Error
-          ? err.message
-          : 'Không thể tải chi tiết giáo trình khóa học.',
-      );
-    } finally {
-      setIsLoadingDetail(false);
-    }
-  }, [selectedCourseId]);
+    void syncCourseDetail(selectedCourseId, true);
+  }, [selectedCourseId, syncCourseDetail]);
 
   // Filtered courses - tối ưu hóa với React Compiler memoization
   const teachers = useMemo(() => data?.teachers ?? [], [data?.teachers]);
@@ -279,22 +271,22 @@ export const AdminContentPage: React.FC = () => {
     };
   }, [data]);
 
-  // Current course lesson stats - Gộp 1 lần tính toán duy nhất thay vì 2 lần reduce/filter
-  const { totalLessonsInSelected, publishedLessonsInSelected } = useMemo(() => {
+  // Current course lesson stats - đếm thực tế số bài học & bài giảng có video
+  const { totalLessonsInSelected, videoLessonsInSelected } = useMemo(() => {
     if (!courseDetail?.chapters) {
-      return { totalLessonsInSelected: 0, publishedLessonsInSelected: 0 };
+      return { totalLessonsInSelected: 0, videoLessonsInSelected: 0 };
     }
     let total = 0;
-    let published = 0;
+    let withVideo = 0;
     for (const ch of courseDetail.chapters) {
       if (ch.lessons) {
         total += ch.lessons.length;
         for (const l of ch.lessons) {
-          if (l.status === 'PUBLISHED') published++;
+          if (l.videoUrl) withVideo++;
         }
       }
     }
-    return { totalLessonsInSelected: total, publishedLessonsInSelected: published };
+    return { totalLessonsInSelected: total, videoLessonsInSelected: withVideo };
   }, [courseDetail]);
 
   // Toggle chapter
@@ -318,13 +310,6 @@ export const AdminContentPage: React.FC = () => {
     });
   }, [courseDetail]);
 
-  // Reset filters
-  const handleResetFilters = useCallback(() => {
-    setSearchKeyword('');
-    setTeacherFilter('ALL');
-    setStatusFilter('ALL');
-  }, []);
-
   // Toggle visibility of course (ACTIVE <-> HIDDEN)
   const handleToggleCourseVisibility = useCallback(async () => {
     if (!courseDetail) return;
@@ -336,20 +321,13 @@ export const AdminContentPage: React.FC = () => {
       await adminService.updateCourse(courseDetail.id, { status: nextStatus });
 
       setCourseDetail((prev) => (prev ? { ...prev, status: nextStatus } : prev));
-      setData((prev) => {
-        if (!prev) return prev;
-        const updated = prev.courses.map((item) => {
-          if (item.id === courseDetail.id) {
-            return {
-              ...item,
-              status: nextStatus,
-              statusText: nextStatus === 'HIDDEN' ? 'Đã ẩn' : 'Đang hoạt động',
-            };
-          }
-          return item;
-        });
-        return { ...prev, courses: updated };
-      });
+      setData((prev) =>
+        adminService.applyCourseVisibilityPatch(
+          prev,
+          courseDetail.id,
+          nextStatus,
+        ),
+      );
 
       toast.success(
         nextStatus === 'ACTIVE'
@@ -513,17 +491,6 @@ export const AdminContentPage: React.FC = () => {
                 defaultValue="ALL"
                 className="tku-content-custom-select"
               />
-
-              {(searchKeyword || teacherFilter !== 'ALL' || statusFilter !== 'ALL') && (
-                <button
-                  type="button"
-                  className="tku-content-reset-btn"
-                  onClick={handleResetFilters}
-                >
-                  <RotateCw size={13} />
-                  <span>Đặt lại</span>
-                </button>
-              )}
             </div>
 
             {/* 5. Master - Detail Layout (Tỷ lệ học thuật tối giản) */}
@@ -579,10 +546,10 @@ export const AdminContentPage: React.FC = () => {
                                 {c.lessonCount} bài • {c.studentCount} học viên
                               </span>
                               <span
-                                className={`tku-dot-badge ${
+                                className={`tku-content-course-status-text ${
                                   c.status === 'ACTIVE'
-                                    ? 'tku-dot-badge--active'
-                                    : 'tku-dot-badge--hidden'
+                                    ? 'tku-content-course-status-text--active'
+                                    : 'tku-content-course-status-text--hidden'
                                 }`}
                               >
                                 <span className="tku-dot-badge__circle" />
@@ -668,21 +635,37 @@ export const AdminContentPage: React.FC = () => {
                               {courseDetail.title}
                             </h2>
 
-                            <span className="tku-content-hero-teacher-line">
-                              <UserCheck size={14} color="#1d68f2" />
-                              <span>Giảng viên:</span>
-                              <strong>
-                                {courseDetail.teacher?.fullName || 'Chưa phân công'}
-                              </strong>
+                            <div className="tku-content-hero-meta-bar">
+                              <span className="tku-content-hero-meta-item">
+                                <UserCheck size={14} color="#1d68f2" />
+                                <span>Giảng viên:</span>
+                                <strong>
+                                  {courseDetail.teacher?.fullName || 'Chưa phân công'}
+                                </strong>
+                              </span>
                               <span className="tku-content-meta-bullet">•</span>
-                              <Users size={13} color="#64748b" />
-                              <span>{courseDetail._count?.enrollments || 0} học viên</span>
-                            </span>
+                              <span className="tku-content-hero-meta-item">
+                                <Users size={13} color="#64748b" />
+                                <span>{courseDetail._count?.enrollments || 0} học viên</span>
+                              </span>
+                              <span className="tku-content-meta-bullet">•</span>
+                              <span className="tku-content-hero-meta-item">
+                                <BookOpen size={13} color="#64748b" />
+                                <span>{courseDetail.chapters?.length || 0} chương / {totalLessonsInSelected} bài</span>
+                              </span>
+                            </div>
                           </div>
                         </div>
 
                         {/* Action buttons */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <div className="tku-content-hero-actions">
+                          <Link
+                            to={`/admin/courses/${courseDetail.id}`}
+                            className="tku-content-detail-link-btn"
+                          >
+                            <span>Chi tiết khóa học</span>
+                            <ArrowUpRight size={14} />
+                          </Link>
                           <button
                             type="button"
                             className={`tku-content-action-btn ${
@@ -695,12 +678,12 @@ export const AdminContentPage: React.FC = () => {
                             {courseDetail.status === 'ACTIVE' ? (
                               <>
                                 <EyeOff size={15} />
-                                <span>Ẩn nội dung khóa học</span>
+                                <span>Ẩn nội dung</span>
                               </>
                             ) : (
                               <>
                                 <Eye size={15} />
-                                <span>Hiện nội dung khóa học</span>
+                                <span>Hiện nội dung</span>
                               </>
                             )}
                           </button>
@@ -716,8 +699,8 @@ export const AdminContentPage: React.FC = () => {
                           <h3 className="tku-content-curriculum-title">
                             Cấu trúc giáo trình
                           </h3>
-                          <span className="tku-content-curriculum-summary">
-                            {courseDetail.chapters?.length || 0} chương • {totalLessonsInSelected} bài học ({publishedLessonsInSelected} đã xuất bản)
+                          <span className="tku-content-curriculum-subtitle">
+                            {courseDetail.chapters?.length || 0} chương • {totalLessonsInSelected} bài học ({videoLessonsInSelected} bài có video)
                           </span>
                         </div>
 
@@ -814,11 +797,15 @@ export const AdminContentPage: React.FC = () => {
                                           </div>
 
                                           <div className="tku-content-lesson-right">
-                                            {lesson.videoUrl && (
-                                              <span className="tku-content-type-badge tku-content-type-badge--video">
-                                                Video
-                                              </span>
-                                            )}
+                                            <span
+                                              className={`tku-content-type-badge ${
+                                                lesson.videoUrl
+                                                  ? 'tku-content-type-badge--video'
+                                                  : 'tku-content-type-badge--doc'
+                                              }`}
+                                            >
+                                              {lesson.videoUrl ? 'Video' : 'Bài đọc'}
+                                            </span>
 
                                             <button
                                               type="button"

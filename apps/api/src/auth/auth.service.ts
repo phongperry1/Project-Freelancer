@@ -1613,10 +1613,22 @@ export class AuthService {
         },
         select: {
           userId: true,
+          user: {
+            select: {
+              status: true,
+            },
+          },
         },
       });
 
       if (device && device.userId === payload.sub) {
+        if (device.user.status !== 'ACTIVE') {
+          return {
+            valid: false,
+            code: 'UNAUTHORIZED',
+            message: 'Tài khoản của bạn đã bị tạm khóa. Vui lòng liên hệ quản trị viên.',
+          };
+        }
         return { valid: true };
       }
 

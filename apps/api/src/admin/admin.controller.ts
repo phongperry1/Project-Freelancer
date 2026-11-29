@@ -106,7 +106,11 @@ export class AdminController {
 
   @Post('courses/upload-thumbnail')
   @HttpCode(HttpStatus.OK)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Tải lên ảnh bìa khóa học lên Cloudinary',
