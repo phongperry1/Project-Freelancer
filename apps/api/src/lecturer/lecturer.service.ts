@@ -5,7 +5,21 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { AssessmentType, QuestionType } from '../generated/prisma/enums.js';
+
+export interface AssessmentAssignSettings {
+  targetType: 'ALL' | 'CUSTOM';
+  selectedStudentIds: string[];
+  startDate?: string | null;
+  dueDate?: string | null;
+  durationMinutes?: number | null;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  showScoreImmediately: boolean;
+  showSolution: 'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER';
+  maxAttempts: number;
+}
 
 export interface AssessmentOptionItem {
   id?: string;
@@ -46,6 +60,7 @@ export interface LecturerAssessmentItem {
   createdAt: string;
   updatedAt: string;
   questions?: AssessmentQuestionItem[];
+  assignSettings?: AssessmentAssignSettings | null;
 }
 
 export interface CreateAssessmentDto {
@@ -57,6 +72,7 @@ export interface CreateAssessmentDto {
   startDate?: string | null;
   dueDate?: string | null;
   questions?: AssessmentQuestionItem[];
+  assignSettings?: AssessmentAssignSettings | null;
   notifyStudents?: boolean;
   targetStudentIds?: string[];
 }
@@ -70,6 +86,7 @@ export interface UpdateAssessmentDto {
   startDate?: string | null;
   dueDate?: string | null;
   questions?: AssessmentQuestionItem[];
+  assignSettings?: AssessmentAssignSettings | null;
   notifyStudents?: boolean;
   targetStudentIds?: string[];
 }
@@ -217,11 +234,113 @@ export interface StudentProgressDetailResponse {
   };
   chapters: ChapterProgressItem[];
   assessments: AssessmentProgressItem[];
+  teacherNote: string;
 }
 
 @Injectable()
 export class LecturerService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private normalizeAssignSettings(raw: unknown): AssessmentAssignSettings | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return null;
+    }
+    const obj = raw as Record<string, unknown>;
+    const showSolution =
+      obj.showSolution === 'AFTER_DEADLINE' || obj.showSolution === 'NEVER'
+        ? obj.showSolution
+        : 'IMMEDIATELY';
+    const rawAttempts = Number(obj.maxAttempts);
+    const maxAttempts =
+      Number.isFinite(rawAttempts) && rawAttempts >= 1
+        ? Math.floor(rawAttempts)
+        : 1;
+
+    return {
+      targetType: obj.targetType === 'CUSTOM' ? 'CUSTOM' : 'ALL',
+      selectedStudentIds: Array.isArray(obj.selectedStudentIds)
+        ? obj.selectedStudentIds.filter((id): id is string => typeof id === 'string')
+        : [],
+      startDate: typeof obj.startDate === 'string' ? obj.startDate : null,
+      dueDate: typeof obj.dueDate === 'string' ? obj.dueDate : null,
+      durationMinutes:
+        typeof obj.durationMinutes === 'number' ? obj.durationMinutes : null,
+      shuffleQuestions:
+        typeof obj.shuffleQuestions === 'boolean' ? obj.shuffleQuestions : true,
+      shuffleOptions:
+        typeof obj.shuffleOptions === 'boolean' ? obj.shuffleOptions : true,
+      showScoreImmediately:
+        typeof obj.showScoreImmediately === 'boolean'
+          ? obj.showScoreImmediately
+          : true,
+      showSolution,
+      maxAttempts,
+    };
+  }
+
+  private parseSelectedOptionIds(
+    selectedOptionId?: string | null,
+    answerText?: string | null,
+    questionType?: QuestionType,
+  ): string[] {
+    if (questionType === QuestionType.MULTIPLE_CHOICE && answerText) {
+      try {
+        const parsed = JSON.parse(answerText) as unknown;
+        if (Array.isArray(parsed)) {
+          return Array.from(
+            new Set(parsed.filter((id): id is string => typeof id === 'string')),
+          );
+        }
+      } catch {
+        // Fallback to single selectedOptionId
+      }
+    }
+    return selectedOptionId ? [selectedOptionId] : [];
+  }
+
+  private toPrismaAssignSettings(
+    settings: AssessmentAssignSettings | null,
+  ): Prisma.InputJsonValue | typeof Prisma.JsonNull {
+    return settings === null
+      ? Prisma.JsonNull
+      : (settings as unknown as Prisma.InputJsonValue);
+  }
+
+  private resolveAssignedStudentsCount(
+    enrolledCount: number,
+    assignSettings: AssessmentAssignSettings | null,
+  ): number {
+    if (
+      assignSettings?.targetType === 'CUSTOM' &&
+      assignSettings.selectedStudentIds.length > 0
+    ) {
+      return assignSettings.selectedStudentIds.length;
+    }
+    return enrolledCount;
+  }
+
+  private buildQuestionCreateFields(
+    q: AssessmentQuestionItem,
+    sortOrder: number,
+  ) {
+    return {
+      content: q.content || '',
+      type: q.type || QuestionType.SINGLE_CHOICE,
+      score: Number(q.score) || 1,
+      sortOrder,
+      solutionText: q.solutionText || null,
+      solutionFileUrl: q.solutionFileUrl || null,
+      options: q.options?.length
+        ? {
+            create: q.options.map((opt, optIdx) => ({
+              content: opt.content || '',
+              isCorrect: Boolean(opt.isCorrect),
+              sortOrder: opt.sortOrder ?? optIdx + 1,
+            })),
+          }
+        : undefined,
+    };
+  }
 
   private formatDate(date: Date): string {
     const d = String(date.getDate()).padStart(2, '0');
@@ -939,6 +1058,55 @@ export class LecturerService {
       },
       chapters: chapterList,
       assessments: assessmentList,
+      teacherNote: enrollment?.teacherNote || '',
+    };
+  }
+
+  async saveStudentProgressNote(
+    userId: string,
+    studentId: string,
+    courseId: string,
+    note: string,
+    role?: string,
+  ): Promise<{ success: boolean; teacherNote: string }> {
+    if (!studentId?.trim() || !courseId?.trim()) {
+      throw new BadRequestException('Thiếu thông tin học sinh hoặc khóa học.');
+    }
+
+    const course = await this.prisma.course.findUnique({
+      where: { id: courseId },
+      select: { id: true, teacherId: true },
+    });
+    if (!course) {
+      throw new NotFoundException('Không tìm thấy khóa học.');
+    }
+    if (role !== 'ADMIN' && course.teacherId !== userId) {
+      throw new ForbiddenException(
+        'Bạn không có quyền ghi chú học sinh trong khóa học này.',
+      );
+    }
+
+    const enrollment = await this.prisma.courseEnrollment.findUnique({
+      where: {
+        courseId_studentId: { courseId, studentId },
+      },
+      select: { courseId: true },
+    });
+    if (!enrollment) {
+      throw new NotFoundException('Học sinh chưa ghi danh khóa học này.');
+    }
+
+    const trimmedNote = (note || '').trim();
+    await this.prisma.courseEnrollment.update({
+      where: {
+        courseId_studentId: { courseId, studentId },
+      },
+      data: { teacherNote: trimmedNote || null },
+    });
+
+    return {
+      success: true,
+      teacherNote: trimmedNote,
     };
   }
 
@@ -1222,6 +1390,8 @@ export class LecturerService {
           a.questions.reduce((sum, q) => sum + (q.score || 0), 0) * 100,
         ) / 100;
 
+      const assignSettings = this.normalizeAssignSettings(a.assignSettings);
+
       return {
         id: a.id,
         title: a.title,
@@ -1238,10 +1408,14 @@ export class LecturerService {
         statusText,
         totalScore,
         questionCount: a.questions.length,
-        assignedStudentsCount: a.course._count.enrollments,
+        assignedStudentsCount: this.resolveAssignedStudentsCount(
+          a.course._count.enrollments,
+          assignSettings,
+        ),
         submittedCount: a._count.submissions,
         createdAt: a.createdAt.toISOString(),
         updatedAt: a.updatedAt.toISOString(),
+        assignSettings,
       };
     });
   }
@@ -1300,6 +1474,8 @@ export class LecturerService {
         a.questions.reduce((sum, q) => sum + (q.score || 0), 0) * 100,
       ) / 100;
 
+    const assignSettings = this.normalizeAssignSettings(a.assignSettings);
+
     return {
       id: a.id,
       title: a.title,
@@ -1316,10 +1492,14 @@ export class LecturerService {
       statusText,
       totalScore,
       questionCount: a.questions.length,
-      assignedStudentsCount: a.course._count.enrollments,
+      assignedStudentsCount: this.resolveAssignedStudentsCount(
+        a.course._count.enrollments,
+        assignSettings,
+      ),
       submittedCount: a._count.submissions,
       createdAt: a.createdAt.toISOString(),
       updatedAt: a.updatedAt.toISOString(),
+      assignSettings,
       questions: a.questions.map((q) => ({
         id: q.id,
         content: q.content,
@@ -1425,10 +1605,23 @@ export class LecturerService {
       a.startDate,
       a.dueDate,
     );
-    const totalScore =
+    const assignSettings = this.normalizeAssignSettings(a.assignSettings);
+    const rawTotalScore =
       Math.round(
-        a.questions.reduce((sum, q) => sum + (q.score || 0), 0) * 100,
+        a.questions.reduce((sum, q) => sum + (q.score > 0 ? q.score : 1), 0) * 100,
       ) / 100;
+    const scaleTotalScore = 10;
+
+    const enrolledStudentsRaw = a.course.enrollments.map((en) => en.student);
+    const targetStudentIdSet =
+      assignSettings?.targetType === 'CUSTOM' &&
+      assignSettings.selectedStudentIds.length > 0
+        ? new Set(assignSettings.selectedStudentIds)
+        : null;
+
+    const enrolledStudents = targetStudentIdSet
+      ? enrolledStudentsRaw.filter((st) => targetStudentIdSet.has(st.id))
+      : enrolledStudentsRaw;
 
     const mappedAssessment: LecturerAssessmentItem = {
       id: a.id,
@@ -1444,12 +1637,13 @@ export class LecturerService {
       dueDate: a.dueDate ? a.dueDate.toISOString() : null,
       status,
       statusText,
-      totalScore,
+      totalScore: rawTotalScore,
       questionCount: a.questions.length,
-      assignedStudentsCount: a.course.enrollments.length,
+      assignedStudentsCount: enrolledStudents.length,
       submittedCount: a.submissions.length,
       createdAt: a.createdAt.toISOString(),
       updatedAt: a.updatedAt.toISOString(),
+      assignSettings,
       questions: a.questions.map((q) => ({
         id: q.id,
         content: q.content,
@@ -1475,7 +1669,6 @@ export class LecturerService {
       }
     }
 
-    const enrolledStudents = a.course.enrollments.map((en) => en.student);
     const allStudentIds = new Set<string>();
     const studentList: Array<{ id: string; fullName: string; email: string; avatarUrl?: string | null }> = [];
 
@@ -1503,7 +1696,7 @@ export class LecturerService {
           avatarUrl: student.avatarUrl,
           attemptNumber: 0,
           score: 0,
-          totalScore,
+          totalScore: scaleTotalScore,
           percentage: 0,
           correctCount: 0,
           totalQuestions: a.questions.length,
@@ -1523,39 +1716,92 @@ export class LecturerService {
 
       const answers = a.questions.map((q, qIdx) => {
         const studentAns = studentAnsMap.get(q.id);
-        const correctOpt = q.options.find((opt) => opt.isCorrect);
-        const isCorrect = studentAns?.selectedOption?.isCorrect ?? false;
+        const qWeight = q.score > 0 ? q.score : 1;
+
+        let selectedOptionId: string | null = studentAns?.selectedOptionId || null;
+        let selectedOptionContent: string | null = null;
+        let correctOptionId: string | null = null;
+        let correctOptionContent: string | null = null;
+        let isCorrect = false;
         const scoreAwarded =
           studentAns?.score !== null && studentAns?.score !== undefined
             ? studentAns.score
-            : isCorrect
-            ? q.score
             : 0;
+
+        if (q.type === QuestionType.TEXT) {
+          selectedOptionContent = studentAns?.answerText?.trim() || null;
+          correctOptionContent = q.options[0]?.content?.trim() || null;
+          isCorrect = scoreAwarded >= qWeight - 0.001;
+        } else if (q.type === QuestionType.MULTIPLE_CHOICE) {
+          const correctOpts = q.options.filter((opt) => opt.isCorrect);
+          correctOptionId = correctOpts[0]?.id || null;
+          correctOptionContent =
+            correctOpts.length > 0
+              ? correctOpts.map((opt) => opt.content).join(', ')
+              : null;
+
+          const selectedIds = this.parseSelectedOptionIds(
+            studentAns?.selectedOptionId,
+            studentAns?.answerText,
+            q.type,
+          );
+          const selectedOpts = q.options.filter((opt) =>
+            selectedIds.includes(opt.id),
+          );
+          selectedOptionId = selectedIds[0] || null;
+          selectedOptionContent =
+            selectedOpts.length > 0
+              ? selectedOpts.map((opt) => opt.content).join(', ')
+              : null;
+
+          isCorrect =
+            correctOpts.length > 0 &&
+            selectedOpts.length === correctOpts.length &&
+            correctOpts.every((opt) => selectedIds.includes(opt.id));
+        } else {
+          const correctOpt = q.options.find((opt) => opt.isCorrect);
+          correctOptionId = correctOpt?.id || null;
+          correctOptionContent = correctOpt?.content || null;
+          selectedOptionContent = studentAns?.selectedOption?.content || null;
+          isCorrect = studentAns?.selectedOption?.isCorrect ?? false;
+        }
 
         return {
           questionId: q.id,
           questionNumber: qIdx + 1,
           questionContent: q.content,
-          selectedOptionId: studentAns?.selectedOptionId || null,
-          selectedOptionContent:
-            studentAns?.selectedOption?.content || studentAns?.answerText || null,
-          correctOptionId: correctOpt?.id || null,
-          correctOptionContent: correctOpt?.content || null,
+          questionType: q.type,
+          selectedOptionId,
+          selectedOptionContent,
+          correctOptionId,
+          correctOptionContent,
           isCorrect,
-          scoreAwarded,
-          questionScore: q.score,
+          scoreAwarded:
+            studentAns?.score !== null && studentAns?.score !== undefined
+              ? studentAns.score
+              : isCorrect
+                ? qWeight
+                : 0,
+          questionScore: qWeight,
           solutionText: q.solutionText || null,
         };
       });
 
       const correctCount = answers.filter((ans) => ans.isCorrect).length;
+      const earnedRaw = answers.reduce((sum, ans) => sum + ans.scoreAwarded, 0);
+      const fallbackScore10 =
+        rawTotalScore > 0
+          ? Math.round((earnedRaw / rawTotalScore) * 10 * 10) / 10
+          : 0;
       const finalScore =
         sub.score !== null && sub.score !== undefined
           ? sub.score
-          : answers.reduce((sum, ans) => sum + ans.scoreAwarded, 0);
+          : fallbackScore10;
       const roundedScore = Math.round(finalScore * 10) / 10;
-      const percentage =
-        totalScore > 0 ? Math.round((roundedScore / totalScore) * 100) : 0;
+      const percentage = Math.min(
+        100,
+        Math.max(0, Math.round((roundedScore / scaleTotalScore) * 100)),
+      );
 
       let gradeTier: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'AVERAGE' | 'WEAK';
       let gradeTierText: string;
@@ -1589,7 +1835,7 @@ export class LecturerService {
         avatarUrl: student.avatarUrl,
         attemptNumber: sub.attemptNumber,
         score: roundedScore,
-        totalScore,
+        totalScore: scaleTotalScore,
         percentage,
         correctCount,
         totalQuestions: a.questions.length,
@@ -1809,25 +2055,14 @@ export class LecturerService {
           : null,
         startDate: data.startDate ? new Date(data.startDate) : null,
         dueDate: data.dueDate ? new Date(data.dueDate) : null,
+        ...(data.assignSettings !== undefined
+          ? { assignSettings: this.toPrismaAssignSettings(data.assignSettings) }
+          : {}),
         questions: data.questions?.length
           ? {
-              create: data.questions.map((q, qIdx) => ({
-                content: q.content || '',
-                type: q.type || QuestionType.SINGLE_CHOICE,
-                score: Number(q.score) || 1,
-                sortOrder: q.sortOrder ?? qIdx + 1,
-                solutionText: q.solutionText || null,
-                solutionFileUrl: q.solutionFileUrl || null,
-                options: q.options?.length
-                  ? {
-                      create: q.options.map((opt, optIdx) => ({
-                        content: opt.content || '',
-                        isCorrect: Boolean(opt.isCorrect),
-                        sortOrder: opt.sortOrder ?? optIdx + 1,
-                      })),
-                    }
-                  : undefined,
-              })),
+              create: data.questions.map((q, qIdx) =>
+                this.buildQuestionCreateFields(q, q.sortOrder ?? qIdx + 1),
+              ),
             }
           : undefined,
       },
@@ -1854,7 +2089,15 @@ export class LecturerService {
   ): Promise<LecturerAssessmentItem> {
     const existing = await this.prisma.assessment.findUnique({
       where: { id: assessmentId },
-      include: { course: true },
+      include: {
+        course: true,
+        questions: {
+          include: { options: true },
+        },
+        _count: {
+          select: { submissions: true },
+        },
+      },
     });
     if (!existing) {
       throw new NotFoundException('Không tìm thấy bài tập hoặc bài kiểm tra.');
@@ -1876,6 +2119,8 @@ export class LecturerService {
         );
       }
     }
+
+    const hasSubmissions = existing._count.submissions > 0;
 
     await this.prisma.$transaction(async (tx) => {
       await tx.assessment.update({
@@ -1902,36 +2147,150 @@ export class LecturerService {
           ...(data.dueDate !== undefined
             ? { dueDate: data.dueDate ? new Date(data.dueDate) : null }
             : {}),
+          ...(data.assignSettings !== undefined
+            ? { assignSettings: this.toPrismaAssignSettings(data.assignSettings) }
+            : {}),
         },
       });
 
       if (data.questions !== undefined) {
-        await tx.question.deleteMany({
-          where: { assessmentId },
-        });
+        if (!hasSubmissions) {
+          await tx.question.deleteMany({
+            where: { assessmentId },
+          });
 
-        for (let qIdx = 0; qIdx < data.questions.length; qIdx++) {
-          const q = data.questions[qIdx];
-          await tx.question.create({
-            data: {
-              assessmentId,
-              content: q.content || '',
-              type: q.type || QuestionType.SINGLE_CHOICE,
-              score: Number(q.score) || 1,
-              sortOrder: qIdx + 1,
-              solutionText: q.solutionText || null,
-              solutionFileUrl: q.solutionFileUrl || null,
-              options: q.options?.length
-                ? {
-                    create: q.options.map((opt, optIdx) => ({
+          for (let qIdx = 0; qIdx < data.questions.length; qIdx++) {
+            await tx.question.create({
+              data: {
+                assessmentId,
+                ...this.buildQuestionCreateFields(data.questions[qIdx], qIdx + 1),
+              },
+            });
+          }
+        } else {
+          // Bảo toàn ID câu hỏi và đáp án để tránh onDelete: Cascade làm mất SubmissionAnswer
+          const existingQMap = new Map(existing.questions.map((q) => [q.id, q]));
+          const matchedExistingIds = new Set(
+            data.questions
+              .map((q) => q.id)
+              .filter((id): id is string => Boolean(id && existingQMap.has(id))),
+          );
+
+          if (matchedExistingIds.size < existing.questions.length) {
+            throw new BadRequestException(
+              'Bài kiểm tra đã có học sinh nộp bài, không thể xóa câu hỏi hiện có để bảo toàn dữ liệu bài làm.',
+            );
+          }
+
+          const allRemovedOptIds: string[] = [];
+          for (let qIdx = 0; qIdx < data.questions.length; qIdx++) {
+            const q = data.questions[qIdx];
+            const existingQ = q.id ? existingQMap.get(q.id) : undefined;
+            if (!existingQ) continue;
+
+            const incomingType = q.type || existingQ.type;
+            if (incomingType !== existingQ.type) {
+              throw new BadRequestException(
+                `Câu ${qIdx + 1} đã có học sinh nộp bài, không thể thay đổi loại câu hỏi.`,
+              );
+            }
+
+            const matchedOptIdSet = new Set(
+              (q.options || [])
+                .map((opt) => opt.id)
+                .filter((id): id is string => Boolean(id)),
+            );
+            for (const opt of existingQ.options) {
+              if (!matchedOptIdSet.has(opt.id)) {
+                allRemovedOptIds.push(opt.id);
+              }
+            }
+          }
+
+          if (allRemovedOptIds.length > 0) {
+            const usedOptions = await tx.submissionAnswer.findMany({
+              where: {
+                submission: { assessmentId },
+                selectedOptionId: { in: allRemovedOptIds },
+              },
+              select: { selectedOptionId: true },
+              distinct: ['selectedOptionId'],
+            });
+            if (usedOptions.length > 0) {
+              throw new BadRequestException(
+                'Có lựa chọn đã được học sinh chọn khi nộp bài, không thể xóa.',
+              );
+            }
+            await tx.questionOption.deleteMany({
+              where: { id: { in: allRemovedOptIds } },
+            });
+          }
+
+          const existingQuestionIds = existing.questions.map((q) => q.id);
+          if (existingQuestionIds.length > 0) {
+            await tx.question.updateMany({
+              where: { assessmentId },
+              data: { sortOrder: { increment: 10000 } },
+            });
+            await tx.questionOption.updateMany({
+              where: { questionId: { in: existingQuestionIds } },
+              data: { sortOrder: { increment: 10000 } },
+            });
+          }
+
+          for (let qIdx = 0; qIdx < data.questions.length; qIdx++) {
+            const q = data.questions[qIdx];
+            const existingQ = q.id ? existingQMap.get(q.id) : undefined;
+
+            if (existingQ) {
+              await tx.question.update({
+                where: { id: existingQ.id },
+                data: {
+                  content: q.content || '',
+                  score: Number(q.score) || 1,
+                  sortOrder: qIdx + 1,
+                  solutionText: q.solutionText || null,
+                  solutionFileUrl: q.solutionFileUrl || null,
+                },
+              });
+
+              const incomingOpts = q.options || [];
+              const existingOptMap = new Map(
+                existingQ.options.map((opt) => [opt.id, opt]),
+              );
+
+              for (let optIdx = 0; optIdx < incomingOpts.length; optIdx++) {
+                const opt = incomingOpts[optIdx];
+                const existingOpt = opt.id ? existingOptMap.get(opt.id) : undefined;
+                if (existingOpt) {
+                  await tx.questionOption.update({
+                    where: { id: existingOpt.id },
+                    data: {
                       content: opt.content || '',
                       isCorrect: Boolean(opt.isCorrect),
                       sortOrder: optIdx + 1,
-                    })),
-                  }
-                : undefined,
-            },
-          });
+                    },
+                  });
+                } else {
+                  await tx.questionOption.create({
+                    data: {
+                      questionId: existingQ.id,
+                      content: opt.content || '',
+                      isCorrect: Boolean(opt.isCorrect),
+                      sortOrder: optIdx + 1,
+                    },
+                  });
+                }
+              }
+            } else {
+              await tx.question.create({
+                data: {
+                  assessmentId,
+                  ...this.buildQuestionCreateFields(q, qIdx + 1),
+                },
+              });
+            }
+          }
         }
       }
     });
@@ -2354,6 +2713,138 @@ export class LecturerService {
       success: true,
       submissionId: updated.id,
       feedback: updated.feedback,
+    };
+  }
+
+  /**
+   * Chấm điểm thủ công câu tự luận (TEXT) và cập nhật tổng điểm thang 10 + nhận xét
+   */
+  async gradeSubmission(
+    userId: string,
+    submissionId: string,
+    payload: {
+      grades?: Array<{ questionId: string; score: number }>;
+      feedback?: string;
+    },
+    role?: string,
+  ) {
+    const submission = await this.prisma.assessmentSubmission.findUnique({
+      where: { id: submissionId },
+      include: {
+        assessment: {
+          include: {
+            course: { select: { id: true, title: true, teacherId: true } },
+            questions: { select: { id: true, score: true, type: true } },
+          },
+        },
+        answers: {
+          select: { id: true, questionId: true, score: true },
+        },
+      },
+    });
+
+    if (!submission) {
+      throw new NotFoundException('Không tìm thấy bài nộp của học sinh.');
+    }
+
+    if (role !== 'ADMIN' && submission.assessment.course.teacherId !== userId) {
+      throw new ForbiddenException('Bạn không có quyền chấm điểm bài nộp này.');
+    }
+
+    const questionWeightMap = new Map(
+      submission.assessment.questions.map((q) => [
+        q.id,
+        q.score > 0 ? q.score : 1,
+      ]),
+    );
+    const totalRawPossibleScore = submission.assessment.questions.reduce(
+      (sum, q) => sum + (q.score > 0 ? q.score : 1),
+      0,
+    );
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (Array.isArray(payload.grades)) {
+        for (const item of payload.grades) {
+          const maxScore = questionWeightMap.get(item?.questionId);
+          if (maxScore === undefined) continue;
+          const numericScore = Number(item.score);
+          if (!Number.isFinite(numericScore)) continue;
+          const clampedScore = Math.round(
+            Math.min(maxScore, Math.max(0, numericScore)) * 100,
+          ) / 100;
+
+          await tx.submissionAnswer.upsert({
+            where: {
+              submissionId_questionId: {
+                submissionId,
+                questionId: item.questionId,
+              },
+            },
+            create: {
+              submissionId,
+              questionId: item.questionId,
+              score: clampedScore,
+            },
+            update: {
+              score: clampedScore,
+            },
+          });
+        }
+      }
+
+      const refreshedAnswers = await tx.submissionAnswer.findMany({
+        where: { submissionId },
+        select: { score: true },
+      });
+      const earnedRaw = refreshedAnswers.reduce(
+        (sum, ans) => sum + (ans.score ?? 0),
+        0,
+      );
+      const recalculatedScore10 =
+        totalRawPossibleScore > 0
+          ? Math.round((earnedRaw / totalRawPossibleScore) * 10 * 10) / 10
+          : 0;
+
+      const trimmedFeedback =
+        payload.feedback !== undefined ? payload.feedback.trim() : undefined;
+
+      return tx.assessmentSubmission.update({
+        where: { id: submissionId },
+        data: {
+          score: recalculatedScore10,
+          ...(trimmedFeedback !== undefined
+            ? { feedback: trimmedFeedback }
+            : {}),
+        },
+      });
+    });
+
+    try {
+      const feedbackSnippet = updated.feedback?.trim()
+        ? ` Nhận xét: "${
+            updated.feedback.length > 60
+              ? `${updated.feedback.slice(0, 60)}...`
+              : updated.feedback
+          }"`
+        : '';
+      await this.prisma.notification.create({
+        data: {
+          userId: submission.studentId,
+          title: 'Đã chấm điểm bài kiểm tra',
+          content: `Giảng viên đã chấm điểm bài làm "${submission.assessment.title}" của bạn: ${updated.score}/10.${feedbackSnippet}`,
+          targetUrl: `/courses/${submission.assessment.courseId}/exams/${submission.assessment.id}/results/${submission.id}`,
+          isRead: false,
+        },
+      });
+    } catch {
+      // Bỏ qua lỗi gửi thông báo để không gián đoạn việc lưu điểm
+    }
+
+    return {
+      success: true,
+      submissionId: updated.id,
+      score: updated.score,
+      feedback: updated.feedback || '',
     };
   }
 }

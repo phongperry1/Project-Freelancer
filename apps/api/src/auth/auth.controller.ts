@@ -417,8 +417,9 @@ export class AuthController {
   })
   async checkSession(
     @Headers('authorization') authorization?: string,
+    @Headers('x-device-id') deviceId?: string,
   ): Promise<{ valid: boolean; code?: string; message?: string }> {
-    return this.authService.checkSession(authorization);
+    return this.authService.checkSession(authorization, deviceId);
   }
 
   @Public()

@@ -181,6 +181,7 @@ model CourseEnrollment {
   enrolledAt      DateTime  @default(now()) @db.Timestamptz(6)
   completedAt     DateTime? @db.Timestamptz(6)
   progressPercent Int       @default(0)
+  teacherNote     String?   @db.Text
 
   course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
   student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -289,6 +290,7 @@ model Assessment {
   durationMinutes Int?
   startDate       DateTime?      @db.Timestamptz(6)
   dueDate         DateTime?      @db.Timestamptz(6)
+  assignSettings  Json?
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)

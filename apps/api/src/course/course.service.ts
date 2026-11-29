@@ -145,8 +145,13 @@ export class CourseService {
           },
         },
         chapters: {
+          orderBy: {
+            sortOrder: 'asc',
+          },
           select: {
             id: true,
+            title: true,
+            sortOrder: true,
             _count: {
               select: { lessons: true },
             },
@@ -190,6 +195,12 @@ export class CourseService {
         lessonCount,
         grade,
         isEnrolled: studentId ? enrolledCourseIds.has(c.id) : false,
+        chapters: c.chapters.map((ch) => ({
+          id: ch.id,
+          title: ch.title,
+          sortOrder: ch.sortOrder,
+          lessonCount: ch._count.lessons,
+        })),
       };
     });
 
@@ -220,57 +231,84 @@ export class CourseService {
       search?: string;
     },
   ) {
-    let enrolledCourseIds = new Set<string>();
-    if (studentId) {
-      const myEnrollments = await this.prisma.courseEnrollment.findMany({
-        where: { studentId },
-        select: { courseId: true },
-      });
-      enrolledCourseIds = new Set(myEnrollments.map((e) => e.courseId));
-    }
-
-    // Lấy danh sách khóa học ACTIVE (tối ưu: chỉ lấy các trường cần thiết, bỏ _count không dùng)
-    const courses = await this.prisma.course.findMany({
-      where: {
-        status: 'ACTIVE',
-        ...(query?.courseId ? { id: query.courseId } : {}),
-        ...(query?.grade && query.grade !== 'all' ? { grade: query.grade } : {}),
-      },
-      include: {
-        teacher: {
-          select: { id: true, fullName: true, avatarUrl: true },
-        },
-        chapters: {
-          orderBy: { sortOrder: 'asc' },
-          include: {
-            lessons: {
+    const [myEnrollments, courses, lessonsWithContentRows, recentProgress] =
+      await Promise.all([
+        studentId
+          ? this.prisma.courseEnrollment.findMany({
+              where: { studentId },
+              select: { courseId: true },
+            })
+          : Promise.resolve([]),
+        this.prisma.course.findMany({
+          where: {
+            status: 'ACTIVE',
+            ...(query?.courseId ? { id: query.courseId } : {}),
+            ...(query?.grade && query.grade !== 'all'
+              ? { grade: query.grade }
+              : {}),
+          },
+          select: {
+            id: true,
+            title: true,
+            grade: true,
+            description: true,
+            teacher: {
+              select: { id: true, fullName: true, avatarUrl: true },
+            },
+            chapters: {
               orderBy: { sortOrder: 'asc' },
               select: {
                 id: true,
                 title: true,
                 sortOrder: true,
-                videoUrl: true,
-                chapterId: true,
-                content: true,
-                progresses: studentId
-                  ? {
-                      where: { studentId },
-                      take: 1,
-                      select: {
-                        isCompleted: true,
-                        progressPercent: true,
-                        lastPosition: true,
-                        updatedAt: true,
-                      },
-                    }
-                  : false,
+                lessons: {
+                  orderBy: { sortOrder: 'asc' },
+                  select: {
+                    id: true,
+                    title: true,
+                    sortOrder: true,
+                    videoUrl: true,
+                    chapterId: true,
+                    progresses: studentId
+                      ? {
+                          where: { studentId },
+                          take: 1,
+                          select: {
+                            isCompleted: true,
+                            progressPercent: true,
+                            lastPosition: true,
+                            updatedAt: true,
+                          },
+                        }
+                      : false,
+                  },
+                },
               },
             },
           },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+          orderBy: { createdAt: 'desc' },
+        }),
+        this.prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "Lesson"
+          WHERE "content" IS NOT NULL AND length(trim("content")) > 0
+        `,
+        studentId
+          ? this.prisma.lessonProgress.findFirst({
+              where: {
+                studentId,
+                progressPercent: { gt: 0, lt: 100 },
+                isCompleted: false,
+              },
+              orderBy: { updatedAt: 'desc' },
+              select: { lessonId: true },
+            })
+          : Promise.resolve(null),
+      ]);
+
+    const enrolledCourseIds = new Set(myEnrollments.map((e) => e.courseId));
+    const lessonsWithContentSet = new Set(
+      lessonsWithContentRows.map((row) => row.id),
+    );
 
     const allLessons: FlattenedLesson[] = [];
     const enrolledCoursesList: Array<{
@@ -332,7 +370,7 @@ export class CourseService {
             teacher: c.teacher,
             hasVideo: Boolean(les.videoUrl),
             videoUrl: les.videoUrl,
-            hasContent: Boolean(les.content),
+            hasContent: lessonsWithContentSet.has(les.id),
             isEnrolled,
             isCompleted,
             progressPercent,
@@ -359,20 +397,10 @@ export class CourseService {
     }
 
     // Tìm bài giảng gần nhất đang học dở (progressPercent > 0 và chưa hoàn thành)
-    let recentLesson: FlattenedLesson | null = null;
-    if (studentId) {
-      const recentProgress = await this.prisma.lessonProgress.findFirst({
-        where: {
-          studentId,
-          progressPercent: { gt: 0, lt: 100 },
-          isCompleted: false,
-        },
-        orderBy: { updatedAt: 'desc' },
-      });
-      if (recentProgress) {
-        recentLesson = allLessons.find((l) => l.id === recentProgress.lessonId) || null;
-      }
-    }
+    const recentLesson: FlattenedLesson | null =
+      recentProgress
+        ? allLessons.find((l) => l.id === recentProgress.lessonId) || null
+        : null;
 
     // Ưu tiên hiển thị bài học thuộc các khóa đã ghi danh lên đầu
     allLessons.sort((a, b) => Number(b.isEnrolled) - Number(a.isEnrolled));
@@ -484,7 +512,6 @@ export class CourseService {
                   select: {
                     id: true,
                     title: true,
-                    description: true,
                     grade: true,
                     teacher: {
                       select: {
@@ -537,13 +564,11 @@ export class CourseService {
         chapterTitle: c.lesson.chapter.title,
         courseId: c.lesson.chapter.course.id,
         courseTitle: c.lesson.chapter.course.title,
-        courseGrade:
-          ['10', '11', '12', 'exam'].includes(c.lesson.chapter.course.grade)
-            ? c.lesson.chapter.course.grade
-            : detectGradeLevel(
-                c.lesson.chapter.course.title,
-                c.lesson.chapter.course.description,
-              ),
+        courseGrade: ['10', '11', '12', 'exam'].includes(
+          c.lesson.chapter.course.grade,
+        )
+          ? c.lesson.chapter.course.grade
+          : detectGradeLevel(c.lesson.chapter.course.title),
         teacher: c.lesson.chapter.course.teacher,
         replyCount: c.replies.length,
         hasTeacherReply,
@@ -1257,29 +1282,103 @@ export class CourseService {
       },
     });
 
-    return assessments.map((a) => {
-      const submissions = a.submissions || [];
-      const bestScore = submissions.reduce<number | null>((max, s) => {
-        if (s.score === null) return max;
-        return max === null ? s.score : Math.max(max, s.score);
-      }, null);
+    return assessments
+      .filter((a) => {
+        const settings = this.parseAssignSettings(a.assignSettings);
+        if (
+          settings?.targetType === 'CUSTOM' &&
+          a.submissions.length === 0 &&
+          !settings.selectedStudentIds.includes(studentId)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .map((a) => {
+        const settings = this.parseAssignSettings(a.assignSettings);
+        const submissions = a.submissions || [];
+        const canShowScore =
+          !settings ||
+          settings.showScoreImmediately ||
+          (a.dueDate ? new Date() >= a.dueDate : false);
+        const bestScore = canShowScore
+          ? submissions.reduce<number | null>((max, s) => {
+              if (s.score === null) return max;
+              return max === null ? s.score : Math.max(max, s.score);
+            }, null)
+          : null;
 
-      return {
-        id: a.id,
-        courseId: a.courseId,
-        lessonId: a.lessonId,
-        lessonTitle: a.lesson?.title || null,
-        title: a.title,
-        type: a.type,
-        durationMinutes: a.durationMinutes,
-        startDate: a.startDate,
-        dueDate: a.dueDate,
-        totalQuestions: a._count.questions,
-        submissionsCount: submissions.length,
-        bestScore,
-        latestSubmission: submissions[0] || null,
-      };
-    });
+        return {
+          id: a.id,
+          courseId: a.courseId,
+          lessonId: a.lessonId,
+          lessonTitle: a.lesson?.title || null,
+          title: a.title,
+          type: a.type,
+          durationMinutes: a.durationMinutes,
+          startDate: a.startDate,
+          dueDate: a.dueDate,
+          totalQuestions: a._count.questions,
+          submissionsCount: submissions.length,
+          maxAttempts: settings?.maxAttempts ?? null,
+          bestScore,
+          latestSubmission: submissions[0]
+            ? {
+                ...submissions[0],
+                score: canShowScore ? submissions[0].score : null,
+              }
+            : null,
+        };
+      });
+  }
+
+  private parseAssignSettings(raw: unknown): {
+    targetType: 'ALL' | 'CUSTOM';
+    selectedStudentIds: string[];
+    shuffleQuestions: boolean;
+    shuffleOptions: boolean;
+    showScoreImmediately: boolean;
+    showSolution: 'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER';
+    maxAttempts: number | null;
+  } | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return null;
+    }
+    const obj = raw as Record<string, unknown>;
+    const rawAttempts = Number(obj.maxAttempts);
+    const maxAttempts =
+      Number.isFinite(rawAttempts) && rawAttempts >= 1 && rawAttempts < 999
+        ? Math.floor(rawAttempts)
+        : null;
+    const showSolution =
+      obj.showSolution === 'AFTER_DEADLINE' || obj.showSolution === 'NEVER'
+        ? obj.showSolution
+        : 'IMMEDIATELY';
+    return {
+      targetType: obj.targetType === 'CUSTOM' ? 'CUSTOM' : 'ALL',
+      selectedStudentIds: Array.isArray(obj.selectedStudentIds)
+        ? obj.selectedStudentIds.filter((id): id is string => typeof id === 'string')
+        : [],
+      shuffleQuestions:
+        typeof obj.shuffleQuestions === 'boolean' ? obj.shuffleQuestions : false,
+      shuffleOptions:
+        typeof obj.shuffleOptions === 'boolean' ? obj.shuffleOptions : false,
+      showScoreImmediately:
+        typeof obj.showScoreImmediately === 'boolean'
+          ? obj.showScoreImmediately
+          : true,
+      showSolution,
+      maxAttempts,
+    };
+  }
+
+  private shuffleItems<T>(items: T[]): T[] {
+    const copy = [...items];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
   }
 
   private validateAssessmentSchedule(
@@ -1351,7 +1450,38 @@ export class CourseService {
       throw new NotFoundException('Đề thi hoặc bài kiểm tra không tồn tại.');
     }
 
+    const assignSettings = this.parseAssignSettings(assessment.assignSettings);
+    if (
+      assignSettings?.targetType === 'CUSTOM' &&
+      !assignSettings.selectedStudentIds.includes(studentId)
+    ) {
+      throw new ForbiddenException(
+        'Bạn không nằm trong danh sách học sinh được giao bài kiểm tra này.',
+      );
+    }
+
+    if (
+      assignSettings?.maxAttempts &&
+      previousSubmissionsCount >= assignSettings.maxAttempts
+    ) {
+      throw new ForbiddenException(
+        `Bạn đã dùng hết ${assignSettings.maxAttempts} lượt làm bài cho bài kiểm tra này.`,
+      );
+    }
+
     this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate);
+
+    let preparedQuestions = assessment.questions.map((q) => ({
+      ...q,
+      options:
+        assignSettings?.shuffleOptions && q.type !== 'TRUE_FALSE' && q.type !== 'TEXT'
+          ? this.shuffleItems(q.options)
+          : q.options,
+    }));
+
+    if (assignSettings?.shuffleQuestions) {
+      preparedQuestions = this.shuffleItems(preparedQuestions);
+    }
 
     return {
       assessment: {
@@ -1368,8 +1498,9 @@ export class CourseService {
         dueDate: assessment.dueDate,
         totalQuestions: assessment.questions.length,
         attemptNumber: previousSubmissionsCount + 1,
+        maxAttempts: assignSettings?.maxAttempts ?? null,
       },
-      questions: assessment.questions,
+      questions: preparedQuestions,
     };
   }
 
@@ -1411,6 +1542,16 @@ export class CourseService {
 
     if (!assessment) {
       throw new NotFoundException('Đề thi không tồn tại trong khóa học này.');
+    }
+
+    const assignSettings = this.parseAssignSettings(assessment.assignSettings);
+    if (
+      assignSettings?.targetType === 'CUSTOM' &&
+      !assignSettings.selectedStudentIds.includes(studentId)
+    ) {
+      throw new ForbiddenException(
+        'Bạn không nằm trong danh sách học sinh được giao bài kiểm tra này.',
+      );
     }
 
     this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate, 30_000);
@@ -1528,6 +1669,18 @@ export class CourseService {
     const now = new Date();
 
     const { submission, nextAttemptNumber } = await this.prisma.$transaction(async (tx) => {
+      const submissionCount = await tx.assessmentSubmission.count({
+        where: { assessmentId, studentId },
+      });
+      if (
+        assignSettings?.maxAttempts &&
+        submissionCount >= assignSettings.maxAttempts
+      ) {
+        throw new ForbiddenException(
+          `Bạn đã dùng hết ${assignSettings.maxAttempts} lượt làm bài cho bài kiểm tra này.`,
+        );
+      }
+
       const lastSubmission = await tx.assessmentSubmission.findFirst({
         where: { assessmentId, studentId },
         orderBy: { attemptNumber: 'desc' },
@@ -1624,13 +1777,19 @@ export class CourseService {
       // Bỏ qua lỗi gửi notification để không làm gián đoạn nộp bài
     }
 
+    const canShowScoreNow =
+      !assignSettings ||
+      assignSettings.showScoreImmediately ||
+      (assessment.dueDate ? now >= assessment.dueDate : false);
+
     return {
       submissionId: submission.id,
       attemptNumber: nextAttemptNumber,
-      score: finalScore,
+      score: canShowScoreNow ? finalScore : null,
+      showScoreImmediately: canShowScoreNow,
       totalQuestions: assessment.questions.length,
-      correctCount,
-      wrongCount,
+      correctCount: canShowScoreNow ? correctCount : 0,
+      wrongCount: canShowScoreNow ? wrongCount : 0,
       skippedCount,
       submittedAt: now,
     };
@@ -1686,6 +1845,7 @@ export class CourseService {
     }
 
     // Bảo mật: Chỉ học sinh sở hữu hoặc ADMIN / Giảng viên phụ trách mới được xem kết quả
+    let isStaffViewer = false;
     if (submission.studentId !== studentId) {
       const user = await this.prisma.user.findUnique({
         where: { id: studentId },
@@ -1696,7 +1856,24 @@ export class CourseService {
       if (user?.role !== 'ADMIN' && !isTeacherOfCourse) {
         throw new ForbiddenException('Bạn không có quyền xem kết quả của học sinh khác.');
       }
+      isStaffViewer = true;
     }
+
+    const assignSettings = this.parseAssignSettings(submission.assessment.assignSettings);
+    const now = new Date();
+    const isPastDeadline = submission.assessment.dueDate
+      ? now >= submission.assessment.dueDate
+      : false;
+    const canViewScore =
+      isStaffViewer ||
+      !assignSettings ||
+      assignSettings.showScoreImmediately ||
+      isPastDeadline;
+    const canViewSolution =
+      isStaffViewer ||
+      !assignSettings ||
+      assignSettings.showSolution === 'IMMEDIATELY' ||
+      (assignSettings.showSolution === 'AFTER_DEADLINE' && isPastDeadline);
 
     const answersMap = new Map<string, (typeof submission.answers)[0]>();
     for (const ans of submission.answers) {
@@ -1724,7 +1901,11 @@ export class CourseService {
       const textAns = q.type === 'TEXT' ? userAns?.answerText || null : null;
       const isAnswered =
         q.type === 'TEXT' ? Boolean(textAns?.trim()) : selectedOptionIds.length > 0;
-      const isCorrect = userAns ? (userAns.score ?? 0) > 0 : false;
+      const scoreAwarded = userAns?.score ?? 0;
+      const isCorrect =
+        q.type === 'TEXT'
+          ? scoreAwarded >= (q.score > 0 ? q.score : 1) - 0.001
+          : scoreAwarded > 0;
 
       if (!isAnswered) {
         skippedCount++;
@@ -1739,17 +1920,18 @@ export class CourseService {
         content: q.content,
         type: q.type,
         score: q.score,
+        scoreAwarded: canViewScore ? scoreAwarded : null,
         sortOrder: q.sortOrder,
-        solutionText: q.solutionText,
-        solutionFileUrl: q.solutionFileUrl,
+        solutionText: canViewSolution ? q.solutionText : null,
+        solutionFileUrl: canViewSolution ? q.solutionFileUrl : null,
         selectedOptionId,
         selectedOptionIds,
         answerText: textAns,
-        isCorrect,
+        isCorrect: canViewScore ? isCorrect : false,
         options: q.options.map((opt) => ({
           id: opt.id,
           content: opt.content,
-          isCorrect: opt.isCorrect,
+          isCorrect: canViewSolution ? opt.isCorrect : false,
           sortOrder: opt.sortOrder,
         })),
       };
@@ -1759,10 +1941,12 @@ export class CourseService {
       submission: {
         id: submission.id,
         attemptNumber: submission.attemptNumber,
-        score: submission.score,
+        score: canViewScore ? submission.score : null,
         feedback: submission.feedback || null,
         submittedAt: submission.submittedAt,
         createdAt: submission.createdAt,
+        canViewScore,
+        canViewSolution,
       },
       assessment: {
         id: submission.assessment.id,
@@ -1774,11 +1958,12 @@ export class CourseService {
         type: submission.assessment.type,
         durationMinutes: submission.assessment.durationMinutes,
         totalQuestions: submission.assessment.questions.length,
+        maxAttempts: assignSettings?.maxAttempts ?? null,
       },
       stats: {
         totalQuestions: submission.assessment.questions.length,
-        correctCount,
-        wrongCount,
+        correctCount: canViewScore ? correctCount : 0,
+        wrongCount: canViewScore ? wrongCount : 0,
         skippedCount,
       },
       questions: detailedQuestions,
