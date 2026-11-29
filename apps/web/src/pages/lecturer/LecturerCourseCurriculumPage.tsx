@@ -22,6 +22,7 @@ import {
   ChevronDown,
   ChevronUp,
   Paperclip,
+  Sparkles,
   UploadCloud,
   FileArchive,
   Presentation,
@@ -30,6 +31,7 @@ import {
 import {
   lecturerService,
   type LecturerCourseItem,
+  type LessonFlashcardInput,
   type LessonSummary,
 } from '../../services/lecturer.service';
 import { toast } from '../../context/toastService';
@@ -128,6 +130,84 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
   // Delete Confirm Modal
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+
+  // Flashcards Modal State
+  const [flashcardLesson, setFlashcardLesson] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [flashcardsDraft, setFlashcardsDraft] = useState<LessonFlashcardInput[]>([]);
+  const [isLoadingFlashcards, setIsLoadingFlashcards] = useState<boolean>(false);
+  const [isGeneratingFlashcards, setIsGeneratingFlashcards] = useState<boolean>(false);
+  const [isSavingFlashcards, setIsSavingFlashcards] = useState<boolean>(false);
+
+  const handleOpenFlashcardsModal = useCallback(async (lesson: LessonSummary) => {
+    setFlashcardLesson({ id: lesson.id, title: lesson.title });
+    setIsLoadingFlashcards(true);
+    try {
+      const res = await lecturerService.getLessonFlashcards(lesson.id);
+      setFlashcardsDraft(
+        (res.flashcards || []).map((c) => ({
+          id: c.id,
+          frontText: c.frontText,
+          backText: c.backText,
+          hint: c.hint || '',
+        })),
+      );
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Không thể tải danh sách thẻ ghi nhớ.');
+      setFlashcardLesson(null);
+    } finally {
+      setIsLoadingFlashcards(false);
+    }
+  }, []);
+
+  const handleAutoGenerateFlashcards = useCallback(async () => {
+    if (!flashcardLesson) return;
+    setIsGeneratingFlashcards(true);
+    try {
+      const res = await lecturerService.autoGenerateLessonFlashcards(flashcardLesson.id);
+      setFlashcardsDraft((prev) => [...prev, ...(res.suggestions || [])]);
+      toast.success(
+        `Đã gợi ý ${res.suggestions.length} thẻ ghi nhớ${res.usedAi ? ' bằng AI' : ' từ nội dung bài học'}.`,
+      );
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Không thể tạo gợi ý tự động.');
+    } finally {
+      setIsGeneratingFlashcards(false);
+    }
+  }, [flashcardLesson]);
+
+  const handleSaveFlashcards = useCallback(async () => {
+    if (!flashcardLesson) return;
+    setIsSavingFlashcards(true);
+    try {
+      const saved = await lecturerService.saveLessonFlashcards(
+        flashcardLesson.id,
+        flashcardsDraft,
+      );
+      setCourse((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          chapters: prev.chapters?.map((ch) => ({
+            ...ch,
+            lessons: ch.lessons.map((l) =>
+              l.id === flashcardLesson.id
+                ? { ...l, flashcardCount: saved.flashcards.length }
+                : l,
+            ),
+          })),
+        };
+      });
+      toast.success(`Đã lưu ${saved.flashcards.length} thẻ Flashcard cho bài học!`);
+      setFlashcardLesson(null);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Không thể lưu thẻ ghi nhớ.');
+    } finally {
+      setIsSavingFlashcards(false);
+    }
+  }, [flashcardLesson, flashcardsDraft]);
 
 
   // 1. Fetch Course Detail
@@ -938,6 +1018,16 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                                 <button
                                   type="button"
                                   className="tku-curriculum-lesson-action-btn"
+                                  onClick={() => void handleOpenFlashcardsModal(lesson)}
+                                  title="Quản lý thẻ ghi nhớ nhanh (Flashcards) cho bài học"
+                                >
+                                  <Layers size={11} />
+                                  <span>Flashcard ({lesson.flashcardCount ?? 0})</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="tku-curriculum-lesson-action-btn"
                                   onClick={() => handleOpenEditLesson(ch.id, ch.title, lesson)}
                                   title="Chỉnh sửa nội dung bài học"
                                 >
@@ -1578,6 +1668,178 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                     <span>Xóa vĩnh viễn</span>
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Flashcards Management Modal */}
+      {flashcardLesson && (
+        <div
+          className="tku-lesson-modal-overlay"
+          onClick={() => !isSavingFlashcards && setFlashcardLesson(null)}
+        >
+          <div
+            className="tku-lesson-modal"
+            style={{ maxWidth: 760 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="tku-lesson-modal-header">
+              <div>
+                <span className="tku-lesson-modal-badge">Thẻ ghi nhớ nhanh (Flashcards)</span>
+                <h3 className="tku-lesson-modal-title">{flashcardLesson.title}</h3>
+              </div>
+              <button
+                type="button"
+                className="tku-modal-close-btn"
+                disabled={isSavingFlashcards}
+                onClick={() => setFlashcardLesson(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="tku-lesson-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 13, color: '#475569' }}>
+                  Gắn bộ thẻ Hỏi – Đáp nhanh (công thức, màu kết tủa, phản ứng đặc trưng) để học sinh lật ôn 3–5 phút mỗi ngày.
+                </span>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="tku-curriculum-btn-cancel"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#1d4ed8', borderColor: '#bfdbfe', background: '#eff6ff' }}
+                    disabled={isGeneratingFlashcards || isLoadingFlashcards}
+                    onClick={() => void handleAutoGenerateFlashcards()}
+                  >
+                    {isGeneratingFlashcards ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Sparkles size={14} />
+                    )}
+                    <span>Tạo gợi ý tự động</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="tku-curriculum-btn-cancel"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    onClick={() =>
+                      setFlashcardsDraft((prev) => [
+                        ...prev,
+                        { frontText: '', backText: '', hint: '' },
+                      ])
+                    }
+                  >
+                    <Plus size={14} />
+                    <span>Thêm thẻ mới</span>
+                  </button>
+                </div>
+              </div>
+
+              {isLoadingFlashcards ? (
+                <div style={{ padding: '32px', textAlign: 'center', color: '#64748b' }}>
+                  <Loader2 size={24} className="animate-spin" />
+                </div>
+              ) : flashcardsDraft.length === 0 ? (
+                <div style={{ padding: '28px', textAlign: 'center', borderRadius: 12, border: '1px dashed #cbd5e1', color: '#64748b', fontSize: 13.5 }}>
+                  Chưa có thẻ ghi nhớ nào. Hãy bấm <strong>Tạo gợi ý tự động</strong> hoặc <strong>Thêm thẻ mới</strong>.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '52vh', overflowY: 'auto' }}>
+                  {flashcardsDraft.map((card, idx) => (
+                    <div
+                      key={card.id || `fc-${idx}`}
+                      style={{
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 12,
+                        padding: 12,
+                        background: '#f8fafc',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <strong style={{ fontSize: 12.5, color: '#1d4ed8' }}>Thẻ #{idx + 1}</strong>
+                        <button
+                          type="button"
+                          className="tku-curriculum-lesson-action-btn tku-curriculum-lesson-action-btn--delete"
+                          onClick={() =>
+                            setFlashcardsDraft((prev) => prev.filter((_, cIdx) => cIdx !== idx))
+                          }
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+                        <textarea
+                          rows={2}
+                          className="tku-curriculum-textarea"
+                          placeholder="Mặt trước (câu hỏi / chất tham gia...)"
+                          value={card.frontText}
+                          onChange={(e) =>
+                            setFlashcardsDraft((prev) =>
+                              prev.map((c, cIdx) =>
+                                cIdx === idx ? { ...c, frontText: e.target.value } : c,
+                              ),
+                            )
+                          }
+                        />
+                        <textarea
+                          rows={2}
+                          className="tku-curriculum-textarea"
+                          placeholder="Mặt sau (đáp án / hiện tượng / màu kết tủa...)"
+                          value={card.backText}
+                          onChange={(e) =>
+                            setFlashcardsDraft((prev) =>
+                              prev.map((c, cIdx) =>
+                                cIdx === idx ? { ...c, backText: e.target.value } : c,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        className="tku-curriculum-input"
+                        placeholder="Gợi ý ngắn (tùy chọn)..."
+                        value={card.hint || ''}
+                        onChange={(e) =>
+                          setFlashcardsDraft((prev) =>
+                            prev.map((c, cIdx) =>
+                              cIdx === idx ? { ...c, hint: e.target.value } : c,
+                            ),
+                          )
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="tku-confirm-actions">
+              <button
+                type="button"
+                className="tku-curriculum-btn-cancel"
+                disabled={isSavingFlashcards}
+                onClick={() => setFlashcardLesson(null)}
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                className="tku-curriculum-btn-save"
+                disabled={isSavingFlashcards}
+                onClick={() => void handleSaveFlashcards()}
+              >
+                {isSavingFlashcards ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Save size={14} />
+                )}
+                <span>Lưu bộ thẻ ({flashcardsDraft.filter((c) => c.frontText.trim() && c.backText.trim()).length})</span>
               </button>
             </div>
           </div>

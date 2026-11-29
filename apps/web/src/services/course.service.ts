@@ -295,17 +295,32 @@ export interface LessonAiHistoryResponse {
 export interface TakeAssessmentQuestionOption {
   id: string;
   content: string;
+  imageUrl?: string | null;
   sortOrder: number;
 }
 
 export interface TakeAssessmentQuestion {
   id: string;
   content: string;
+  imageUrl?: string | null;
   type: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'TRUE_FALSE' | 'TEXT';
   score: number;
   scoreAwarded?: number | null;
   sortOrder: number;
   options: TakeAssessmentQuestionOption[];
+}
+
+export interface ExamViolationLogItem {
+  type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT';
+  timestamp: string;
+  detail?: string;
+}
+
+export interface ExamDraftAnswerEntry {
+  selectedOptionId?: string;
+  selectedOptionIds?: string[];
+  answerText?: string;
+  answerImageUrl?: string;
 }
 
 export interface TakeAssessmentResponse {
@@ -324,8 +339,36 @@ export interface TakeAssessmentResponse {
     totalQuestions: number;
     attemptNumber: number;
     maxAttempts?: number | null;
+    enableAntiCheat?: boolean;
+    serverStartedAt?: string;
+    serverRemainingSeconds?: number | null;
   };
   questions: TakeAssessmentQuestion[];
+  draft?: {
+    answers: Record<string, ExamDraftAnswerEntry>;
+    flaggedQuestionIds: string[];
+    tabSwitchCount: number;
+    fullscreenExitCount: number;
+    violationLogs: ExamViolationLogItem[];
+    updatedAt: string;
+  } | null;
+}
+
+export interface SaveAssessmentDraftPayload {
+  answers: Record<string, ExamDraftAnswerEntry>;
+  flaggedQuestionIds: string[];
+  antiCheat?: {
+    tabSwitchCount: number;
+    fullscreenExitCount: number;
+    violationLogs: ExamViolationLogItem[];
+  };
+}
+
+export interface SaveAssessmentDraftResponse {
+  savedAt: string;
+  serverRemainingSeconds: number | null;
+  tabSwitchCount: number;
+  fullscreenExitCount: number;
 }
 
 export interface SubmitAssessmentPayload {
@@ -336,6 +379,28 @@ export interface SubmitAssessmentPayload {
     answerText?: string;
     answerImageUrl?: string;
   }>;
+  antiCheat?: {
+    tabSwitchCount: number;
+    fullscreenExitCount: number;
+    violationLogs: ExamViolationLogItem[];
+  };
+}
+
+export interface VerifyCertificateResponse {
+  valid: boolean;
+  message: string;
+  certificate: {
+    certificateCode: string;
+    studentName: string;
+    courseId: string;
+    courseTitle: string;
+    courseGrade: string;
+    teacherName: string;
+    completedLessons: number;
+    totalLessons: number;
+    averageScore: number | null;
+    issuedAt: string;
+  } | null;
 }
 
 export interface SubmitAssessmentResponse {
@@ -353,6 +418,7 @@ export interface SubmitAssessmentResponse {
 export interface AssessmentResultQuestionOption {
   id: string;
   content: string;
+  imageUrl?: string | null;
   isCorrect: boolean;
   sortOrder: number;
 }
@@ -360,6 +426,7 @@ export interface AssessmentResultQuestionOption {
 export interface AssessmentResultQuestion {
   id: string;
   content: string;
+  imageUrl?: string | null;
   type: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'TRUE_FALSE' | 'TEXT';
   score: number;
   scoreAwarded?: number | null;
@@ -428,6 +495,7 @@ export interface AssessmentHistoryResponse {
 export interface WrongQuestionOptionItem {
   id: string;
   content: string;
+  imageUrl?: string | null;
   isCorrect: boolean;
   sortOrder: number;
 }
@@ -435,6 +503,7 @@ export interface WrongQuestionOptionItem {
 export interface WrongQuestionBankItem {
   questionId: string;
   questionContent: string;
+  questionImageUrl?: string | null;
   questionType: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'TRUE_FALSE' | 'TEXT';
   questionScore: number;
   courseId: string;
@@ -885,6 +954,25 @@ export const courseService = {
       { method: 'GET' },
       'Không thể tải dữ liệu đề thi.',
       { unauthenticatedMessage: 'Vui lòng đăng nhập để làm bài thi.' },
+    );
+  },
+
+  async saveAssessmentDraft(
+    courseId: string,
+    assessmentId: string,
+    payload: SaveAssessmentDraftPayload,
+    requestOptions?: { keepalive?: boolean },
+  ): Promise<SaveAssessmentDraftResponse> {
+    const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/assessments/${encodeURIComponent(assessmentId)}/draft`;
+    return requestCourseJson<SaveAssessmentDraftResponse>(
+      url,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+        ...(requestOptions?.keepalive ? { keepalive: true } : {}),
+      },
+      'Không thể lưu nháp bài thi lên máy chủ.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để lưu bài làm.' },
     );
   },
 
@@ -1355,7 +1443,212 @@ export const courseService = {
       { unauthenticatedMessage: 'Vui lòng đăng nhập để đánh giá khóa học.' },
     );
   },
+
+  async verifyCertificateByCode(code: string): Promise<VerifyCertificateResponse> {
+    return requestCourseJson<VerifyCertificateResponse>(
+      `${API_BASE_URL}/courses/certificates/verify/${encodeURIComponent(code.trim())}`,
+      { method: 'GET' },
+      'Không thể tra cứu mã chứng nhận.',
+      { optionalAuth: true },
+    );
+  },
+
+  async getStudentPracticeBankMeta(
+    courseId?: string,
+    topic?: string,
+  ): Promise<StudentPracticeBankMetaResponse> {
+    const query = new URLSearchParams();
+    if (courseId && courseId !== 'ALL') query.set('courseId', courseId);
+    if (topic && topic !== 'ALL') query.set('topic', topic);
+    const qs = query.toString();
+    return requestCourseJson<StudentPracticeBankMetaResponse>(
+      `${API_BASE_URL}/courses/student/practice-bank/meta${qs ? `?${qs}` : ''}`,
+      { method: 'GET' },
+      'Không thể tải thống kê ngân hàng luyện tập.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để tạo đề luyện tập.' },
+    );
+  },
+
+  async generateStudentPracticeExam(payload: {
+    courseId?: string;
+    topic?: string;
+    matrix: Partial<Record<PracticeDifficultyLevel, number>>;
+  }): Promise<GenerateStudentPracticeExamResponse> {
+    return requestCourseJson<GenerateStudentPracticeExamResponse>(
+      `${API_BASE_URL}/courses/student/practice-bank/generate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      'Không thể tạo đề luyện tập theo ma trận.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để tạo đề luyện tập.' },
+    );
+  },
+
+  peekStudentWeaknessAnalysis(courseId?: string): StudentWeaknessAnalysisResponse | null {
+    const qs =
+      courseId && courseId !== 'ALL' ? `?courseId=${encodeURIComponent(courseId)}` : '';
+    const cacheKey = `${API_BASE_URL}/student/study-ai/weakness-analysis${qs}`;
+    return peekCachedValue<StudentWeaknessAnalysisResponse>(cacheKey);
+  },
+
+  async getStudentWeaknessAnalysis(
+    courseId?: string,
+    options?: { forceRefresh?: boolean },
+  ): Promise<StudentWeaknessAnalysisResponse> {
+    const qs =
+      courseId && courseId !== 'ALL' ? `?courseId=${encodeURIComponent(courseId)}` : '';
+    const cacheKey = `${API_BASE_URL}/student/study-ai/weakness-analysis${qs}`;
+    const requestUrl = options?.forceRefresh
+      ? `${cacheKey}${qs ? '&' : '?'}refresh=1`
+      : cacheKey;
+
+    return readWithSwrCache<StudentWeaknessAnalysisResponse>(
+      cacheKey,
+      () =>
+        requestCourseJson<StudentWeaknessAnalysisResponse>(
+          requestUrl,
+          { method: 'GET' },
+          'Không thể phân tích điểm yếu cá nhân vào lúc này.',
+          { unauthenticatedMessage: 'Vui lòng đăng nhập để xem phân tích học tập.' },
+        ),
+      {
+        forceRefresh: options?.forceRefresh,
+        ttlMs: 2 * 60_000,
+      },
+    );
+  },
+
+  async getStudentLessonFlashcards(
+    courseId: string,
+    lessonId: string,
+  ): Promise<StudentLessonFlashcardsResponse> {
+    return requestCourseJson<StudentLessonFlashcardsResponse>(
+      `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/flashcards`,
+      { method: 'GET' },
+      'Không thể tải thẻ ghi nhớ bài học.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để học thẻ ghi nhớ.' },
+    );
+  },
+
+  async updateStudentFlashcardProgress(
+    courseId: string,
+    lessonId: string,
+    flashcardId: string,
+    isMastered: boolean,
+  ): Promise<{
+    flashcardId: string;
+    isMastered: boolean;
+    reviewCount: number;
+    lastReviewedAt: string;
+  }> {
+    return requestCourseJson(
+      `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/flashcards/${encodeURIComponent(flashcardId)}/progress`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ isMastered }),
+      },
+      'Không thể cập nhật tiến độ thẻ ghi nhớ.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để lưu tiến độ.' },
+    );
+  },
 };
+
+export type PracticeDifficultyLevel =
+  | 'RECOGNITION'
+  | 'UNDERSTANDING'
+  | 'APPLICATION'
+  | 'HIGH_APPLICATION';
+
+export interface StudentPracticeBankMetaResponse {
+  totalAvailable: number;
+  courses: Array<{ id: string; title: string }>;
+  topics: string[];
+  byDifficulty: Record<PracticeDifficultyLevel, number>;
+}
+
+export interface GeneratedPracticeQuestion {
+  id: string;
+  sortOrder: number;
+  topic: string;
+  difficulty: PracticeDifficultyLevel;
+  courseTitle: string;
+  type: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'TRUE_FALSE';
+  content: string;
+  imageUrl: string | null;
+  solutionText: string | null;
+  solutionFileUrl: string | null;
+  options: Array<{
+    id: string;
+    content: string;
+    imageUrl: string | null;
+    isCorrect: boolean;
+    sortOrder: number;
+  }>;
+}
+
+export interface GenerateStudentPracticeExamResponse {
+  totalRequested: number;
+  totalGenerated: number;
+  breakdown: Record<PracticeDifficultyLevel, number>;
+  shortages: Array<{
+    difficulty: PracticeDifficultyLevel;
+    requested: number;
+    picked: number;
+  }>;
+  questions: GeneratedPracticeQuestion[];
+}
+
+export interface StudentWeakTopicItem {
+  topicTitle: string;
+  chapterTitle: string | null;
+  courseId: string;
+  courseTitle: string;
+  lessonId: string | null;
+  lessonTitle: string | null;
+  assessmentId: string;
+  assessmentTitle: string;
+  wrongCount: number;
+  totalQuestions: number;
+  wrongRatePercent: number;
+  averageScore: number | null;
+  sampleMistakes: string[];
+}
+
+export interface StudentWeaknessAnalysisResponse {
+  hasData: boolean;
+  generatedWithAi: boolean;
+  summaryText: string;
+  actionSteps: string[];
+  overallStats: {
+    totalSubmissions: number;
+    averageScore: number | null;
+    totalQuestionsAnswered: number;
+    totalWrongAnswers: number;
+  };
+  weakTopics: StudentWeakTopicItem[];
+}
+
+export interface StudentFlashcardItem {
+  id: string;
+  lessonId: string;
+  frontText: string;
+  backText: string;
+  hint: string | null;
+  imageUrl: string | null;
+  sortOrder: number;
+  isMastered: boolean;
+  reviewCount: number;
+  lastReviewedAt: string | null;
+}
+
+export interface StudentLessonFlashcardsResponse {
+  lessonId: string;
+  lessonTitle: string;
+  totalCount: number;
+  masteredCount: number;
+  flashcards: StudentFlashcardItem[];
+}
 
 export interface LessonFeedbackResponse {
   myFeedback: {

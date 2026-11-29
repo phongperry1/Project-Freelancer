@@ -1,0 +1,299 @@
+.tku-chem-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.tku-chem-modal {
+  width: 100%;
+  max-width: 980px;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 18px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tku-chem-head {
+  padding: 16px 22px;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tku-chem-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tku-chem-title h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 800;
+}
+
+.tku-chem-title p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.tku-chem-close {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tku-chem-close:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.tku-chem-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 12px 20px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  flex-wrap: wrap;
+}
+
+.tku-chem-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.tku-chem-tab.is-active {
+  background: #1d68f2;
+  border-color: #1d68f2;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(29, 104, 242, 0.24);
+}
+
+.tku-chem-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tku-chem-search-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tku-chem-search-box {
+  position: relative;
+  flex: 1;
+  min-width: 240px;
+  max-width: 380px;
+  display: flex;
+  align-items: center;
+}
+
+.tku-chem-search-box svg {
+  position: absolute;
+  left: 12px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.tku-chem-search-input {
+  width: 100%;
+  padding: 8px 12px 8px 34px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  font-size: 13px;
+}
+
+.tku-chem-elements-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+}
+
+.tku-chem-el-card {
+  padding: 8px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tku-chem-el-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08);
+}
+
+.tku-chem-el-card.is-selected {
+  outline: 2px solid #1d68f2;
+  outline-offset: 1px;
+}
+
+.tku-chem-el-card--alkali { background: #fff7ed; border-color: #fdba74; }
+.tku-chem-el-card--alkaline { background: #fefce8; border-color: #fde047; }
+.tku-chem-el-card--transition { background: #eff6ff; border-color: #93c5fd; }
+.tku-chem-el-card--nonmetal { background: #ecfdf5; border-color: #6ee7b7; }
+.tku-chem-el-card--halogen { background: #fdf2f8; border-color: #f9a8d4; }
+.tku-chem-el-card--noble { background: #f5f3ff; border-color: #c4b5fd; }
+.tku-chem-el-card--metalloid { background: #f0fdfa; border-color: #5eead4; }
+
+.tku-chem-el-z {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #475569;
+  display: flex;
+  justify-content: space-between;
+}
+
+.tku-chem-el-sym {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.15;
+}
+
+.tku-chem-el-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #334155;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tku-chem-el-detail {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #bfdbfe;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.tku-chem-el-detail strong {
+  display: block;
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.tku-chem-el-detail span {
+  font-size: 11.5px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.tku-chem-ecs-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tku-chem-ecs-pair {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.tku-chem-ecs-pair.is-h2 {
+  background: #fffbeb;
+  border-color: #f59e0b;
+  color: #b45309;
+}
+
+.tku-chem-ecs-pair.is-fe3 {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.tku-chem-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.tku-chem-sol-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.tku-chem-sol-table th,
+.tku-chem-sol-table td {
+  padding: 7px 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.tku-chem-sol-table th {
+  background: #f1f5f9;
+  color: #0f172a;
+  font-weight: 800;
+}
+
+.tku-sol-T { background: #ecfdf5; color: #047857; font-weight: 700; }
+.tku-sol-K { background: #fef2f2; color: #b91c1c; font-weight: 700; }
+.tku-sol-I { background: #fffbeb; color: #b45309; font-weight: 700; }
+.tku-sol-X { background: #f8fafc; color: #94a3b8; font-weight: 600; }
+
+.tku-chem-precipitates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 8px;
+}
+
+.tku-chem-precip-item {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  font-size: 12.5px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}

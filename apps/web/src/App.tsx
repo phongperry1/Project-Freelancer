@@ -13,6 +13,7 @@ import { StudentPublicRoute } from './components/auth/StudentPublicRoute';
 import { PublicStudentLayout } from './components/layout/PublicStudentLayout';
 import { RouteTransitionLoader } from './components/common/RouteTransitionLoader';
 import { DocumentTitleUpdater } from './components/common/DocumentTitleUpdater';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { getRoleRedirectTarget } from './utils/authRedirect';
 
 import { SessionTerminatedPage } from './pages/auth/SessionTerminatedPage';
@@ -29,6 +30,7 @@ const CourseLearningRoomPage = lazy(() => import('./pages/course/CourseLearningR
 const CourseExamRoomPage = lazy(() => import('./pages/course/CourseExamRoomPage'));
 const CourseExamResultPage = lazy(() => import('./pages/course/CourseExamResultPage'));
 const WrongQuestionsPage = lazy(() => import('./pages/course/WrongQuestionsPage'));
+const VerifyCertificatePage = lazy(() => import('./pages/course/VerifyCertificatePage'));
 const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
@@ -101,8 +103,9 @@ export const App: React.FC = () => {
         <BrowserRouter>
           <DocumentTitleUpdater />
           <RouteTransitionLoader />
-          <Suspense fallback={<LoadingSpinner />}>
-            <Routes>
+          <ErrorBoundary>
+            <Suspense fallback={<LoadingSpinner />}>
+              <Routes>
               <Route element={<PublicStudentLayout />}>
                 <Route path="/" element={<HomeRoute />} />
                 <Route
@@ -206,6 +209,8 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+                <Route path="/verify-certificate" element={<VerifyCertificatePage />} />
+                <Route path="/verify-certificate/:code" element={<VerifyCertificatePage />} />
               </Route>
               <Route
                 path="/courses/:courseId/learn"
@@ -327,8 +332,9 @@ export const App: React.FC = () => {
                 element={<Navigate to="/lecturer/dashboard" replace />}
               />
               <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </Suspense>
+              </Routes>
+            </Suspense>
+          </ErrorBoundary>
         </BrowserRouter>
       </AuthProvider>
     </ToastProvider>

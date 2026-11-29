@@ -238,29 +238,6 @@
   font-weight: 700;
 }
 
-/* Student Avatar without blue outer border */
-.tku-student-avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 700;
-  color: #1d68f2;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.tku-student-avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 /* 2. Assessment Context & Filter Selector Bar */
 .tku-results-context-card {
   background: #ffffff;
@@ -341,85 +318,6 @@
   gap: 6px;
 }
 
-.tku-select-control {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.tku-results-select {
-  width: 100%;
-  appearance: none;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  padding: 9px 36px 9px 14px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #0f172a;
-  outline: none;
-  cursor: pointer;
-  transition: all 0.18s ease;
-  font-family: inherit;
-}
-
-.tku-results-select:hover {
-  border-color: #94a3b8;
-  background: #ffffff;
-}
-
-.tku-results-select:focus {
-  border-color: #1d68f2;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
-}
-
-.tku-results-select-icon {
-  position: absolute;
-  right: 12px;
-  color: #64748b;
-  pointer-events: none;
-}
-
-/* Active Assessment Meta Pill Badge Row */
-.tku-results-assessment-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.tku-meta-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: #f1f5f9;
-  color: #334155;
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  border: 1px solid #e2e8f0;
-}
-
-.tku-meta-chip--exam {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border-color: #bfdbfe;
-}
-
-.tku-meta-chip--test {
-  background: #f0fdf4;
-  color: #15803d;
-  border-color: #bbf7d0;
-}
-
-.tku-meta-chip--quiz {
-  background: #faf5ff;
-  color: #7e22ce;
-  border-color: #e9d5ff;
-}
-
 /* Secondary Filter Row */
 .tku-results-filters-row {
   display: flex;
@@ -480,35 +378,6 @@
 .tku-results-search-clear:hover {
   color: #0f172a;
 }
-
-.tku-results-filter-select {
-  flex: 1;
-  min-width: 170px;
-  appearance: none;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  padding: 9px 32px 9px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #334155;
-  outline: none;
-  cursor: pointer;
-  transition: all 0.18s ease;
-  font-family: inherit;
-}
-
-.tku-results-filter-select:hover {
-  background: #ffffff;
-  border-color: #94a3b8;
-}
-
-.tku-results-filter-select:focus {
-  border-color: #1d68f2;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
-}
-
 
 /* 4. Grade Distribution & Pedagogical Insights Card */
 .tku-distribution-card {
@@ -1459,12 +1328,6 @@
   gap: 14px;
 }
 
-@media (max-width: 768px) {
-  .tku-review-answers-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
 .tku-review-ans-card {
   display: flex;
   flex-direction: column;
@@ -1622,20 +1485,6 @@
   width: 100%;
   border: 1px solid #cbd5e1;
   border-radius: 10px;
-  padding: 10px 14px;
-  font-size: 13.5px;
-  font-family: inherit;
-  color: #0f172a;
-  outline: none;
-  resize: vertical;
-  min-height: 70px;
-  box-sizing: border-box;
-}
-
-.tku-feedback-textarea {
-  width: 100%;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
   padding: 12px 14px;
   font-size: 13.5px;
   font-family: inherit;
@@ -1665,32 +1514,6 @@
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
-}
-
-.tku-modal-btn-secondary {
-  padding: 9px 20px;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #334155;
-  font-size: 13.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-
-.tku-modal-btn-secondary:hover {
-  background: #f8fafc;
-  border-color: #94a3b8;
-  color: #0f172a;
-  transform: translateY(-1.5px);
-  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
-}
-
-.tku-modal-btn-secondary:active {
-  transform: translateY(0);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .tku-modal-btn-primary {
@@ -1780,34 +1603,6 @@
   font-weight: 450;
 }
 
-.tku-results-empty-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  background: linear-gradient(135deg, #1d68f2 0%, #1558d6 100%);
-  color: #ffffff;
-  border: none;
-  border-radius: 10px;
-  padding: 12px 24px;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 0 4px 14px rgba(29, 104, 242, 0.28);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  font-family: inherit;
-}
-
-.tku-results-empty-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 22px rgba(29, 104, 242, 0.38);
-  background: linear-gradient(135deg, #1859d6 0%, #104bbb 100%);
-}
-
-.tku-results-empty-btn:active {
-  transform: translateY(0);
-}
-
 /* Responsive Breakpoints */
 @media (max-width: 1200px) {
   .tku-distribution-bars {
@@ -1824,7 +1619,8 @@
     align-items: flex-start;
     padding: 22px 20px;
   }
-  .tku-distribution-bars {
+  .tku-distribution-bars,
+  .tku-review-answers-grid {
     grid-template-columns: 1fr;
   }
   .tku-results-context-top {
@@ -1833,40 +1629,58 @@
   }
 }
 
-
 /* Custom Selects Integration for Results Page */
 .tku-results-custom-select {
   position: relative;
   width: 100%;
 }
 
-.tku-results-custom-select .tku-custom-select-trigger {
+.tku-results-filter-custom-select {
+  position: relative;
+  flex: 1;
+  min-width: 190px;
+}
+
+.tku-results-custom-select .tku-custom-select-trigger,
+.tku-results-filter-custom-select .tku-custom-select-trigger {
   width: 100%;
-  min-height: 42px;
-  height: auto;
-  padding: 8px 14px;
   background-color: #f8fafc;
   border: 1px solid #cbd5e1;
   border-radius: 10px;
-  font-size: 13.5px;
   font-weight: 600;
-  color: #0f172a;
   transition: all 0.18s ease;
   box-shadow: none;
 }
 
-.tku-results-custom-select .tku-custom-select-trigger:hover {
+.tku-results-custom-select .tku-custom-select-trigger {
+  min-height: 42px;
+  height: auto;
+  padding: 8px 14px;
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.tku-results-filter-custom-select .tku-custom-select-trigger {
+  height: 40px;
+  font-size: 13px;
+  color: #334155;
+}
+
+.tku-results-custom-select .tku-custom-select-trigger:hover,
+.tku-results-filter-custom-select .tku-custom-select-trigger:hover {
   border-color: #94a3b8;
   background-color: #ffffff;
 }
 
-.tku-results-custom-select .tku-custom-select-trigger.is-open {
+.tku-results-custom-select .tku-custom-select-trigger.is-open,
+.tku-results-filter-custom-select .tku-custom-select-trigger.is-open {
   border-color: #1d68f2;
   background-color: #ffffff;
   box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
 }
 
-.tku-results-custom-select .tku-custom-select-trigger.is-filtered {
+.tku-results-custom-select .tku-custom-select-trigger.is-filtered,
+.tku-results-filter-custom-select .tku-custom-select-trigger.is-filtered {
   border-color: #93c5fd;
   background-color: #eff6ff;
   color: #1d4ed8;
@@ -1877,28 +1691,7 @@
   flex: 1;
 }
 
-.tku-results-custom-select .tku-custom-select__label {
-  max-width: none;
-  overflow: visible;
-  white-space: normal;
-  text-overflow: clip;
-  line-height: 1.4;
-  word-break: break-word;
-}
-
-.tku-results-custom-select .tku-custom-select-dropdown {
-  min-width: 100%;
-  max-width: min(840px, calc(100vw - 32px));
-  width: max-content;
-  border-radius: 12px;
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.06);
-}
-
-.tku-results-custom-select .tku-custom-select-option__content {
-  white-space: normal;
-  overflow: visible;
-}
-
+.tku-results-custom-select .tku-custom-select__label,
 .tku-results-custom-select .tku-custom-select-option__text {
   max-width: none;
   overflow: visible;
@@ -1907,47 +1700,29 @@
   line-height: 1.4;
 }
 
-.tku-results-filter-custom-select {
-  position: relative;
-  flex: 1;
-  min-width: 190px;
+.tku-results-custom-select .tku-custom-select__label {
+  word-break: break-word;
 }
 
-.tku-results-filter-custom-select .tku-custom-select-trigger {
-  width: 100%;
-  height: 40px;
-  background-color: #f8fafc;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #334155;
-  transition: all 0.18s ease;
-  box-shadow: none;
+.tku-results-custom-select .tku-custom-select-dropdown,
+.tku-results-filter-custom-select .tku-custom-select-dropdown {
+  min-width: 100%;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.06);
 }
 
-.tku-results-filter-custom-select .tku-custom-select-trigger:hover {
-  background-color: #ffffff;
-  border-color: #94a3b8;
-}
-
-.tku-results-filter-custom-select .tku-custom-select-trigger.is-open {
-  border-color: #1d68f2;
-  background-color: #ffffff;
-  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
-}
-
-.tku-results-filter-custom-select .tku-custom-select-trigger.is-filtered {
-  border-color: #93c5fd;
-  background-color: #eff6ff;
-  color: #1d4ed8;
+.tku-results-custom-select .tku-custom-select-dropdown {
+  max-width: min(840px, calc(100vw - 32px));
+  width: max-content;
 }
 
 .tku-results-filter-custom-select .tku-custom-select-dropdown {
-  min-width: 100%;
   max-width: 320px;
-  border-radius: 12px;
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.06);
+}
+
+.tku-results-custom-select .tku-custom-select-option__content {
+  white-space: normal;
+  overflow: visible;
 }
 
 /* ==========================================================================
@@ -2136,6 +1911,7 @@
   line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -2181,4 +1957,47 @@
 
 .tku-review-essay-image-link:hover {
   text-decoration: underline;
+}
+
+.tku-anticheat-pill,
+.tku-violation-panel {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.tku-anticheat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tku-violation-panel {
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+}
+
+.tku-violation-panel__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b91c1c;
+  font-weight: 700;
+  font-size: 13.5px;
+  margin-bottom: 6px;
+}
+
+.tku-violation-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+  font-size: 12px;
+  color: #7f1d1d;
 }

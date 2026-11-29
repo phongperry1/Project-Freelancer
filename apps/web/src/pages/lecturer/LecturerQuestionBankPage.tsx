@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Database,
   Globe,
+  ImagePlus,
   Loader2,
   Lock,
   Pencil,
@@ -43,6 +44,7 @@ const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
 
 interface FormOptionRow {
   content: string;
+  imageUrl?: string | null;
   isCorrect: boolean;
 }
 
@@ -54,6 +56,7 @@ interface QuestionBankModalState {
   difficulty: QuestionDifficultyLevel;
   type: QuestionType;
   content: string;
+  imageUrl: string | null;
   solutionText: string;
   isShared: boolean;
   options: FormOptionRow[];
@@ -89,6 +92,7 @@ export const LecturerQuestionBankPage: React.FC = () => {
 
   const [modal, setModal] = useState<QuestionBankModalState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [uploadingImageKey, setUploadingImageKey] = useState<string | null>(null);
 
   // Fetch teacher's courses once on mount
   useEffect(() => {
@@ -142,6 +146,7 @@ export const LecturerQuestionBankPage: React.FC = () => {
       difficulty: 'UNDERSTANDING',
       type: 'SINGLE_CHOICE',
       content: '',
+      imageUrl: null,
       solutionText: '',
       isShared: true,
       options: buildDefaultOptions('SINGLE_CHOICE'),
@@ -157,14 +162,48 @@ export const LecturerQuestionBankPage: React.FC = () => {
       difficulty: item.difficulty,
       type: item.type,
       content: item.content,
+      imageUrl: item.imageUrl || null,
       solutionText: item.solutionText || '',
       isShared: item.isShared,
       options:
         item.options.length > 0
-          ? item.options.map((o) => ({ content: o.content, isCorrect: o.isCorrect }))
+          ? item.options.map((o) => ({
+              content: o.content,
+              imageUrl: o.imageUrl || null,
+              isCorrect: o.isCorrect,
+            }))
           : buildDefaultOptions(item.type),
     });
   }, []);
+
+  const handleUploadBankImage = useCallback(
+    async (file: File | undefined, targetKey: 'question' | number) => {
+      if (!file) return;
+      const keyStr = targetKey === 'question' ? 'question' : `opt-${targetKey}`;
+      setUploadingImageKey(keyStr);
+      try {
+        const { url } = await lecturerService.uploadQuestionImage(file);
+        setModal((prev) => {
+          if (!prev) return prev;
+          if (targetKey === 'question') {
+            return { ...prev, imageUrl: url };
+          }
+          return {
+            ...prev,
+            options: prev.options.map((o, idx) =>
+              idx === targetKey ? { ...o, imageUrl: url } : o,
+            ),
+          };
+        });
+        toast.success('Đã tải ảnh minh họa lên thành công.');
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Không thể tải ảnh minh họa.');
+      } finally {
+        setUploadingImageKey(null);
+      }
+    },
+    [],
+  );
 
   const handleSaveModal = useCallback(async () => {
     if (!modal) return;
@@ -185,15 +224,17 @@ export const LecturerQuestionBankPage: React.FC = () => {
         difficulty: modal.difficulty,
         type: modal.type,
         content: modal.content.trim(),
+        imageUrl: modal.imageUrl || null,
         solutionText: modal.solutionText.trim() || null,
         isShared: modal.isShared,
         options:
           modal.type === 'TEXT'
             ? []
             : modal.options
-                .filter((o) => o.content.trim().length > 0)
+                .filter((o) => o.content.trim().length > 0 || Boolean(o.imageUrl))
                 .map((o, idx) => ({
-                  content: o.content.trim(),
+                  content: o.content.trim() || (o.imageUrl ? `Hình ${String.fromCharCode(65 + idx)}` : ''),
+                  imageUrl: o.imageUrl || null,
                   isCorrect: o.isCorrect,
                   sortOrder: idx + 1,
                 })),
@@ -429,6 +470,21 @@ export const LecturerQuestionBankPage: React.FC = () => {
 
               <div className="tku-qbank-question-text">
                 <MathText content={item.content} />
+                {item.imageUrl && (
+                  <img
+                    src={item.imageUrl}
+                    alt="Hình minh họa câu hỏi"
+                    style={{
+                      display: 'block',
+                      marginTop: 8,
+                      maxWidth: '100%',
+                      maxHeight: 200,
+                      borderRadius: 8,
+                      border: '1px solid #e2e8f0',
+                      objectFit: 'contain',
+                    }}
+                  />
+                )}
               </div>
 
               {item.options.length > 0 && (
@@ -442,6 +498,21 @@ export const LecturerQuestionBankPage: React.FC = () => {
                       <span>
                         <strong>{String.fromCharCode(65 + idx)}.</strong>{' '}
                         <MathText content={opt.content} />
+                        {opt.imageUrl && (
+                          <img
+                            src={opt.imageUrl}
+                            alt={`Hình đáp án ${String.fromCharCode(65 + idx)}`}
+                            style={{
+                              display: 'block',
+                              marginTop: 6,
+                              maxWidth: 160,
+                              maxHeight: 100,
+                              borderRadius: 6,
+                              border: '1px solid #cbd5e1',
+                              objectFit: 'contain',
+                            }}
+                          />
+                        )}
                       </span>
                     </div>
                   ))}
@@ -565,40 +636,124 @@ export const LecturerQuestionBankPage: React.FC = () => {
                   value={modal.content}
                   onChange={(e) => setModal({ ...modal, content: e.target.value })}
                 />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
+                  <label className="tku-qbank-btn tku-qbank-btn--secondary" style={{ cursor: 'pointer', padding: '5px 10px', fontSize: 12 }}>
+                    {uploadingImageKey === 'question' ? (
+                      <Loader2 size={13} className="tku-qbank-spin" />
+                    ) : (
+                      <ImagePlus size={13} />
+                    )}
+                    <span>{modal.imageUrl ? 'Đổi ảnh đề bài' : 'Chèn ảnh thí nghiệm / đồ thị'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      disabled={uploadingImageKey !== null}
+                      onChange={(e) => {
+                        void handleUploadBankImage(e.target.files?.[0], 'question');
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {modal.imageUrl && (
+                    <button
+                      type="button"
+                      className="tku-qbank-btn tku-qbank-btn--secondary"
+                      style={{ padding: '5px 10px', fontSize: 12, color: '#dc2626' }}
+                      onClick={() => setModal({ ...modal, imageUrl: null })}
+                    >
+                      <X size={13} />
+                      <span>Xóa ảnh</span>
+                    </button>
+                  )}
+                </div>
+                {modal.imageUrl && (
+                  <img
+                    src={modal.imageUrl}
+                    alt="Preview đề bài"
+                    style={{ marginTop: 8, maxHeight: 150, maxWidth: '100%', borderRadius: 8, border: '1px solid #cbd5e1', objectFit: 'contain' }}
+                  />
+                )}
               </div>
 
               {modal.type !== 'TEXT' && (
                 <div className="tku-qbank-field">
-                  <label>Đáp án trắc nghiệm (tích vào đáp án đúng)</label>
+                  <label>Đáp án trắc nghiệm (tích vào đáp án đúng — hỗ trợ kèm ảnh A/B/C/D)</label>
                   <div className="tku-qbank-opt-editor">
                     {modal.options.map((opt, idx) => (
-                      <div key={idx} className="tku-qbank-opt-row">
-                        <input
-                          type={modal.type === 'MULTIPLE_CHOICE' ? 'checkbox' : 'radio'}
-                          name="qbank-correct-opt"
-                          checked={opt.isCorrect}
-                          onChange={() => {
-                            const nextOpts = modal.options.map((o, oIdx) => {
-                              if (modal.type === 'MULTIPLE_CHOICE') {
-                                return oIdx === idx ? { ...o, isCorrect: !o.isCorrect } : o;
-                              }
-                              return { ...o, isCorrect: oIdx === idx };
-                            });
-                            setModal({ ...modal, options: nextOpts });
-                          }}
-                        />
-                        <input
-                          type="text"
-                          className="tku-qbank-input"
-                          placeholder={`Đáp án ${String.fromCharCode(65 + idx)}`}
-                          value={opt.content}
-                          onChange={(e) => {
-                            const nextOpts = modal.options.map((o, oIdx) =>
-                              oIdx === idx ? { ...o, content: e.target.value } : o,
-                            );
-                            setModal({ ...modal, options: nextOpts });
-                          }}
-                        />
+                      <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div className="tku-qbank-opt-row">
+                          <input
+                            type={modal.type === 'MULTIPLE_CHOICE' ? 'checkbox' : 'radio'}
+                            name="qbank-correct-opt"
+                            checked={opt.isCorrect}
+                            onChange={() => {
+                              const nextOpts = modal.options.map((o, oIdx) => {
+                                if (modal.type === 'MULTIPLE_CHOICE') {
+                                  return oIdx === idx ? { ...o, isCorrect: !o.isCorrect } : o;
+                                }
+                                return { ...o, isCorrect: oIdx === idx };
+                              });
+                              setModal({ ...modal, options: nextOpts });
+                            }}
+                          />
+                          <input
+                            type="text"
+                            className="tku-qbank-input"
+                            placeholder={`Đáp án ${String.fromCharCode(65 + idx)}`}
+                            value={opt.content}
+                            onChange={(e) => {
+                              const nextOpts = modal.options.map((o, oIdx) =>
+                                oIdx === idx ? { ...o, content: e.target.value } : o,
+                              );
+                              setModal({ ...modal, options: nextOpts });
+                            }}
+                          />
+                          <label
+                            title="Chèn ảnh minh họa cho đáp án này"
+                            className="tku-qbank-btn tku-qbank-btn--secondary"
+                            style={{ cursor: 'pointer', padding: '6px 9px', fontSize: 12 }}
+                          >
+                            {uploadingImageKey === `opt-${idx}` ? (
+                              <Loader2 size={13} className="tku-qbank-spin" />
+                            ) : (
+                              <ImagePlus size={13} />
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              style={{ display: 'none' }}
+                              disabled={uploadingImageKey !== null}
+                              onChange={(e) => {
+                                void handleUploadBankImage(e.target.files?.[0], idx);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {opt.imageUrl && (
+                            <button
+                              type="button"
+                              title="Xóa ảnh đáp án"
+                              className="tku-qbank-btn tku-qbank-btn--secondary"
+                              style={{ padding: '6px 8px', color: '#dc2626' }}
+                              onClick={() => {
+                                const nextOpts = modal.options.map((o, oIdx) =>
+                                  oIdx === idx ? { ...o, imageUrl: null } : o,
+                                );
+                                setModal({ ...modal, options: nextOpts });
+                              }}
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                        </div>
+                        {opt.imageUrl && (
+                          <img
+                            src={opt.imageUrl}
+                            alt={`Ảnh đáp án ${String.fromCharCode(65 + idx)}`}
+                            style={{ marginLeft: 26, maxHeight: 90, maxWidth: 160, borderRadius: 6, border: '1px solid #cbd5e1', objectFit: 'contain' }}
+                          />
+                        )}
                       </div>
                     ))}
                   </div>

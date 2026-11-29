@@ -17,8 +17,10 @@ import {
   FileCheck,
   FileDown,
   FileText,
+  FlaskConical,
   GraduationCap,
   HelpCircle,
+  Layers,
   Loader2,
   Menu,
   MessageSquare,
@@ -57,6 +59,9 @@ import {
 import { LessonDiscussionPane } from './components/LessonDiscussionPane';
 import { LessonAiAssistantPane } from './components/LessonAiAssistantPane';
 import { LessonFeedbackCard } from './components/LessonFeedbackCard';
+import { LessonFlashcardsPane } from './components/LessonFlashcardsPane';
+import { ChemistryReferenceModal } from '../../components/common/ChemistryReferenceModal';
+import { CertificateQrCode } from '../../components/common/CertificateQrCode';
 import './courseLearningRoom.css';
 
 // ============================================================================
@@ -1048,10 +1053,11 @@ export const CourseLearningRoomPage: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [openChapters, setOpenChapters] = useState<Record<string, boolean>>({});
   const [avatarFailed, setAvatarFailed] = useState<boolean>(false);
+  const [showChemistryRef, setShowChemistryRef] = useState<boolean>(false);
 
   // Quản lý tab bài học: đồng bộ mượt mà với URL query param theo chuẩn React
   const queryTab = searchParams.get('tab');
-  const [userTab, setUserTab] = useState<'content' | 'resources' | 'teacher' | 'notes' | 'discussion' | 'ai' | null>(null);
+  const [userTab, setUserTab] = useState<'content' | 'resources' | 'flashcards' | 'teacher' | 'notes' | 'discussion' | 'ai' | null>(null);
   const [prevQueryTab, setPrevQueryTab] = useState<string | null>(queryTab);
 
   if (queryTab !== prevQueryTab) {
@@ -1059,9 +1065,14 @@ export const CourseLearningRoomPage: React.FC = () => {
     setUserTab(null);
   }
 
-  const activeTab: 'content' | 'resources' | 'teacher' | 'notes' | 'discussion' | 'ai' =
+  const activeTab: 'content' | 'resources' | 'flashcards' | 'teacher' | 'notes' | 'discussion' | 'ai' =
     userTab ??
-    (queryTab === 'discussion' || queryTab === 'ai' || queryTab === 'notes' || queryTab === 'teacher' || queryTab === 'resources'
+    (queryTab === 'discussion' ||
+    queryTab === 'ai' ||
+    queryTab === 'notes' ||
+    queryTab === 'teacher' ||
+    queryTab === 'resources' ||
+    queryTab === 'flashcards'
       ? queryTab
       : 'content');
   const setActiveTab = setUserTab;
@@ -1611,6 +1622,16 @@ ${rawText}
               </div>
 
               <div className="tku-learning-player-header__right">
+                <button
+                  type="button"
+                  className="tku-learning-header-pill-btn"
+                  onClick={() => setShowChemistryRef(true)}
+                  title="Tra cứu nhanh Bảng tuần hoàn, Dãy điện hóa & Bảng tính tan"
+                >
+                  <FlaskConical size={13} />
+                  <span>Tra cứu Hóa học</span>
+                </button>
+
                 <Link
                   to={`/wrong-questions?courseId=${encodeURIComponent(course.id)}`}
                   className="tku-learning-header-pill-btn"
@@ -1839,6 +1860,15 @@ ${rawText}
 
               <button
                 type="button"
+                className={`tku-learning-tab-btn ${activeTab === 'flashcards' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('flashcards')}
+              >
+                <Layers size={16} />
+                <span>Flashcards</span>
+              </button>
+
+              <button
+                type="button"
                 className={`tku-learning-tab-btn ${activeTab === 'teacher' ? 'is-active' : ''}`}
                 onClick={() => setActiveTab('teacher')}
               >
@@ -2010,6 +2040,15 @@ ${rawText}
                   lessonId={activeLesson.id}
                   onSeekToTimestamp={handleSeekToTimestamp}
                   getCurrentVideoTime={getCurrentVideoTime}
+                />
+              )}
+
+              {/* TAB MỚI: THẺ GHI NHỚ NHANH (FLASHCARDS) */}
+              {activeTab === 'flashcards' && activeLesson && (
+                <LessonFlashcardsPane
+                  key={`lesson_flashcards_${course.id}_${activeLesson.id}`}
+                  courseId={course.id}
+                  lessonId={activeLesson.id}
                 />
               )}
 
@@ -2397,12 +2436,14 @@ ${rawText}
         >
           <div className="tku-certificate-modal__head">
             <div className="tku-certificate-modal__title-row">
-              <Award size={20} style={{ color: '#d97706' }} />
+              <span className="tku-certificate-modal__title-icon">
+                <Award size={18} />
+              </span>
               <h3>Tổng kết & Chứng nhận hoàn thành khóa học</h3>
             </div>
             <button
               type="button"
-              className="tku-exam-modal-close-btn"
+              className="tku-certificate-modal__close-btn"
               onClick={() => setShowCertificateModal(false)}
               aria-label="Đóng cửa sổ chứng nhận"
             >
@@ -2562,10 +2603,31 @@ ${rawText}
                         </div>
 
                         <div className="tku-certificate-code-col">
-                          <span className="tku-certificate-code-label">Mã xác thực văn bằng</span>
-                          <code className="tku-certificate-code-value">
-                            {certificateData.certificate.certificateCode}
-                          </code>
+                          <div className="tku-certificate-qr-wrap">
+                            <CertificateQrCode
+                              certificateCode={certificateData.certificate.certificateCode}
+                              size={68}
+                              className="tku-certificate-qr-img"
+                            />
+                            <div className="tku-certificate-code-meta">
+                              <span className="tku-certificate-code-label">
+                                Mã xác thực & QR tra cứu
+                              </span>
+                              <code className="tku-certificate-code-value">
+                                {certificateData.certificate.certificateCode}
+                              </code>
+                              <Link
+                                to={`/verify-certificate/${encodeURIComponent(
+                                  certificateData.certificate.certificateCode,
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="tku-certificate-verify-link"
+                              >
+                                Kiểm tra trực tuyến →
+                              </Link>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -2604,6 +2666,11 @@ ${rawText}
         </div>
       </div>
     )}
+
+    <ChemistryReferenceModal
+      isOpen={showChemistryRef}
+      onClose={() => setShowChemistryRef(false)}
+    />
 
     {/* GLOBAL FOOTER */}
     <Footer />

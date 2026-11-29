@@ -103,8 +103,14 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
   const [isLoadingBank, setIsLoadingBank] = useState(false);
   const [bankFilterTopic, setBankFilterTopic] = useState('ALL');
   const [bankFilterDiff, setBankFilterDiff] = useState('ALL');
-  const [bankPickMode, setBankPickMode] = useState<'random' | 'manual'>('random');
+  const [bankPickMode, setBankPickMode] = useState<'random' | 'matrix' | 'manual'>('matrix');
   const [bankRandomCount, setBankRandomCount] = useState<number>(5);
+  const [bankMatrixCounts, setBankMatrixCounts] = useState<Record<QuestionDifficultyLevel, number>>({
+    RECOGNITION: 4,
+    UNDERSTANDING: 3,
+    APPLICATION: 2,
+    HIGH_APPLICATION: 1,
+  });
   const [bankApplyMode, setBankApplyMode] = useState<'append' | 'replace'>('append');
   const [selectedBankIds, setSelectedBankIds] = useState<string[]>([]);
   const [isPickingFromBank, setIsPickingFromBank] = useState(false);
@@ -115,13 +121,15 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
   const [saveBankShared, setSaveBankShared] = useState(true);
   const [isSavingToBank, setIsSavingToBank] = useState(false);
 
+  const effectiveBankFilterDiff = bankPickMode === 'matrix' ? 'ALL' : bankFilterDiff;
+
   useEffect(() => {
     if (!showBankPickModal) return;
     let mounted = true;
     lecturerService
       .getQuestionBank({
         topic: bankFilterTopic,
-        difficulty: bankFilterDiff,
+        difficulty: effectiveBankFilterDiff,
         scope: 'ALL',
       })
       .then((res) => {
@@ -139,7 +147,29 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
     return () => {
       mounted = false;
     };
-  }, [showBankPickModal, bankFilterTopic, bankFilterDiff]);
+  }, [showBankPickModal, bankFilterTopic, effectiveBankFilterDiff]);
+
+  const bankDifficultyCounts = useMemo(() => {
+    const counts: Record<QuestionDifficultyLevel, number> = {
+      RECOGNITION: 0,
+      UNDERSTANDING: 0,
+      APPLICATION: 0,
+      HIGH_APPLICATION: 0,
+    };
+    for (const item of bankItems) {
+      counts[item.difficulty] = (counts[item.difficulty] || 0) + 1;
+    }
+    return counts;
+  }, [bankItems]);
+
+  const totalMatrixRequested = useMemo(
+    () =>
+      bankMatrixCounts.RECOGNITION +
+      bankMatrixCounts.UNDERSTANDING +
+      bankMatrixCounts.APPLICATION +
+      bankMatrixCounts.HIGH_APPLICATION,
+    [bankMatrixCounts],
+  );
 
   // Sync assignment ref
   useEffect(() => {
@@ -478,6 +508,34 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
   );
 
   const [uploadingSolution, setUploadingSolution] = useState<boolean>(false);
+  const [uploadingIllustrationKey, setUploadingIllustrationKey] = useState<string | null>(null);
+
+  const handleIllustrationUpload = useCallback(
+    async (file: File | undefined, target: 'question' | string) => {
+      if (!activeQuestion || !file) return;
+      setUploadingIllustrationKey(target);
+      try {
+        const { url } = await lecturerService.uploadQuestionImage(file);
+        updateActiveQuestion((prev) => {
+          if (target === 'question') {
+            return { ...prev, imageUrl: url };
+          }
+          return {
+            ...prev,
+            options: prev.options.map((opt) =>
+              opt.id === target ? { ...opt, imageUrl: url } : opt,
+            ),
+          };
+        });
+        toast.success('Đã tải ảnh minh họa lên thành công!');
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Không thể tải ảnh minh họa.');
+      } finally {
+        setUploadingIllustrationKey(null);
+      }
+    },
+    [activeQuestion, updateActiveQuestion],
+  );
 
   const handleSolutionFileUpload = useCallback(
     async (file: File) => {
@@ -1139,6 +1197,49 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
                   rows={4}
                 />
 
+                {/* Question Illustration Image */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px', flexWrap: 'wrap' }}>
+                  <label className="tku-btn-toolbar tku-btn-toolbar--template" style={{ cursor: 'pointer', padding: '6px 12px', fontSize: '12.5px' }}>
+                    {uploadingIllustrationKey === 'question' ? (
+                      <Loader2 size={14} className="tku-lecturer-spin-icon" />
+                    ) : (
+                      <ImageIcon size={14} />
+                    )}
+                    <span>{activeQuestion.imageUrl ? 'Thay ảnh minh họa đề' : 'Chèn ảnh thí nghiệm / đồ thị'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      disabled={uploadingIllustrationKey !== null}
+                      onChange={(e) => {
+                        void handleIllustrationUpload(e.target.files?.[0], 'question');
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {activeQuestion.imageUrl && (
+                    <button
+                      type="button"
+                      className="tku-btn-toolbar tku-btn-toolbar--template"
+                      style={{ padding: '6px 10px', fontSize: '12.5px', color: '#dc2626' }}
+                      onClick={() => updateActiveQuestion((prev) => ({ ...prev, imageUrl: null }))}
+                    >
+                      <Trash2 size={13} />
+                      <span>Xóa ảnh</span>
+                    </button>
+                  )}
+                </div>
+
+                {activeQuestion.imageUrl && (
+                  <div style={{ marginTop: '8px' }}>
+                    <img
+                      src={activeQuestion.imageUrl}
+                      alt="Hình minh họa câu hỏi"
+                      style={{ maxHeight: '200px', maxWidth: '100%', borderRadius: '10px', border: '1px solid #cbd5e1', objectFit: 'contain', background: '#ffffff', padding: '4px' }}
+                    />
+                  </div>
+                )}
+
                 {/* Live Math / Chemistry Formula Preview */}
                 {activeQuestion.content && (activeQuestion.content.includes('$') || activeQuestion.content.includes('\\')) && (
                   <div className="tku-q-latex-live-preview">
@@ -1190,6 +1291,27 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
                               onChange={(e) => handleUpdateOptionText(opt.id, e.target.value)}
                               placeholder={`Nội dung lựa chọn ${letter}...`}
                             />
+                            <label
+                              className="tku-option-delete-btn"
+                              style={{ cursor: 'pointer', color: '#1d68f2', borderColor: '#bfdbfe', background: '#eff6ff', width: 'auto', padding: '0 8px' }}
+                              title={`Chèn ảnh cho đáp án ${letter}`}
+                            >
+                              {uploadingIllustrationKey === opt.id ? (
+                                <Loader2 size={14} className="tku-lecturer-spin-icon" />
+                              ) : (
+                                <ImageIcon size={14} />
+                              )}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: 'none' }}
+                                disabled={uploadingIllustrationKey !== null}
+                                onChange={(e) => {
+                                  void handleIllustrationUpload(e.target.files?.[0], opt.id);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
                             <button
                               type="button"
                               className="tku-option-delete-btn"
@@ -1200,6 +1322,30 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
                               <Trash2 size={15} />
                             </button>
                           </div>
+                          {opt.imageUrl && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', marginLeft: '40px' }}>
+                              <img
+                                src={opt.imageUrl}
+                                alt={`Ảnh đáp án ${letter}`}
+                                style={{ maxHeight: '90px', maxWidth: '180px', borderRadius: '8px', border: '1px solid #cbd5e1', objectFit: 'contain' }}
+                              />
+                              <button
+                                type="button"
+                                className="tku-btn-toolbar tku-btn-toolbar--template"
+                                style={{ padding: '4px 8px', fontSize: '11.5px', color: '#dc2626' }}
+                                onClick={() =>
+                                  updateActiveQuestion((prev) => ({
+                                    ...prev,
+                                    options: prev.options.map((o) =>
+                                      o.id === opt.id ? { ...o, imageUrl: null } : o,
+                                    ),
+                                  }))
+                                }
+                              >
+                                Xóa ảnh
+                              </button>
+                            </div>
+                          )}
                           {opt.content && (opt.content.includes('$') || opt.content.includes('\\')) && (
                             <div className="tku-option-latex-preview">
                               <MathText content={opt.content} />
@@ -1697,6 +1843,13 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
                       {/* Question Content */}
                       <div className="tku-preview-q-content">
                         <MathText content={currentQ.content} />
+                        {currentQ.imageUrl && (
+                          <img
+                            src={currentQ.imageUrl}
+                            alt="Minh họa câu hỏi"
+                            style={{ display: 'block', marginTop: '10px', maxHeight: '220px', maxWidth: '100%', borderRadius: '8px', border: '1px solid #cbd5e1', objectFit: 'contain' }}
+                          />
+                        )}
                       </div>
 
                       {/* Options */}
@@ -1736,6 +1889,13 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
                                 <span className="tku-preview-opt-letter">{letter}</span>
                                 <div className="tku-preview-opt-text">
                                   <MathText content={opt.content} />
+                                  {opt.imageUrl && (
+                                    <img
+                                      src={opt.imageUrl}
+                                      alt={`Ảnh đáp án ${letter}`}
+                                      style={{ display: 'block', marginTop: '6px', maxHeight: '110px', maxWidth: '200px', borderRadius: '6px', border: '1px solid #cbd5e1', objectFit: 'contain' }}
+                                    />
+                                  )}
                                 </div>
                                 {showAnswersInPreview && isCorrect && (
                                   <span
@@ -1958,21 +2118,43 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
+                  className={bankPickMode === 'matrix' ? 'tku-btn-toolbar tku-btn-toolbar--excel' : 'tku-btn-toolbar tku-btn-toolbar--template'}
+                  onClick={() => {
+                    if (bankPickMode !== 'matrix' && bankFilterDiff !== 'ALL') {
+                      setIsLoadingBank(true);
+                    }
+                    setBankPickMode('matrix');
+                  }}
+                >
+                  Ma trận độ khó (4 mức)
+                </button>
+                <button
+                  type="button"
                   className={bankPickMode === 'random' ? 'tku-btn-toolbar tku-btn-toolbar--excel' : 'tku-btn-toolbar tku-btn-toolbar--template'}
-                  onClick={() => setBankPickMode('random')}
+                  onClick={() => {
+                    if (bankPickMode === 'matrix' && bankFilterDiff !== 'ALL') {
+                      setIsLoadingBank(true);
+                    }
+                    setBankPickMode('random');
+                  }}
                 >
                   Bốc nhanh ngẫu nhiên
                 </button>
                 <button
                   type="button"
                   className={bankPickMode === 'manual' ? 'tku-btn-toolbar tku-btn-toolbar--excel' : 'tku-btn-toolbar tku-btn-toolbar--template'}
-                  onClick={() => setBankPickMode('manual')}
+                  onClick={() => {
+                    if (bankPickMode === 'matrix' && bankFilterDiff !== 'ALL') {
+                      setIsLoadingBank(true);
+                    }
+                    setBankPickMode('manual');
+                  }}
                 >
                   Chọn thủ công ({selectedBankIds.length} câu đã tick)
                 </button>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: bankPickMode === 'matrix' ? 'repeat(2, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
                 <select
                   value={bankFilterTopic}
                   onChange={(e) => {
@@ -1989,20 +2171,22 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
                   ))}
                 </select>
 
-                <select
-                  value={bankFilterDiff}
-                  onChange={(e) => {
-                    setIsLoadingBank(true);
-                    setBankFilterDiff(e.target.value);
-                  }}
-                  style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}
-                >
-                  <option value="ALL">Tất cả mức độ</option>
-                  <option value="RECOGNITION">Nhận biết</option>
-                  <option value="UNDERSTANDING">Thông hiểu</option>
-                  <option value="APPLICATION">Vận dụng</option>
-                  <option value="HIGH_APPLICATION">Vận dụng cao</option>
-                </select>
+                {bankPickMode !== 'matrix' && (
+                  <select
+                    value={bankFilterDiff}
+                    onChange={(e) => {
+                      setIsLoadingBank(true);
+                      setBankFilterDiff(e.target.value);
+                    }}
+                    style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                  >
+                    <option value="ALL">Tất cả mức độ</option>
+                    <option value="RECOGNITION">Nhận biết</option>
+                    <option value="UNDERSTANDING">Thông hiểu</option>
+                    <option value="APPLICATION">Vận dụng</option>
+                    <option value="HIGH_APPLICATION">Vận dụng cao</option>
+                  </select>
+                )}
 
                 <select
                   value={bankApplyMode}
@@ -2014,7 +2198,94 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
                 </select>
               </div>
 
-              {bankPickMode === 'random' ? (
+              {bankPickMode === 'matrix' ? (
+                <div style={{ padding: '14px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>
+                      Cấu hình Ma trận đề ({totalMatrixRequested} câu yêu cầu • {bankItems.length} câu phù hợp trong kho)
+                    </span>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="tku-btn-toolbar tku-btn-toolbar--template"
+                        style={{ padding: '4px 9px', fontSize: '11.5px' }}
+                        onClick={() =>
+                          setBankMatrixCounts({
+                            RECOGNITION: 4,
+                            UNDERSTANDING: 3,
+                            APPLICATION: 2,
+                            HIGH_APPLICATION: 1,
+                          })
+                        }
+                      >
+                        Preset 15p (4-3-2-1)
+                      </button>
+                      <button
+                        type="button"
+                        className="tku-btn-toolbar tku-btn-toolbar--template"
+                        style={{ padding: '4px 9px', fontSize: '11.5px' }}
+                        onClick={() =>
+                          setBankMatrixCounts({
+                            RECOGNITION: 10,
+                            UNDERSTANDING: 8,
+                            APPLICATION: 5,
+                            HIGH_APPLICATION: 2,
+                          })
+                        }
+                      >
+                        Preset chuẩn (10-8-5-2)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+                    {(
+                      [
+                        { key: 'RECOGNITION', label: 'Nhận biết', color: '#047857' },
+                        { key: 'UNDERSTANDING', label: 'Thông hiểu', color: '#1d4ed8' },
+                        { key: 'APPLICATION', label: 'Vận dụng', color: '#b45309' },
+                        { key: 'HIGH_APPLICATION', label: 'Vận dụng cao', color: '#b91c1c' },
+                      ] as Array<{ key: QuestionDifficultyLevel; label: string; color: string }>
+                    ).map((lvl) => (
+                      <div
+                        key={lvl.key}
+                        style={{
+                          background: '#ffffff',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '10px',
+                          padding: '10px 12px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '13px', fontWeight: 700, color: lvl.color }}>
+                            {lvl.label}
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                            Kho hiện có: {bankDifficultyCounts[lvl.key]} câu
+                          </div>
+                        </div>
+                        <input
+                          type="number"
+                          min={0}
+                          max={50}
+                          value={bankMatrixCounts[lvl.key]}
+                          onChange={(e) =>
+                            setBankMatrixCounts((prev) => ({
+                              ...prev,
+                              [lvl.key]: Math.max(0, Math.min(50, Number(e.target.value) || 0)),
+                            }))
+                          }
+                          style={{ width: '72px', padding: '6px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', fontWeight: 700, textAlign: 'center' }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : bankPickMode === 'random' ? (
                 <div style={{ padding: '14px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <label style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>
                     Số lượng câu muốn bốc ngẫu nhiên (hiện có {bankItems.length} câu phù hợp):
@@ -2105,7 +2376,8 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
                 disabled={
                   isPickingFromBank ||
                   bankItems.length === 0 ||
-                  (bankPickMode === 'manual' && selectedBankIds.length === 0)
+                  (bankPickMode === 'manual' && selectedBankIds.length === 0) ||
+                  (bankPickMode === 'matrix' && totalMatrixRequested === 0)
                 }
                 onClick={async () => {
                   if (!assignment) return;
@@ -2118,17 +2390,30 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
                     const res = await lecturerService.pickFromQuestionBank(assignment.id, {
                       ...(bankPickMode === 'manual'
                         ? { questionBankIds: selectedBankIds }
-                        : {
-                            topic: bankFilterTopic,
-                            difficulty: bankFilterDiff,
-                            count: bankRandomCount,
-                          }),
+                        : bankPickMode === 'matrix'
+                          ? {
+                              topic: bankFilterTopic,
+                              matrix: bankMatrixCounts,
+                            }
+                          : {
+                              topic: bankFilterTopic,
+                              difficulty: bankFilterDiff,
+                              count: bankRandomCount,
+                            }),
                       mode: bankApplyMode,
                     });
                     setAssignment(res.assessment);
                     assignmentRef.current = res.assessment;
                     setActiveQuestionId(res.assessment.questions[0]?.id || '');
-                    toast.success(`Đã bốc ${res.addedCount} câu hỏi từ ngân hàng vào đề!`);
+                    if (res.shortages?.length > 0) {
+                      toast.info(
+                        `Đã sinh ${res.addedCount} câu (một số mức độ trong kho chưa đủ số câu yêu cầu).`,
+                      );
+                    } else {
+                      toast.success(
+                        `Đã bốc ${res.addedCount} câu hỏi (NB:${res.breakdown.RECOGNITION}, TH:${res.breakdown.UNDERSTANDING}, VD:${res.breakdown.APPLICATION}, VDC:${res.breakdown.HIGH_APPLICATION})!`,
+                      );
+                    }
                     setShowBankPickModal(false);
                   } catch (err: unknown) {
                     toast.error(

@@ -23,6 +23,7 @@ export interface LessonSummary {
   durationMinutes?: number | null;
   videoUrl?: string | null;
   content?: string | null;
+  flashcardCount?: number;
   attachments?: LessonAttachmentDto[];
 }
 
@@ -48,12 +49,14 @@ export type AssignmentStatus = 'DRAFT' | 'ASSIGNED' | 'CLOSED';
 export interface QuestionOption {
   id: string;
   content: string;
+  imageUrl?: string | null;
   isCorrect: boolean;
 }
 
 export interface QuestionItem {
   id: string;
   content: string;
+  imageUrl?: string | null;
   type: QuestionType;
   score: number;
   options: QuestionOption[];
@@ -73,6 +76,7 @@ export interface AssignSettings {
   showScoreImmediately: boolean;
   showSolution: 'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER';
   maxAttempts: number;
+  enableAntiCheat?: boolean;
 }
 
 export interface AssignmentItem {
@@ -282,6 +286,13 @@ export interface StudentSubmissionDetail {
   gradeTier: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'AVERAGE' | 'WEAK';
   gradeTierText: string;
   feedback?: string;
+  tabSwitchCount?: number;
+  fullscreenExitCount?: number;
+  violationLogs?: Array<{
+    type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT';
+    timestamp: string;
+    detail?: string;
+  }>;
   answers: StudentSubmissionAnswer[];
 }
 
@@ -632,13 +643,18 @@ class LecturerService {
     );
   }
 
-  async uploadSolutionFile(file: File): Promise<{ url: string }> {
+  private async uploadFileToEndpoint(
+    file: File,
+    endpoint: string,
+    allowedTypes: string[],
+    invalidTypeMsg: string,
+    fallbackError: string,
+  ): Promise<{ url: string }> {
     if (!file) {
-      throw new Error('Vui lòng chọn tệp hình ảnh hoặc tài liệu PDF.');
+      throw new Error('Vui lòng chọn tệp hợp lệ.');
     }
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
     if (!allowedTypes.includes(file.type)) {
-      throw new Error('Định dạng tệp không hợp lệ. Vui lòng chọn ảnh JPG, PNG, WEBP hoặc tài liệu PDF.');
+      throw new Error(invalidTypeMsg);
     }
     if (file.size > 10 * 1024 * 1024) {
       throw new Error('Dung lượng tệp vượt quá giới hạn 10MB.');
@@ -648,13 +664,33 @@ class LecturerService {
     formData.append('file', file);
 
     return this.requestLecturerJson<{ url: string }>(
-      `${API_BASE_URL}/lecturer/upload/solution`,
+      `${API_BASE_URL}${endpoint}`,
       {
         method: 'POST',
         body: formData,
       },
-      'Không thể tải lên tệp lời giải viết tay.',
+      fallbackError,
       1,
+    );
+  }
+
+  async uploadSolutionFile(file: File): Promise<{ url: string }> {
+    return this.uploadFileToEndpoint(
+      file,
+      '/lecturer/upload/solution',
+      ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'],
+      'Định dạng tệp không hợp lệ. Vui lòng chọn ảnh JPG, PNG, WEBP hoặc tài liệu PDF.',
+      'Không thể tải lên tệp lời giải viết tay.',
+    );
+  }
+
+  async uploadQuestionImage(file: File): Promise<{ url: string }> {
+    return this.uploadFileToEndpoint(
+      file,
+      '/lecturer/upload/question-image',
+      ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+      'Chỉ chấp nhận tệp hình ảnh (JPG, PNG, WEBP, GIF).',
+      'Không thể tải lên hình ảnh minh họa.',
     );
   }
 
@@ -706,6 +742,7 @@ class LecturerService {
     questions?: Array<{
       id?: string;
       content?: string;
+      imageUrl?: string | null;
       type?: QuestionType;
       score?: number;
       sortOrder?: number;
@@ -714,6 +751,7 @@ class LecturerService {
       options?: Array<{
         id?: string;
         content?: string;
+        imageUrl?: string | null;
         isCorrect?: boolean;
       }>;
     }>;
@@ -721,6 +759,7 @@ class LecturerService {
     const questions: QuestionItem[] = (item.questions || []).map((q, idx) => ({
       id: q.id || `q-${idx + 1}`,
       content: q.content || '',
+      imageUrl: q.imageUrl || null,
       type: q.type || 'SINGLE_CHOICE',
       score: Number(q.score) || 1,
       sortOrder: q.sortOrder || idx + 1,
@@ -729,6 +768,7 @@ class LecturerService {
       options: (q.options || []).map((opt, optIdx) => ({
         id: opt.id || `opt-${optIdx + 1}`,
         content: opt.content || '',
+        imageUrl: opt.imageUrl || null,
         isCorrect: Boolean(opt.isCorrect),
       })),
     }));
@@ -890,6 +930,7 @@ class LecturerService {
             questions: assignment.questions.map((q, idx) => ({
               ...(isUuid(q.id) ? { id: q.id } : {}),
               content: q.content,
+              imageUrl: q.imageUrl?.trim() || null,
               type: q.type,
               score: Number(q.score) || 1,
               sortOrder: idx + 1,
@@ -898,6 +939,7 @@ class LecturerService {
               options: q.options.map((opt, optIdx) => ({
                 ...(isUuid(opt.id) ? { id: opt.id } : {}),
                 content: opt.content,
+                imageUrl: opt.imageUrl?.trim() || null,
                 isCorrect: Boolean(opt.isCorrect),
                 sortOrder: optIdx + 1,
               })),
@@ -1257,16 +1299,79 @@ class LecturerService {
       difficulty?: string;
       type?: string;
       count?: number;
+      matrix?: Partial<Record<QuestionDifficultyLevel, number>>;
       mode?: 'append' | 'replace';
     },
-  ): Promise<{ addedCount: number; assessment: AssignmentItem }> {
-    return this.requestLecturerJson<{ addedCount: number; assessment: AssignmentItem }>(
+  ): Promise<{
+    addedCount: number;
+    breakdown: Record<QuestionDifficultyLevel, number>;
+    shortages: Array<{
+      difficulty: QuestionDifficultyLevel;
+      requested: number;
+      picked: number;
+    }>;
+    assessment: AssignmentItem;
+  }> {
+    return this.requestLecturerJson<{
+      addedCount: number;
+      breakdown: Record<QuestionDifficultyLevel, number>;
+      shortages: Array<{
+        difficulty: QuestionDifficultyLevel;
+        requested: number;
+        picked: number;
+      }>;
+      assessment: AssignmentItem;
+    }>(
       `${API_BASE_URL}/lecturer/assessments/${encodeURIComponent(assessmentId)}/pick-from-bank`,
       {
         method: 'POST',
         body: JSON.stringify(payload),
       },
       'Không thể bốc câu hỏi từ ngân hàng vào đề.',
+      1,
+    );
+  }
+
+  async getLessonFlashcards(lessonId: string): Promise<{
+    lessonTitle: string;
+    courseTitle: string;
+    flashcards: LessonFlashcardItem[];
+  }> {
+    return this.requestLecturerJson(
+      `${API_BASE_URL}/lecturer/lessons/${encodeURIComponent(lessonId)}/flashcards`,
+      { method: 'GET' },
+      'Không thể tải danh sách thẻ ghi nhớ.',
+      1,
+    );
+  }
+
+  async saveLessonFlashcards(
+    lessonId: string,
+    flashcards: LessonFlashcardInput[],
+  ): Promise<{
+    lessonTitle: string;
+    courseTitle: string;
+    flashcards: LessonFlashcardItem[];
+  }> {
+    return this.requestLecturerJson(
+      `${API_BASE_URL}/lecturer/lessons/${encodeURIComponent(lessonId)}/flashcards`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ flashcards }),
+      },
+      'Không thể lưu danh sách thẻ ghi nhớ.',
+      1,
+    );
+  }
+
+  async autoGenerateLessonFlashcards(lessonId: string): Promise<{
+    suggestions: LessonFlashcardInput[];
+    usedAi: boolean;
+  }> {
+    return this.requestLecturerJson(
+      `${API_BASE_URL}/lecturer/lessons/${encodeURIComponent(lessonId)}/flashcards/auto-generate`,
+      { method: 'POST' },
+      'Không thể tạo gợi ý thẻ ghi nhớ tự động.',
       1,
     );
   }
@@ -1314,6 +1419,7 @@ export type QuestionDifficultyLevel =
 export interface QuestionBankOptionDto {
   id: string;
   content: string;
+  imageUrl: string | null;
   isCorrect: boolean;
   sortOrder: number;
 }
@@ -1330,6 +1436,7 @@ export interface QuestionBankItem {
   difficultyText: string;
   type: QuestionType;
   content: string;
+  imageUrl: string | null;
   solutionText: string | null;
   solutionFileUrl: string | null;
   isShared: boolean;
@@ -1356,10 +1463,31 @@ export interface UpsertQuestionBankPayload {
   difficulty?: QuestionDifficultyLevel;
   type?: QuestionType;
   content: string;
+  imageUrl?: string | null;
   solutionText?: string | null;
   solutionFileUrl?: string | null;
   isShared?: boolean;
-  options?: Array<{ content: string; isCorrect: boolean; sortOrder?: number }>;
+  options?: Array<{ content: string; imageUrl?: string | null; isCorrect: boolean; sortOrder?: number }>;
+}
+
+export interface LessonFlashcardInput {
+  id?: string;
+  frontText: string;
+  backText: string;
+  hint?: string | null;
+  imageUrl?: string | null;
+}
+
+export interface LessonFlashcardItem {
+  id: string;
+  lessonId: string;
+  frontText: string;
+  backText: string;
+  hint: string | null;
+  imageUrl: string | null;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CourseGradebookExportResponse {

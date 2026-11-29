@@ -1338,6 +1338,17 @@ export const LecturerResultsPage: React.FC = () => {
                                       )}
                                       <span>{sub.isLate ? 'Nộp muộn' : 'Nộp đúng hạn'}</span>
                                     </span>
+                                    {(sub.tabSwitchCount ?? 0) + (sub.fullscreenExitCount ?? 0) > 0 && (
+                                      <span
+                                        className="tku-anticheat-pill"
+                                        title={`Chuyển tab: ${sub.tabSwitchCount ?? 0} lần • Thoát toàn màn hình: ${sub.fullscreenExitCount ?? 0} lần`}
+                                      >
+                                        <AlertCircle size={11} />
+                                        <span>
+                                          Cảnh báo thi ({(sub.tabSwitchCount ?? 0) + (sub.fullscreenExitCount ?? 0)})
+                                        </span>
+                                      </span>
+                                    )}
                                   </div>
                                 );
                               })()}
@@ -1584,6 +1595,34 @@ export const LecturerResultsPage: React.FC = () => {
 
             {/* Modal Scrollable Questions List */}
             <div className="tku-modal-scroll-body">
+              {(reviewSubmission.tabSwitchCount ?? 0) + (reviewSubmission.fullscreenExitCount ?? 0) > 0 && (
+                <div className="tku-violation-panel">
+                  <div className="tku-violation-panel__header">
+                    <AlertCircle size={15} />
+                    <span>
+                      Nhật ký giám sát thi: Chuyển tab {reviewSubmission.tabSwitchCount ?? 0} lần • Thoát toàn màn hình {reviewSubmission.fullscreenExitCount ?? 0} lần
+                    </span>
+                  </div>
+                  {reviewSubmission.violationLogs &&
+                    reviewSubmission.violationLogs.length > 0 && (
+                      <div className="tku-violation-panel__list">
+                        {reviewSubmission.violationLogs.map((log, logIdx) => (
+                          <div key={`${log.timestamp}-${logIdx}`}>
+                            •{' '}
+                            <strong>
+                              {new Date(log.timestamp).toLocaleTimeString('vi-VN')}
+                            </strong>{' '}
+                            —{' '}
+                            {log.type === 'FULLSCREEN_EXIT'
+                              ? 'Thoát chế độ toàn màn hình'
+                              : 'Chuyển sang tab / cửa sổ khác'}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                </div>
+              )}
+
               {reviewSubmission.answers.map((ans) => {
                 const isEssay = ans.questionType === 'TEXT';
                 const currentEssayScore =
