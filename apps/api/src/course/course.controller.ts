@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Put,
   Patch,
   Delete,
   Param,
@@ -215,6 +216,35 @@ export class CourseController {
   }
 
   @Roles('STUDENT')
+  @Get('student/practice-bank/meta')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Thống kê chuyên đề & số lượng câu hỏi theo 4 mức độ để học sinh tự tạo đề luyện tập' })
+  async getStudentPracticeBankMeta(
+    @CurrentUser('id') studentId: string,
+    @Query('courseId') courseId?: string,
+    @Query('topic') topic?: string,
+  ) {
+    return this.courseService.getStudentPracticeBankMeta(studentId, courseId, topic);
+  }
+
+  @Roles('STUDENT')
+  @Post('student/practice-bank/generate')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Học sinh tự sinh đề luyện tập tương tác theo ma trận độ khó từ ngân hàng câu hỏi' })
+  async generateStudentPracticeExam(
+    @CurrentUser('id') studentId: string,
+    @Body()
+    body: {
+      courseId?: string;
+      topic?: string;
+      matrix?: Partial<Record<'RECOGNITION' | 'UNDERSTANDING' | 'APPLICATION' | 'HIGH_APPLICATION', number>>;
+    },
+  ) {
+    return this.courseService.generateStudentPracticeExam(studentId, body || {});
+  }
+
+  @Roles('STUDENT')
   @Get('student/certificates')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy danh sách chứng nhận hoàn thành khóa học của học sinh' })
@@ -280,6 +310,14 @@ export class CourseController {
   ) {
     const studentId = this.extractOptionalStudentId(user);
     return this.courseService.getPublicDiscussions({ grade, courseId, search, status }, studentId);
+  }
+
+  @Public()
+  @Get('certificates/verify/:code')
+  @ApiOperation({ summary: 'Xác thực công khai tính hợp lệ của mã chứng nhận khóa học' })
+  @ApiParam({ name: 'code', description: 'Mã chứng nhận (ví dụ TKU-CERT-XXXXXX)' })
+  async verifyCertificateByCode(@Param('code') code: string) {
+    return this.courseService.verifyCertificateByCode(code);
   }
 
   @Public()
@@ -467,6 +505,41 @@ export class CourseController {
   }
 
   @Roles('STUDENT')
+  @Put(':id/assessments/:assessmentId/draft')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Tự động lưu nháp bài thi và nhật ký giám sát lên server' })
+  async saveAssessmentDraft(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
+    @Body()
+    body: {
+      answers?: Record<
+        string,
+        {
+          selectedOptionId?: string;
+          selectedOptionIds?: string[];
+          answerText?: string;
+          answerImageUrl?: string;
+        }
+      >;
+      flaggedQuestionIds?: string[];
+      antiCheat?: {
+        tabSwitchCount?: number;
+        fullscreenExitCount?: number;
+        violationLogs?: Array<{
+          type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT';
+          timestamp: string;
+          detail?: string;
+        }>;
+      };
+    },
+    @CurrentUser('id') studentId: string,
+  ) {
+    return this.courseService.saveAssessmentDraft(id, assessmentId, studentId, body || {});
+  }
+
+  @Roles('STUDENT')
   @Post(':id/assessments/:assessmentId/submit')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Nộp bài thi trực tuyến và tự động chấm điểm' })
@@ -486,6 +559,15 @@ export class CourseController {
         answerText?: string;
         answerImageUrl?: string;
       }>;
+      antiCheat?: {
+        tabSwitchCount?: number;
+        fullscreenExitCount?: number;
+        violationLogs?: Array<{
+          type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT';
+          timestamp: string;
+          detail?: string;
+        }>;
+      };
     },
     @CurrentUser('id') studentId: string,
   ) {
@@ -718,5 +800,38 @@ export class CourseController {
     @CurrentUser('id') studentId: string,
   ) {
     return this.courseService.upsertCourseReview(id, studentId, body || {});
+  }
+
+  @Roles('STUDENT')
+  @Get(':id/lessons/:lessonId/flashcards')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Lấy danh sách thẻ ghi nhớ nhanh (Flashcards) của bài học' })
+  async getStudentLessonFlashcards(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
+    @CurrentUser('id') studentId: string,
+  ) {
+    return this.courseService.getStudentLessonFlashcards(id, lessonId, studentId);
+  }
+
+  @Roles('STUDENT')
+  @Post(':id/lessons/:lessonId/flashcards/:flashcardId/progress')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cập nhật trạng thái đã nhớ / cần ôn lại thẻ Flashcard' })
+  async updateStudentFlashcardProgress(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
+    @Param('flashcardId', ParseUUIDPipe) flashcardId: string,
+    @Body() body: { isMastered?: boolean },
+    @CurrentUser('id') studentId: string,
+  ) {
+    return this.courseService.updateStudentFlashcardProgress(
+      id,
+      lessonId,
+      flashcardId,
+      studentId,
+      Boolean(body?.isMastered),
+    );
   }
 }

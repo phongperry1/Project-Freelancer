@@ -88,6 +88,7 @@ model User {
   lessonBookmarks        LessonBookmark[]
   certificates           CourseCertificate[]
   assessmentSubmissions  AssessmentSubmission[]
+  assessmentAttemptDrafts AssessmentAttemptDraft[]
   assessmentReminderLogs AssessmentReminderLog[]
   comments              Comment[]
   notifications         Notification[]
@@ -97,6 +98,7 @@ model User {
   lessonFeedbacks       LessonFeedback[]
   courseReviews         CourseReview[]
   adminAuditLogs        AdminAuditLog[]
+  flashcardProgresses   FlashcardProgress[]
 
   @@index([role])
   @@index([status])
@@ -257,6 +259,7 @@ model Lesson {
   comments    Comment[]
   aiHistories AiHistory[]
   feedbacks   LessonFeedback[]
+  flashcards  LessonFlashcard[]
 
   @@unique([chapterId, sortOrder])
   @@index([chapterId])
@@ -383,9 +386,10 @@ model Assessment {
 
   course      Course                 @relation(fields: [courseId], references: [id], onDelete: Cascade)
   lesson      Lesson?                @relation(fields: [lessonId], references: [id], onDelete: SetNull)
-  questions    Question[]
-  submissions  AssessmentSubmission[]
-  reminderLogs AssessmentReminderLog[]
+  questions     Question[]
+  submissions   AssessmentSubmission[]
+  attemptDrafts AssessmentAttemptDraft[]
+  reminderLogs  AssessmentReminderLog[]
 
   @@index([courseId])
   @@index([lessonId])
@@ -400,6 +404,7 @@ model Question {
   id              String       @id @default(uuid()) @db.Uuid
   assessmentId    String       @db.Uuid
   content         String       @db.Text
+  imageUrl        String?      @db.VarChar(500)
   type            QuestionType
   score           Float        @default(1)
   sortOrder       Int
@@ -422,6 +427,7 @@ model QuestionOption {
   id         String  @id @default(uuid()) @db.Uuid
   questionId String  @db.Uuid
   content    String  @db.Text
+  imageUrl   String? @db.VarChar(500)
   isCorrect  Boolean @default(false)
   sortOrder  Int
 
@@ -437,14 +443,17 @@ model QuestionOption {
 // ============================================================
 
 model AssessmentSubmission {
-  id            String    @id @default(uuid()) @db.Uuid
-  assessmentId  String    @db.Uuid
-  studentId     String    @db.Uuid
-  attemptNumber Int
-  score         Float?
-  feedback      String?   @db.Text
-  submittedAt   DateTime? @db.Timestamptz(6)
-  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  id                  String    @id @default(uuid()) @db.Uuid
+  assessmentId        String    @db.Uuid
+  studentId           String    @db.Uuid
+  attemptNumber       Int
+  score               Float?
+  feedback            String?   @db.Text
+  tabSwitchCount      Int       @default(0)
+  fullscreenExitCount Int       @default(0)
+  violationLogs       Json?
+  submittedAt         DateTime? @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
 
   assessment Assessment         @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
   student    User               @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -581,6 +590,7 @@ model QuestionBankItem {
   difficulty      QuestionDifficulty @default(UNDERSTANDING)
   type            QuestionType       @default(SINGLE_CHOICE)
   content         String             @db.Text
+  imageUrl        String?            @db.VarChar(500)
   solutionText    String?            @db.Text
   solutionFileUrl String?            @db.VarChar(500)
   isShared        Boolean            @default(true)
@@ -604,6 +614,7 @@ model QuestionBankOption {
   id         String  @id @default(uuid()) @db.Uuid
   questionId String  @db.Uuid
   content    String  @db.Text
+  imageUrl   String? @db.VarChar(500)
   isCorrect  Boolean @default(false)
   sortOrder  Int
 
@@ -678,4 +689,68 @@ model AdminAuditLog {
   @@index([action])
   @@index([targetType])
   @@index([createdAt])
+}
+
+// ============================================================
+// 21. ASSESSMENT ATTEMPT DRAFT (TỰ ĐỘNG LƯU NHÁP & CHỐNG GIAN LẬN)
+// ============================================================
+
+model AssessmentAttemptDraft {
+  id                  String   @id @default(uuid()) @db.Uuid
+  assessmentId        String   @db.Uuid
+  studentId           String   @db.Uuid
+  attemptNumber       Int
+  startedAt           DateTime @default(now()) @db.Timestamptz(6)
+  questionOrder       Json?
+  answers             Json?
+  flaggedQuestionIds  Json?
+  tabSwitchCount      Int      @default(0)
+  fullscreenExitCount Int      @default(0)
+  violationLogs       Json?
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(6)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  student    User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, studentId])
+  @@index([assessmentId])
+  @@index([studentId])
+}
+
+// ============================================================
+// 22. LESSON FLASHCARDS (THẺ GHI NHỚ NHANH THEO BÀI HỌC)
+// ============================================================
+
+model LessonFlashcard {
+  id        String  @id @default(uuid()) @db.Uuid
+  lessonId  String  @db.Uuid
+  frontText String  @db.Text
+  backText  String  @db.Text
+  hint      String? @db.VarChar(255)
+  imageUrl  String? @db.VarChar(500)
+  sortOrder Int     @default(1)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  lesson     Lesson              @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  progresses FlashcardProgress[]
+
+  @@index([lessonId])
+  @@index([lessonId, sortOrder])
+}
+
+model FlashcardProgress {
+  studentId      String   @db.Uuid
+  flashcardId    String   @db.Uuid
+  isMastered     Boolean  @default(false)
+  reviewCount    Int      @default(0)
+  lastReviewedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  student   User            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  flashcard LessonFlashcard @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, flashcardId])
+  @@index([flashcardId])
 }

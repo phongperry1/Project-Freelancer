@@ -126,3 +126,23 @@ export class AiAssistantController {
     return this.aiAssistantService.clearLessonAiHistory(courseId, lessonId, studentId);
   }
 }
+
+@ApiTags('AI Study Analytics')
+@Controller('api/v1/student/study-ai')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('STUDENT')
+export class StudentStudyAiController {
+  constructor(private readonly aiAssistantService: AiAssistantService) {}
+
+  @Get('weakness-analysis')
+  @ApiBearerAuth('JWT')
+  @ApiOperation({ summary: 'Phân tích điểm yếu cá nhân của học sinh từ lịch sử làm bài & kho câu sai' })
+  async getStudentWeaknessAnalysis(
+    @CurrentUser('id') studentId: string,
+    @Query('courseId') courseId?: string,
+    @Query('refresh') refresh?: string,
+  ) {
+    const forceRefresh = refresh === '1' || refresh === 'true';
+    return this.aiAssistantService.analyzeStudentWeaknesses(studentId, courseId, forceRefresh);
+  }
+}

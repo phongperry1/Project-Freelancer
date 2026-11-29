@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import {
   Injectable,
   NotFoundException,
@@ -6,7 +6,8 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { LessonUnderstanding } from '../generated/prisma/enums.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { LessonUnderstanding, QuestionDifficulty } from '../generated/prisma/enums.js';
 import { LESSON_ATTACHMENTS_QUERY } from '../common/lesson-attachment.constants.js';
 import { NotificationService } from '../notification/notification.service.js';
 
@@ -1375,6 +1376,7 @@ export class CourseService {
     showScoreImmediately: boolean;
     showSolution: 'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER';
     maxAttempts: number | null;
+    enableAntiCheat: boolean;
   } | null {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return null;
@@ -1404,13 +1406,163 @@ export class CourseService {
           : true,
       showSolution,
       maxAttempts,
+      enableAntiCheat:
+        typeof obj.enableAntiCheat === 'boolean' ? obj.enableAntiCheat : false,
     };
+  }
+
+  private computeServerRemainingSeconds(
+    durationMinutes: number | null,
+    dueDate: Date | null,
+    startedAt: Date,
+  ): number | null {
+    const nowMs = Date.now();
+    const dueRemaining =
+      dueDate !== null
+        ? Math.max(0, Math.floor((dueDate.getTime() - nowMs) / 1000))
+        : null;
+
+    if (durationMinutes && durationMinutes > 0) {
+      const elapsed = Math.max(0, Math.floor((nowMs - startedAt.getTime()) / 1000));
+      const durationRemaining = Math.max(0, durationMinutes * 60 - elapsed);
+      return dueRemaining !== null
+        ? Math.min(durationRemaining, dueRemaining)
+        : durationRemaining;
+    }
+    return dueRemaining;
+  }
+
+  private sanitizeViolationLogs(
+    rawLogs: unknown,
+  ): Array<{ type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT'; timestamp: string; detail?: string }> {
+    if (!Array.isArray(rawLogs)) return [];
+    return rawLogs
+      .filter(
+        (item): item is Record<string, unknown> =>
+          Boolean(item && typeof item === 'object' && !Array.isArray(item)),
+      )
+      .slice(-200)
+      .map((item) => ({
+        type:
+          item.type === 'FULLSCREEN_EXIT'
+            ? ('FULLSCREEN_EXIT' as const)
+            : ('TAB_SWITCH' as const),
+        timestamp:
+          typeof item.timestamp === 'string' && item.timestamp.trim()
+            ? item.timestamp
+            : new Date().toISOString(),
+        ...(typeof item.detail === 'string' && item.detail.trim()
+          ? { detail: item.detail.trim().slice(0, 200) }
+          : {}),
+      }));
+  }
+
+  private mergeViolationLogs(
+    existingRaw: unknown,
+    incomingRaw: unknown,
+  ): Array<{ type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT'; timestamp: string; detail?: string }> {
+    const existing = this.sanitizeViolationLogs(existingRaw);
+    const incoming = this.sanitizeViolationLogs(incomingRaw);
+    const seen = new Set<string>();
+    const combined: Array<{
+      type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT';
+      timestamp: string;
+      detail?: string;
+    }> = [];
+    const appendUnique = (
+      list: Array<{ type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT'; timestamp: string; detail?: string }>,
+    ) => {
+      for (const item of list) {
+        const key = `${item.type}|${item.timestamp}|${item.detail || ''}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        combined.push(item);
+      }
+    };
+    appendUnique(existing);
+    appendUnique(incoming);
+    return combined.slice(-200);
+  }
+
+  private reconcileAntiCheatMetrics(
+    existingDraft: {
+      tabSwitchCount: number;
+      fullscreenExitCount: number;
+      violationLogs: unknown;
+    } | null,
+    isSameAttempt: boolean,
+    incomingAntiCheat?: {
+      tabSwitchCount?: number;
+      fullscreenExitCount?: number;
+      violationLogs?: unknown;
+    },
+  ) {
+    const tabSwitchCount = Math.max(
+      isSameAttempt && existingDraft ? existingDraft.tabSwitchCount : 0,
+      Math.max(0, Math.floor(Number(incomingAntiCheat?.tabSwitchCount) || 0)),
+    );
+    const fullscreenExitCount = Math.max(
+      isSameAttempt && existingDraft ? existingDraft.fullscreenExitCount : 0,
+      Math.max(0, Math.floor(Number(incomingAntiCheat?.fullscreenExitCount) || 0)),
+    );
+    const violationLogs = this.mergeViolationLogs(
+      isSameAttempt && existingDraft ? existingDraft.violationLogs : [],
+      incomingAntiCheat?.violationLogs ?? [],
+    );
+    return { tabSwitchCount, fullscreenExitCount, violationLogs };
+  }
+
+  private restoreOrderedQuestions<
+    T extends { id: string; options: Array<{ id: string }> },
+  >(questions: T[], savedOrderRaw: unknown): T[] {
+    if (!Array.isArray(savedOrderRaw) || savedOrderRaw.length === 0) {
+      return questions;
+    }
+    const savedOrder = savedOrderRaw as Array<{
+      questionId?: string;
+      optionIds?: string[];
+    }>;
+    const qMap = new Map(questions.map((q) => [q.id, q]));
+    const restored: T[] = [];
+    const seenQ = new Set<string>();
+
+    for (const entry of savedOrder) {
+      if (!entry?.questionId || seenQ.has(entry.questionId)) continue;
+      const qObj = qMap.get(entry.questionId);
+      if (!qObj) continue;
+      seenQ.add(qObj.id);
+
+      if (Array.isArray(entry.optionIds) && entry.optionIds.length > 0) {
+        const optMap = new Map(qObj.options.map((o) => [o.id, o]));
+        const seenOptIds = new Set<string>();
+        const orderedOpts: typeof qObj.options = [];
+        for (const oId of entry.optionIds) {
+          if (seenOptIds.has(oId)) continue;
+          const opt = optMap.get(oId);
+          if (opt) {
+            seenOptIds.add(oId);
+            orderedOpts.push(opt);
+          }
+        }
+        for (const opt of qObj.options) {
+          if (!seenOptIds.has(opt.id)) orderedOpts.push(opt);
+        }
+        restored.push({ ...qObj, options: orderedOpts });
+      } else {
+        restored.push(qObj);
+      }
+    }
+
+    for (const qObj of questions) {
+      if (!seenQ.has(qObj.id)) restored.push(qObj);
+    }
+    return restored;
   }
 
   private shuffleItems<T>(items: T[]): T[] {
     const copy = [...items];
     for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = randomInt(0, i + 1);
       [copy[i], copy[j]] = [copy[j], copy[i]];
     }
     return copy;
@@ -1443,7 +1595,7 @@ export class CourseService {
     }
     await this.ensureStudentEnrolled(courseId, studentId);
 
-    const [assessment, previousSubmissionsCount] = await Promise.all([
+    const [assessment, previousSubmissionsCount, existingDraft] = await Promise.all([
       this.prisma.assessment.findFirst({
         where: {
           id: assessmentId,
@@ -1461,6 +1613,7 @@ export class CourseService {
             select: {
               id: true,
               content: true,
+              imageUrl: true,
               type: true,
               score: true,
               sortOrder: true,
@@ -1469,6 +1622,7 @@ export class CourseService {
                 select: {
                   id: true,
                   content: true,
+                  imageUrl: true,
                   sortOrder: true,
                 },
               },
@@ -1478,6 +1632,9 @@ export class CourseService {
       }),
       this.prisma.assessmentSubmission.count({
         where: { assessmentId, studentId },
+      }),
+      this.prisma.assessmentAttemptDraft.findUnique({
+        where: { assessmentId_studentId: { assessmentId, studentId } },
       }),
     ]);
 
@@ -1506,17 +1663,103 @@ export class CourseService {
 
     this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate);
 
-    let preparedQuestions = assessment.questions.map((q) => ({
-      ...q,
-      options:
-        assignSettings?.shuffleOptions && q.type !== 'TRUE_FALSE' && q.type !== 'TEXT'
-          ? this.shuffleItems(q.options)
-          : q.options,
-    }));
+    const attemptNumber = previousSubmissionsCount + 1;
+    const isResumingDraft = Boolean(
+      existingDraft && existingDraft.attemptNumber === attemptNumber,
+    );
 
-    if (assignSettings?.shuffleQuestions) {
-      preparedQuestions = this.shuffleItems(preparedQuestions);
+    let preparedQuestions = assessment.questions;
+    let startedAt = new Date();
+    let draftPayload: {
+      answers: Record<string, unknown>;
+      flaggedQuestionIds: string[];
+      tabSwitchCount: number;
+      fullscreenExitCount: number;
+      violationLogs: Array<{
+        type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT';
+        timestamp: string;
+        detail?: string;
+      }>;
+      updatedAt: string;
+    } | null = null;
+
+    if (isResumingDraft && existingDraft) {
+      startedAt = existingDraft.startedAt;
+      preparedQuestions = this.restoreOrderedQuestions(
+        assessment.questions,
+        existingDraft.questionOrder,
+      );
+
+      draftPayload = {
+        answers:
+          existingDraft.answers &&
+          typeof existingDraft.answers === 'object' &&
+          !Array.isArray(existingDraft.answers)
+            ? (existingDraft.answers as Record<string, unknown>)
+            : {},
+        flaggedQuestionIds: Array.isArray(existingDraft.flaggedQuestionIds)
+          ? existingDraft.flaggedQuestionIds.filter(
+              (id): id is string => typeof id === 'string',
+            )
+          : [],
+        tabSwitchCount: existingDraft.tabSwitchCount ?? 0,
+        fullscreenExitCount: existingDraft.fullscreenExitCount ?? 0,
+        violationLogs: this.sanitizeViolationLogs(existingDraft.violationLogs),
+        updatedAt: existingDraft.updatedAt.toISOString(),
+      };
+    } else {
+      preparedQuestions = assessment.questions.map((q) => ({
+        ...q,
+        options:
+          assignSettings?.shuffleOptions && q.type !== 'TRUE_FALSE' && q.type !== 'TEXT'
+            ? this.shuffleItems(q.options)
+            : q.options,
+      }));
+
+      if (assignSettings?.shuffleQuestions) {
+        preparedQuestions = this.shuffleItems(preparedQuestions);
+      }
+
+      const questionOrder = preparedQuestions.map((q) => ({
+        questionId: q.id,
+        optionIds: q.options.map((o) => o.id),
+      }));
+
+      const savedDraft = await this.prisma.assessmentAttemptDraft.upsert({
+        where: { assessmentId_studentId: { assessmentId, studentId } },
+        create: {
+          assessmentId,
+          studentId,
+          attemptNumber,
+          startedAt,
+          questionOrder: questionOrder as Prisma.InputJsonValue,
+          answers: {} as Prisma.InputJsonValue,
+          flaggedQuestionIds: [] as Prisma.InputJsonValue,
+          tabSwitchCount: 0,
+          fullscreenExitCount: 0,
+          violationLogs: [] as Prisma.InputJsonValue,
+        },
+        update: {
+          attemptNumber,
+          startedAt,
+          questionOrder: questionOrder as Prisma.InputJsonValue,
+          answers: {} as Prisma.InputJsonValue,
+          flaggedQuestionIds: [] as Prisma.InputJsonValue,
+          tabSwitchCount: 0,
+          fullscreenExitCount: 0,
+          violationLogs: [] as Prisma.InputJsonValue,
+        },
+      });
+      startedAt = savedDraft.startedAt;
     }
+
+    const enableAntiCheat =
+      assignSettings?.enableAntiCheat ?? assessment.type === 'EXAM';
+    const serverRemainingSeconds = this.computeServerRemainingSeconds(
+      assessment.durationMinutes,
+      assessment.dueDate,
+      startedAt,
+    );
 
     return {
       assessment: {
@@ -1532,10 +1775,145 @@ export class CourseService {
         startDate: assessment.startDate,
         dueDate: assessment.dueDate,
         totalQuestions: assessment.questions.length,
-        attemptNumber: previousSubmissionsCount + 1,
+        attemptNumber,
         maxAttempts: assignSettings?.maxAttempts ?? null,
+        enableAntiCheat,
+        serverStartedAt: startedAt.toISOString(),
+        serverRemainingSeconds,
       },
       questions: preparedQuestions,
+      draft: draftPayload,
+    };
+  }
+
+  /**
+   * 2.1 Tự động lưu nháp bài làm và nhật ký giám sát thi lên server
+   */
+  async saveAssessmentDraft(
+    courseId: string,
+    assessmentId: string,
+    studentId: string,
+    payload: {
+      answers?: Record<
+        string,
+        {
+          selectedOptionId?: string;
+          selectedOptionIds?: string[];
+          answerText?: string;
+          answerImageUrl?: string;
+        }
+      >;
+      flaggedQuestionIds?: string[];
+      antiCheat?: {
+        tabSwitchCount?: number;
+        fullscreenExitCount?: number;
+        violationLogs?: Array<{
+          type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT';
+          timestamp: string;
+          detail?: string;
+        }>;
+      };
+    },
+  ) {
+    if (!UUID_REGEX.test(courseId) || !UUID_REGEX.test(assessmentId)) {
+      throw new BadRequestException('Mã ID không hợp lệ.');
+    }
+    await this.ensureStudentEnrolled(courseId, studentId);
+
+    const [assessment, previousSubmissionsCount, existingDraft] = await Promise.all([
+      this.prisma.assessment.findFirst({
+        where: { id: assessmentId, courseId },
+        select: {
+          id: true,
+          durationMinutes: true,
+          startDate: true,
+          dueDate: true,
+          assignSettings: true,
+        },
+      }),
+      this.prisma.assessmentSubmission.count({
+        where: { assessmentId, studentId },
+      }),
+      this.prisma.assessmentAttemptDraft.findUnique({
+        where: { assessmentId_studentId: { assessmentId, studentId } },
+      }),
+    ]);
+
+    if (!assessment) {
+      throw new NotFoundException('Không tìm thấy bài kiểm tra.');
+    }
+
+    const assignSettings = this.parseAssignSettings(assessment.assignSettings);
+    if (
+      assignSettings?.maxAttempts &&
+      previousSubmissionsCount >= assignSettings.maxAttempts
+    ) {
+      throw new ForbiddenException('Đã hết lượt làm bài cho bài kiểm tra này.');
+    }
+
+    this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate, 60_000);
+
+    const attemptNumber = previousSubmissionsCount + 1;
+    const isSameAttempt = Boolean(
+      existingDraft && existingDraft.attemptNumber === attemptNumber,
+    );
+
+    const {
+      tabSwitchCount: nextTabSwitchCount,
+      fullscreenExitCount: nextFullscreenExitCount,
+      violationLogs: mergedLogs,
+    } = this.reconcileAntiCheatMetrics(existingDraft, isSameAttempt, payload?.antiCheat);
+
+    const sanitizedFlags = Array.isArray(payload?.flaggedQuestionIds)
+      ? Array.from(
+          new Set(
+            payload.flaggedQuestionIds.filter((id): id is string => typeof id === 'string'),
+          ),
+        )
+      : isSameAttempt && existingDraft && Array.isArray(existingDraft.flaggedQuestionIds)
+        ? existingDraft.flaggedQuestionIds
+        : [];
+
+    const nextAnswers =
+      payload?.answers && typeof payload.answers === 'object' && !Array.isArray(payload.answers)
+        ? payload.answers
+        : isSameAttempt && existingDraft?.answers
+          ? existingDraft.answers
+          : {};
+
+    const saved = await this.prisma.assessmentAttemptDraft.upsert({
+      where: { assessmentId_studentId: { assessmentId, studentId } },
+      create: {
+        assessmentId,
+        studentId,
+        attemptNumber,
+        answers: nextAnswers as Prisma.InputJsonValue,
+        flaggedQuestionIds: sanitizedFlags as Prisma.InputJsonValue,
+        tabSwitchCount: nextTabSwitchCount,
+        fullscreenExitCount: nextFullscreenExitCount,
+        violationLogs: mergedLogs as Prisma.InputJsonValue,
+      },
+      update: {
+        attemptNumber,
+        answers: nextAnswers as Prisma.InputJsonValue,
+        flaggedQuestionIds: sanitizedFlags as Prisma.InputJsonValue,
+        tabSwitchCount: nextTabSwitchCount,
+        fullscreenExitCount: nextFullscreenExitCount,
+        violationLogs: mergedLogs as Prisma.InputJsonValue,
+      },
+    });
+
+    const serverRemainingSeconds = this.computeServerRemainingSeconds(
+      assessment.durationMinutes,
+      assessment.dueDate,
+      saved.startedAt,
+    );
+
+    return {
+      savedAt: saved.updatedAt.toISOString(),
+      serverRemainingSeconds,
+      tabSwitchCount: saved.tabSwitchCount,
+      fullscreenExitCount: saved.fullscreenExitCount,
     };
   }
 
@@ -1554,6 +1932,15 @@ export class CourseService {
         answerText?: string;
         answerImageUrl?: string;
       }>;
+      antiCheat?: {
+        tabSwitchCount?: number;
+        fullscreenExitCount?: number;
+        violationLogs?: Array<{
+          type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT';
+          timestamp: string;
+          detail?: string;
+        }>;
+      };
     },
   ) {
     if (!UUID_REGEX.test(courseId) || !UUID_REGEX.test(assessmentId)) {
@@ -1732,12 +2119,26 @@ export class CourseService {
         );
       }
 
-      const lastSubmission = await tx.assessmentSubmission.findFirst({
-        where: { assessmentId, studentId },
-        orderBy: { attemptNumber: 'desc' },
-        select: { attemptNumber: true },
-      });
+      const [lastSubmission, existingDraft] = await Promise.all([
+        tx.assessmentSubmission.findFirst({
+          where: { assessmentId, studentId },
+          orderBy: { attemptNumber: 'desc' },
+          select: { attemptNumber: true },
+        }),
+        tx.assessmentAttemptDraft.findUnique({
+          where: { assessmentId_studentId: { assessmentId, studentId } },
+        }),
+      ]);
       const attemptNum = (lastSubmission?.attemptNumber ?? 0) + 1;
+      const isMatchingDraft = Boolean(
+        existingDraft && existingDraft.attemptNumber === attemptNum,
+      );
+
+      const {
+        tabSwitchCount: finalTabSwitchCount,
+        fullscreenExitCount: finalFullscreenExitCount,
+        violationLogs: finalViolationLogs,
+      } = this.reconcileAntiCheatMetrics(existingDraft, isMatchingDraft, data?.antiCheat);
 
       const createdSubmission = await tx.assessmentSubmission.create({
         data: {
@@ -1745,12 +2146,21 @@ export class CourseService {
           studentId,
           attemptNumber: attemptNum,
           score: finalScore,
+          tabSwitchCount: finalTabSwitchCount,
+          fullscreenExitCount: finalFullscreenExitCount,
+          violationLogs: finalViolationLogs as Prisma.InputJsonValue,
           submittedAt: now,
           answers: {
             create: submissionAnswersData,
           },
         },
       });
+
+      if (existingDraft) {
+        await tx.assessmentAttemptDraft.delete({
+          where: { id: existingDraft.id },
+        });
+      }
 
       // Nếu bài tập này gắn liền với 1 lesson và đạt >= 5.0, tự động đánh dấu hoàn thành lesson đó nếu chưa hoàn thành
       if (assessment.lessonId && finalScore >= 5.0) {
@@ -1963,6 +2373,7 @@ export class CourseService {
       return {
         id: q.id,
         content: q.content,
+        imageUrl: q.imageUrl,
         type: q.type,
         score: q.score,
         scoreAwarded: canViewScore ? scoreAwarded : null,
@@ -1977,6 +2388,7 @@ export class CourseService {
         options: q.options.map((opt) => ({
           id: opt.id,
           content: opt.content,
+          imageUrl: opt.imageUrl,
           isCorrect: canViewSolution ? opt.isCorrect : false,
           sortOrder: opt.sortOrder,
         })),
@@ -2733,6 +3145,7 @@ export class CourseService {
               select: {
                 id: true,
                 content: true,
+                imageUrl: true,
                 type: true,
                 score: true,
                 solutionText: true,
@@ -2742,6 +3155,7 @@ export class CourseService {
                   select: {
                     id: true,
                     content: true,
+                    imageUrl: true,
                     isCorrect: true,
                     sortOrder: true,
                   },
@@ -2760,6 +3174,7 @@ export class CourseService {
       {
         questionId: string;
         questionContent: string;
+        questionImageUrl: string | null;
         questionType: string;
         questionScore: number;
         courseId: string;
@@ -2775,6 +3190,7 @@ export class CourseService {
         options: Array<{
           id: string;
           content: string;
+          imageUrl: string | null;
           isCorrect: boolean;
           sortOrder: number;
         }>;
@@ -2821,6 +3237,7 @@ export class CourseService {
         wrongByQuestionId.set(q.id, {
           questionId: q.id,
           questionContent: q.content,
+          questionImageUrl: q.imageUrl,
           questionType: q.type,
           questionScore: q.score,
           courseId: a.course.id,
@@ -2836,6 +3253,7 @@ export class CourseService {
           options: q.options.map((opt) => ({
             id: opt.id,
             content: opt.content,
+            imageUrl: opt.imageUrl,
             isCorrect: opt.isCorrect,
             sortOrder: opt.sortOrder,
           })),
@@ -3509,5 +3927,360 @@ export class CourseService {
     });
 
     return this.getCourseReviews(courseId, studentId);
+  }
+
+  /**
+   * Tra cứu và xác thực công khai chứng nhận hoàn thành khóa học theo mã chứng nhận
+   */
+  async verifyCertificateByCode(rawCode: string) {
+    const code = (rawCode || '').trim().toUpperCase();
+    if (!code || code.length < 6) {
+      return {
+        valid: false,
+        message: 'Mã xác thực chứng chỉ không hợp lệ.',
+        certificate: null,
+      };
+    }
+
+    const cert = await this.prisma.courseCertificate.findUnique({
+      where: {
+        certificateCode: code,
+      },
+      include: {
+        student: { select: { fullName: true } },
+        course: {
+          select: {
+            id: true,
+            title: true,
+            grade: true,
+            teacher: { select: { fullName: true } },
+          },
+        },
+      },
+    });
+
+    if (!cert) {
+      return {
+        valid: false,
+        message: `Không tìm thấy chứng nhận mang mã "${code}" trên hệ thống TKU Academy.`,
+        certificate: null,
+      };
+    }
+
+    return {
+      valid: true,
+      message: 'Chứng nhận hợp lệ và được cấp chính thức bởi TKU Academy.',
+      certificate: {
+        certificateCode: cert.certificateCode,
+        studentName: cert.student.fullName,
+        courseId: cert.course.id,
+        courseTitle: cert.course.title,
+        courseGrade: cert.course.grade,
+        teacherName: cert.course.teacher.fullName,
+        completedLessons: cert.completedLessons,
+        totalLessons: cert.totalLessons,
+        averageScore: cert.averageScore,
+        issuedAt: cert.issuedAt.toISOString(),
+      },
+    };
+  }
+
+  private async getStudentPracticeBankWhere(
+    studentId: string,
+    courseId?: string,
+    topic?: string,
+  ): Promise<{
+    enrolledCourses: Array<{ id: string; title: string }>;
+    where: Prisma.QuestionBankItemWhereInput;
+  }> {
+    const enrollments = await this.prisma.courseEnrollment.findMany({
+      where: { studentId },
+      include: { course: { select: { id: true, title: true } } },
+    });
+    const enrolledCourses = enrollments.map((e) => e.course);
+    const enrolledIds = enrolledCourses.map((c) => c.id);
+
+    const accessClause: Prisma.QuestionBankItemWhereInput =
+      courseId && courseId !== 'ALL'
+        ? enrolledIds.includes(courseId)
+          ? { courseId }
+          : { id: '__none__' }
+        : {
+            OR: [
+              ...(enrolledIds.length > 0 ? [{ courseId: { in: enrolledIds } }] : []),
+              { courseId: null, isShared: true },
+            ],
+          };
+
+    const where: Prisma.QuestionBankItemWhereInput = {
+      AND: [
+        accessClause,
+        { type: { in: ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE'] } },
+        ...(topic && topic !== 'ALL'
+          ? [{ topic: { equals: topic.trim(), mode: 'insensitive' as const } }]
+          : []),
+      ],
+    };
+
+    return { enrolledCourses, where };
+  }
+
+  /**
+   * Thống kê ngân hàng câu hỏi luyện tập theo chuyên đề & 4 mức độ cho học sinh tự sinh đề
+   */
+  async getStudentPracticeBankMeta(
+    studentId: string,
+    courseId?: string,
+    topic?: string,
+  ) {
+    const { enrolledCourses, where } = await this.getStudentPracticeBankWhere(
+      studentId,
+      courseId,
+      topic,
+    );
+
+    const rows = await this.prisma.questionBankItem.findMany({
+      where,
+      select: {
+        id: true,
+        topic: true,
+        difficulty: true,
+      },
+    });
+
+    const byDifficulty: Record<QuestionDifficulty, number> = {
+      RECOGNITION: 0,
+      UNDERSTANDING: 0,
+      APPLICATION: 0,
+      HIGH_APPLICATION: 0,
+    };
+    const topicSet = new Set<string>();
+    for (const row of rows) {
+      if (byDifficulty[row.difficulty] !== undefined) {
+        byDifficulty[row.difficulty] += 1;
+      }
+      if (row.topic.trim()) topicSet.add(row.topic.trim());
+    }
+
+    return {
+      totalAvailable: rows.length,
+      courses: enrolledCourses,
+      topics: Array.from(topicSet).sort((a, b) => a.localeCompare(b, 'vi')),
+      byDifficulty,
+    };
+  }
+
+  /**
+   * Học sinh tự tạo đề luyện tập tương tác theo Ma trận độ khó
+   */
+  async generateStudentPracticeExam(
+    studentId: string,
+    payload: {
+      courseId?: string;
+      topic?: string;
+      matrix?: Partial<Record<QuestionDifficulty, number>>;
+    },
+  ) {
+    const { where } = await this.getStudentPracticeBankWhere(
+      studentId,
+      payload.courseId,
+      payload.topic,
+    );
+
+    const levels: QuestionDifficulty[] = [
+      'RECOGNITION',
+      'UNDERSTANDING',
+      'APPLICATION',
+      'HIGH_APPLICATION',
+    ];
+    const requested = levels.map((lvl) => ({
+      level: lvl,
+      count: Math.max(0, Math.min(25, Math.floor(Number(payload.matrix?.[lvl]) || 0))),
+    }));
+    const totalRequested = requested.reduce((s, r) => s + r.count, 0);
+    if (totalRequested <= 0) {
+      throw new BadRequestException('Vui lòng chọn ít nhất 1 câu hỏi trong ma trận độ khó.');
+    }
+
+    const candidates = await this.prisma.questionBankItem.findMany({
+      where,
+      include: {
+        course: { select: { title: true } },
+        options: { orderBy: { sortOrder: 'asc' } },
+      },
+    });
+
+    const buckets: Record<QuestionDifficulty, typeof candidates> = {
+      RECOGNITION: [],
+      UNDERSTANDING: [],
+      APPLICATION: [],
+      HIGH_APPLICATION: [],
+    };
+    for (const c of candidates) {
+      buckets[c.difficulty]?.push(c);
+    }
+
+    const picked: typeof candidates = [];
+    const shortages: Array<{ difficulty: QuestionDifficulty; requested: number; picked: number }> = [];
+    const breakdown: Record<QuestionDifficulty, number> = {
+      RECOGNITION: 0,
+      UNDERSTANDING: 0,
+      APPLICATION: 0,
+      HIGH_APPLICATION: 0,
+    };
+
+    let remainingBudget = 40;
+    for (const req of requested) {
+      if (req.count <= 0 || remainingBudget <= 0) continue;
+      const target = Math.min(req.count, remainingBudget);
+      const chosen = this.shuffleItems(buckets[req.level]).slice(0, target);
+      picked.push(...chosen);
+      breakdown[req.level] = chosen.length;
+      remainingBudget -= chosen.length;
+      if (chosen.length < req.count) {
+        shortages.push({
+          difficulty: req.level,
+          requested: req.count,
+          picked: chosen.length,
+        });
+      }
+    }
+
+    if (picked.length === 0) {
+      throw new BadRequestException(
+        'Ngân hàng câu hỏi hiện chưa có câu hỏi trắc nghiệm khớp chuyên đề/khóa học bạn chọn.',
+      );
+    }
+
+    return {
+      totalRequested,
+      totalGenerated: picked.length,
+      breakdown,
+      shortages,
+      questions: picked.map((q, idx) => ({
+        id: q.id,
+        sortOrder: idx + 1,
+        topic: q.topic,
+        difficulty: q.difficulty,
+        courseTitle: q.course?.title ?? 'Ngân hàng dùng chung',
+        type: q.type,
+        content: q.content,
+        imageUrl: q.imageUrl,
+        solutionText: q.solutionText,
+        solutionFileUrl: q.solutionFileUrl,
+        options: q.options.map((o) => ({
+          id: o.id,
+          content: o.content,
+          imageUrl: o.imageUrl,
+          isCorrect: o.isCorrect,
+          sortOrder: o.sortOrder,
+        })),
+      })),
+    };
+  }
+
+  /**
+   * Lấy danh sách thẻ ghi nhớ nhanh (Flashcards) của bài học kèm tiến độ nhớ của học sinh
+   */
+  async getStudentLessonFlashcards(
+    courseId: string,
+    lessonId: string,
+    studentId: string,
+  ) {
+    if (!UUID_REGEX.test(courseId) || !UUID_REGEX.test(lessonId)) {
+      throw new BadRequestException('Mã khóa học hoặc bài học không hợp lệ.');
+    }
+    await this.ensureStudentEnrolled(courseId, studentId);
+
+    const lesson = await this.prisma.lesson.findFirst({
+      where: { id: lessonId, chapter: { courseId } },
+      select: { id: true, title: true },
+    });
+    if (!lesson) {
+      throw new NotFoundException('Không tìm thấy bài học trong khóa học.');
+    }
+
+    const cards = await this.prisma.lessonFlashcard.findMany({
+      where: { lessonId },
+      orderBy: { sortOrder: 'asc' },
+      include: {
+        progresses: {
+          where: { studentId },
+          select: { isMastered: true, reviewCount: true, lastReviewedAt: true },
+        },
+      },
+    });
+
+    const flashcards = cards.map((c) => {
+      const prog = c.progresses[0];
+      return {
+        id: c.id,
+        lessonId: c.lessonId,
+        frontText: c.frontText,
+        backText: c.backText,
+        hint: c.hint,
+        imageUrl: c.imageUrl,
+        sortOrder: c.sortOrder,
+        isMastered: Boolean(prog?.isMastered),
+        reviewCount: prog?.reviewCount ?? 0,
+        lastReviewedAt: prog?.lastReviewedAt ? prog.lastReviewedAt.toISOString() : null,
+      };
+    });
+
+    const masteredCount = flashcards.filter((c) => c.isMastered).length;
+    return {
+      lessonId: lesson.id,
+      lessonTitle: lesson.title,
+      totalCount: flashcards.length,
+      masteredCount,
+      flashcards,
+    };
+  }
+
+  /**
+   * Cập nhật tiến độ học thẻ Flashcard của học sinh (Đã nhớ / Cần ôn lại)
+   */
+  async updateStudentFlashcardProgress(
+    courseId: string,
+    lessonId: string,
+    flashcardId: string,
+    studentId: string,
+    isMastered: boolean,
+  ) {
+    if (!UUID_REGEX.test(courseId) || !UUID_REGEX.test(lessonId) || !UUID_REGEX.test(flashcardId)) {
+      throw new BadRequestException('Mã định danh không hợp lệ.');
+    }
+    await this.ensureStudentEnrolled(courseId, studentId);
+
+    const card = await this.prisma.lessonFlashcard.findFirst({
+      where: { id: flashcardId, lessonId, lesson: { chapter: { courseId } } },
+      select: { id: true },
+    });
+    if (!card) {
+      throw new NotFoundException('Không tìm thấy thẻ ghi nhớ.');
+    }
+
+    const saved = await this.prisma.flashcardProgress.upsert({
+      where: { studentId_flashcardId: { studentId, flashcardId } },
+      create: {
+        studentId,
+        flashcardId,
+        isMastered: Boolean(isMastered),
+        reviewCount: 1,
+        lastReviewedAt: new Date(),
+      },
+      update: {
+        isMastered: Boolean(isMastered),
+        reviewCount: { increment: 1 },
+        lastReviewedAt: new Date(),
+      },
+    });
+
+    return {
+      flashcardId: saved.flashcardId,
+      isMastered: saved.isMastered,
+      reviewCount: saved.reviewCount,
+      lastReviewedAt: saved.lastReviewedAt.toISOString(),
+    };
   }
 }
