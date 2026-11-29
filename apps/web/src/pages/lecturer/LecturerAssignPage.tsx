@@ -349,7 +349,10 @@ export const LecturerAssignPage: React.FC = () => {
       if (assignmentRef.current?.status === 'ASSIGNED') return;
       if (isDirtyRef.current && latestDraftRef.current) {
         lecturerService
-          .saveAssessment(latestDraftRef.current, { skipQuestions: true })
+          .saveAssessment(latestDraftRef.current, {
+            skipQuestions: true,
+            notifyStudents: false,
+          })
           .catch(() => {});
       }
     };
@@ -368,6 +371,7 @@ export const LecturerAssignPage: React.FC = () => {
           .saveAssessment(latestDraftRef.current, {
             keepalive: true,
             skipQuestions: true,
+            notifyStudents: false,
           })
           .catch(() => {});
       }
@@ -384,6 +388,7 @@ export const LecturerAssignPage: React.FC = () => {
     try {
       const saved = await lecturerService.saveAssessment(updated, {
         skipQuestions: true,
+        notifyStudents: false,
       });
       setAssignment(saved);
       assignmentRef.current = saved;

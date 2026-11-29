@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   KeyRound,
   Lock,
   Plus,
@@ -78,6 +79,68 @@ const formatTimeRemaining = (expiresAtStr: string, status: string): string => {
   return `Còn ${diffHours}h ${remMinutes}m`;
 };
 
+const KEY_CSV_STATUS_LABELS: Record<string, string> = {
+  USED: 'Đã kích hoạt',
+  EXPIRED: 'Đã hết hạn',
+  ACTIVE: 'Chưa dùng (Còn hạn)',
+};
+
+const escapeCsvCell = (value: string): string =>
+  `"${value.replaceAll('"', '""')}"`;
+
+function exportActivationKeysCsv(
+  rows: Array<AdminActivationKeyItem & { courseTitle?: string }>,
+  fallbackCourseTitle?: string,
+  filenamePrefix = 'danh-sach-ma-key',
+): void {
+  if (rows.length === 0) {
+    toast.warning('Không có dữ liệu mã key để xuất.');
+    return;
+  }
+
+  const headers = [
+    'STT',
+    'Mã kích hoạt',
+    'Khóa học',
+    'Trạng thái',
+    'Thời hạn hiệu lực',
+    'Học sinh kích hoạt',
+    'Email',
+    'Ngày tạo',
+  ];
+
+  const csvLines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((item, idx) =>
+      [
+        String(idx + 1),
+        item.key,
+        item.courseTitle || fallbackCourseTitle || '',
+        KEY_CSV_STATUS_LABELS[item.status] || 'Chưa dùng (Còn hạn)',
+        formatDateTime(item.expiresAt),
+        item.usedBy?.fullName || '',
+        item.usedBy?.email || '',
+        formatDateTime(item.createdAt),
+      ]
+        .map((cell) => escapeCsvCell(String(cell)))
+        .join(','),
+    ),
+  ];
+
+  const csvContent = `\uFEFF${csvLines.join('\r\n')}`;
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const dateSuffix = new Date().toISOString().slice(0, 10);
+  link.href = url;
+  link.download = `${filenamePrefix}-${dateSuffix}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  toast.success(`Đã xuất ${rows.length} mã key ra file CSV (mở trực tiếp bằng Excel).`);
+}
+
 export const AdminActivationKeysPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const queryCourseId = searchParams.get('courseId');
@@ -110,7 +173,12 @@ export const AdminActivationKeysPage: React.FC = () => {
   const [selectedHours, setSelectedHours] = useState<number>(72);
   const [customHours, setCustomHours] = useState<string>('');
   const [isCustomDuration, setIsCustomDuration] = useState<boolean>(false);
+  const [quantity, setQuantity] = useState<number>(1);
   const [isCreating, setIsCreating] = useState<boolean>(false);
+  const [batchCreatedResult, setBatchCreatedResult] = useState<{
+    courseTitle: string;
+    keys: AdminActivationKeyItem[];
+  } | null>(null);
 
   const syncActivationKeys = useCallback(
     (forceRefresh: boolean, isCancelled?: () => boolean) =>
@@ -240,6 +308,7 @@ export const AdminActivationKeysPage: React.FC = () => {
     setSelectedHours(72);
     setIsCustomDuration(false);
     setCustomHours('');
+    setQuantity(1);
     setIsCreateModalOpen(true);
   }, [data]);
 
@@ -261,15 +330,26 @@ export const AdminActivationKeysPage: React.FC = () => {
       hours = parsed;
     }
 
+    const safeQuantity = Math.min(100, Math.max(1, Math.floor(Number(quantity) || 1)));
+
     setIsCreating(true);
     try {
       const res = await adminService.createCourseActivationKeys(modalCourseId, {
         expiresInHours: hours,
-        quantity: 1,
+        quantity: safeQuantity,
       });
+
+      const targetCourseTitle =
+        data?.courses?.find((c) => c.id === modalCourseId)?.title || 'Khóa học';
 
       toast.success(res.message || 'Đã tạo mã key thành công!');
       setIsCreateModalOpen(false);
+      if (res.keys && res.keys.length > 1) {
+        setBatchCreatedResult({
+          courseTitle: targetCourseTitle,
+          keys: res.keys,
+        });
+      }
       refreshData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Không thể tạo mã key.';
@@ -277,7 +357,7 @@ export const AdminActivationKeysPage: React.FC = () => {
     } finally {
       setIsCreating(false);
     }
-  }, [modalCourseId, selectedHours, isCustomDuration, customHours, refreshData]);
+  }, [modalCourseId, selectedHours, isCustomDuration, customHours, quantity, data, refreshData]);
 
   return (
     <div className="tku-keys-page">
@@ -408,6 +488,17 @@ export const AdminActivationKeysPage: React.FC = () => {
             defaultValue="ALL"
             className="tku-keys-custom-select"
           />
+
+          <button
+            type="button"
+            className="tku-keys-export-btn"
+            onClick={() => exportActivationKeysCsv(filteredKeys)}
+            disabled={isLoading || filteredKeys.length === 0}
+            title="Xuất danh sách mã key đang lọc ra file CSV/Excel gửi lớp"
+          >
+            <Download size={15} />
+            <span>Xuất Excel / CSV ({filteredKeys.length})</span>
+          </button>
 
         </div>
 
@@ -693,6 +784,40 @@ export const AdminActivationKeysPage: React.FC = () => {
                     </div>
                   )}
                 </div>
+
+                {/* 3. Số lượng key tạo đồng loạt */}
+                <div className="tku-keys-form-group">
+                  <label className="tku-keys-form-label" htmlFor="tku-keys-quantity-input">
+                    Số lượng mã Key tạo đồng loạt (1 – 100 mã):
+                  </label>
+                  <div className="tku-keys-pills-grid tku-keys-pills-grid--4col">
+                    {[1, 10, 30, 50].map((presetQty) => (
+                      <button
+                        key={presetQty}
+                        type="button"
+                        onClick={() => setQuantity(presetQty)}
+                        className={`tku-keys-pill-btn ${
+                          quantity === presetQty ? 'tku-keys-pill-btn--active' : ''
+                        }`}
+                      >
+                        {presetQty} mã
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    id="tku-keys-quantity-input"
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={quantity}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      setQuantity(Number.isNaN(val) ? 1 : Math.min(100, Math.max(1, val)));
+                    }}
+                    className="tku-keys-input"
+                    placeholder="Hoặc nhập số lượng từ 1 đến 100"
+                  />
+                </div>
               </div>
 
               <div className="tku-keys-modal-foot">
@@ -717,12 +842,100 @@ export const AdminActivationKeysPage: React.FC = () => {
                   ) : (
                     <>
                       <Sparkles size={16} />
-                      <span>Xác nhận tạo mã Key</span>
+                      <span>Xác nhận tạo {quantity} mã Key</span>
                     </>
                   )}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL KẾT QUẢ TẠO HÀNG LOẠT ĐỂ COPY / XUẤT CSV GỬI LỚP */}
+      {batchCreatedResult && (
+        <div
+          className="tku-keys-create-modal-backdrop"
+          onClick={() => setBatchCreatedResult(null)}
+        >
+          <div
+            className="tku-keys-create-modal tku-keys-batch-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="tku-keys-modal-head">
+              <h3 className="tku-keys-modal-head-title">
+                <CheckCircle2 size={20} style={{ color: '#10b981' }} />
+                <span>
+                  Đã tạo {batchCreatedResult.keys.length} mã Key — {batchCreatedResult.courseTitle}
+                </span>
+              </h3>
+              <button
+                type="button"
+                className="tku-keys-modal-close-btn"
+                onClick={() => setBatchCreatedResult(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="tku-keys-modal-body">
+              <div className="tku-keys-security-alert">
+                <Sparkles size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  Danh sách mã bên dưới sẵn sàng gửi cho cả lớp. Bạn có thể xuất trực tiếp ra file Excel/CSV hoặc sao chép nhanh toàn bộ mã.
+                </span>
+              </div>
+
+              <div className="tku-keys-batch-list">
+                {batchCreatedResult.keys.map((item, idx) => (
+                  <div key={item.id} className="tku-keys-batch-row">
+                    <span className="tku-keys-batch-idx">#{idx + 1}</span>
+                    <code className="tku-keys-batch-code">{item.key}</code>
+                    <button
+                      type="button"
+                      className="tku-keys-copy-btn"
+                      onClick={() => handleCopyKey(item.key, item.id)}
+                      title="Sao chép mã này"
+                    >
+                      {copiedKeyId === item.id ? <Check size={14} /> : <Copy size={14} />}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="tku-keys-modal-foot">
+              <button
+                type="button"
+                className="tku-keys-btn-cancel"
+                onClick={() => {
+                  const text = batchCreatedResult.keys.map((k) => k.key).join('\n');
+                  navigator.clipboard
+                    .writeText(text)
+                    .then(() =>
+                      toast.success(`Đã sao chép ${batchCreatedResult.keys.length} mã key!`),
+                    )
+                    .catch(() => toast.error('Không thể truy cập clipboard.'));
+                }}
+              >
+                <Copy size={14} style={{ marginRight: 6, verticalAlign: '-2px' }} />
+                Sao chép tất cả
+              </button>
+              <button
+                type="button"
+                className="tku-keys-btn-submit"
+                onClick={() =>
+                  exportActivationKeysCsv(
+                    batchCreatedResult.keys,
+                    batchCreatedResult.courseTitle,
+                    'ma-key-gui-lop',
+                  )
+                }
+              >
+                <Download size={15} />
+                <span>Xuất Excel / CSV gửi lớp</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

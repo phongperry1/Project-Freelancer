@@ -39,7 +39,7 @@ const getSelectedOptionIds = (q: AssessmentResultResponse['questions'][number]):
 
 const isQuestionSkipped = (q: AssessmentResultResponse['questions'][number]): boolean => {
   if (q.type === 'TEXT') {
-    return !q.answerText?.trim();
+    return !q.answerText?.trim() && !q.answerImageUrl?.trim();
   }
   return getSelectedOptionIds(q).length === 0;
 };
@@ -749,10 +749,32 @@ export const CourseExamResultPage: React.FC = () => {
                         <div className="tku-solution-text-answer-content">
                           {q.answerText ? (
                             q.answerText
+                          ) : q.answerImageUrl ? (
+                            <em style={{ color: '#64748b' }}>Học sinh nộp bài làm bằng hình ảnh bên dưới</em>
                           ) : (
                             <em style={{ color: '#94a3b8' }}>Chưa nhập câu trả lời</em>
                           )}
                         </div>
+                        {q.answerImageUrl && (
+                          <div className="tku-essay-preview-wrap" style={{ marginTop: 10 }}>
+                            <img
+                              src={q.answerImageUrl}
+                              alt={`Ảnh bài làm câu ${questionNumber}`}
+                              className="tku-essay-preview-img"
+                            />
+                            <div className="tku-essay-preview-actions">
+                              <a
+                                href={q.answerImageUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="tku-essay-upload-btn"
+                              >
+                                <ExternalLink size={13} />
+                                <span>Mở ảnh bài làm trong tab mới</span>
+                              </a>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -921,6 +943,17 @@ export const CourseExamResultPage: React.FC = () => {
                   </p>
                 </div>
                 <div className="tku-result-retake-card__actions">
+                  {stats.wrongCount > 0 && (
+                    <Link
+                      to={`/wrong-questions?courseId=${encodeURIComponent(assessment.courseId)}`}
+                      className="tku-result-back-learn-btn"
+                      style={{ color: '#dc2626', borderColor: '#fecaca', background: '#fef2f2' }}
+                      title="Ôn tập lại các câu làm sai"
+                    >
+                      <RotateCcw size={15} />
+                      <span>Ôn kho câu sai</span>
+                    </Link>
+                  )}
                   <button
                     type="button"
                     className="tku-result-retake-btn"

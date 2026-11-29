@@ -1,4 +1,5 @@
 import { authService } from './auth.service';
+import type { LessonAttachmentRecord } from '../utils/lessonAttachments';
 
 export interface PublicCourseTeacher {
   id: string;
@@ -62,6 +63,7 @@ export interface StudentLessonItem {
   hasVideo: boolean;
   videoUrl?: string | null;
   hasContent: boolean;
+  isBookmarked?: boolean;
   isEnrolled: boolean;
   isCompleted: boolean;
   progressPercent: number;
@@ -88,6 +90,7 @@ export interface StudentLessonsOverviewResponse {
     completedLessons: number;
     inProgressLessons: number;
     notStartedLessons: number;
+    bookmarkedLessons?: number;
     averageProgress: number;
   };
 }
@@ -114,6 +117,8 @@ export interface PublicCourseDetailResponse extends PublicCourseItem {
   chapters: PublicCourseDetailChapter[];
 }
 
+export type LearningLessonAttachmentItem = LessonAttachmentRecord;
+
 export interface LearningLessonItem {
   id: string;
   title: string;
@@ -122,6 +127,8 @@ export interface LearningLessonItem {
   hasVideo: boolean;
   videoUrl?: string | null;
   content?: string | null;
+  attachments?: LearningLessonAttachmentItem[];
+  isBookmarked?: boolean;
   isCompleted: boolean;
   progressPercent: number;
   lastPosition: number;
@@ -327,6 +334,7 @@ export interface SubmitAssessmentPayload {
     selectedOptionId?: string;
     selectedOptionIds?: string[];
     answerText?: string;
+    answerImageUrl?: string;
   }>;
 }
 
@@ -361,6 +369,7 @@ export interface AssessmentResultQuestion {
   selectedOptionId: string | null;
   selectedOptionIds?: string[];
   answerText: string | null;
+  answerImageUrl?: string | null;
   isCorrect: boolean;
   options: AssessmentResultQuestionOption[];
 }
@@ -414,6 +423,68 @@ export interface AssessmentHistoryResponse {
     totalQuestions: number;
   } | null;
   history: AssessmentHistoryItem[];
+}
+
+export interface WrongQuestionOptionItem {
+  id: string;
+  content: string;
+  isCorrect: boolean;
+  sortOrder: number;
+}
+
+export interface WrongQuestionBankItem {
+  questionId: string;
+  questionContent: string;
+  questionType: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'TRUE_FALSE' | 'TEXT';
+  questionScore: number;
+  courseId: string;
+  courseTitle: string;
+  assessmentId: string;
+  assessmentTitle: string;
+  wrongCount: number;
+  lastAttemptAt: string;
+  selectedOptionId: string | null;
+  selectedOptionIds: string[];
+  solutionText: string | null;
+  solutionFileUrl: string | null;
+  options: WrongQuestionOptionItem[];
+}
+
+export interface WrongQuestionsResponse {
+  totalWrongQuestions: number;
+  courses: Array<{ id: string; title: string }>;
+  items: WrongQuestionBankItem[];
+}
+
+export interface CourseCertificateInfo {
+  id: string;
+  certificateCode: string;
+  issuedAt: string;
+  studentName: string;
+  studentEmail?: string;
+  courseId: string;
+  courseTitle: string;
+  courseGrade: string;
+  teacherName: string;
+  completedLessons: number;
+  totalLessons: number;
+  averageScore: number | null;
+}
+
+export interface CourseCertificateStatusResponse {
+  isEligible: boolean;
+  minimumPassingScore: number;
+  lessonsCompletedAll: boolean;
+  assessmentRequirementMet: boolean;
+  summary: {
+    totalLessons: number;
+    completedLessons: number;
+    lessonProgressPercent: number;
+    totalAssessments: number;
+    completedAssessments: number;
+    averageAssessmentScore: number | null;
+  };
+  certificate: CourseCertificateInfo | null;
 }
 
 const RAW_API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
@@ -1082,6 +1153,82 @@ export const courseService = {
       { method: 'DELETE' },
       'Không thể xóa ghi chú bài học.',
       { unauthenticatedMessage: 'Vui lòng đăng nhập để xóa ghi chú.' },
+    );
+  },
+
+  async uploadEssayAnswerImage(
+    courseId: string,
+    assessmentId: string,
+    file: File,
+  ): Promise<{ url: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/assessments/${encodeURIComponent(assessmentId)}/upload-answer`;
+    const response = await authService.fetchWithAuth(
+      url,
+      {
+        method: 'POST',
+        body: formData,
+      },
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để tải ảnh bài làm.' },
+    );
+    const payload = (await response.json().catch(() => null)) as
+      | ({ url: string } & { message?: string })
+      | { message?: string }
+      | null;
+    if (!response.ok || !payload || !('url' in payload)) {
+      throw new Error(
+        (payload && 'message' in payload ? payload.message : undefined) ||
+          'Không thể tải lên hình ảnh bài làm.',
+      );
+    }
+    return { url: payload.url };
+  },
+
+  async toggleLessonBookmark(
+    courseId: string,
+    lessonId: string,
+  ): Promise<{ lessonId: string; isBookmarked: boolean }> {
+    const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/bookmark`;
+    const res = await requestCourseJson<{ lessonId: string; isBookmarked: boolean }>(
+      url,
+      { method: 'POST' },
+      'Không thể cập nhật đánh dấu bài học.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để lưu bài học.' },
+    );
+    invalidateCacheByPrefix(`${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/learn`);
+    invalidateCacheByPrefix(`${API_BASE_URL}/courses/student/lessons`);
+    return res;
+  },
+
+  async getWrongQuestions(courseId?: string): Promise<WrongQuestionsResponse> {
+    const qs =
+      courseId && courseId !== 'ALL' ? `?courseId=${encodeURIComponent(courseId)}` : '';
+    return requestCourseJson<WrongQuestionsResponse>(
+      `${API_BASE_URL}/courses/student/wrong-questions${qs}`,
+      { method: 'GET' },
+      'Không thể tải kho câu hỏi làm sai.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để xem kho câu hỏi làm sai.' },
+    );
+  },
+
+  async getCourseCertificate(
+    courseId: string,
+  ): Promise<CourseCertificateStatusResponse> {
+    return requestCourseJson<CourseCertificateStatusResponse>(
+      `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/certificate`,
+      { method: 'GET' },
+      'Không thể tải thông tin chứng nhận khóa học.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để xem chứng nhận khóa học.' },
+    );
+  },
+
+  async getStudentCertificates(): Promise<CourseCertificateInfo[]> {
+    return requestCourseJson<CourseCertificateInfo[]>(
+      `${API_BASE_URL}/courses/student/certificates`,
+      { method: 'GET' },
+      'Không thể tải danh sách chứng nhận của bạn.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để xem chứng nhận.' },
     );
   },
 };

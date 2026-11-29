@@ -1,4 +1,5 @@
 import { authService } from './auth.service';
+import type { LessonAttachmentRecord } from '../utils/lessonAttachments';
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
@@ -62,6 +63,8 @@ export interface AdminCourseItem {
   createdAt: string;
 }
 
+export type CourseLessonAttachment = LessonAttachmentRecord;
+
 export interface CourseLesson {
   id: string;
   title: string;
@@ -69,6 +72,7 @@ export interface CourseLesson {
   status: string;
   videoUrl: string | null;
   content?: string | null;
+  attachments?: CourseLessonAttachment[];
 }
 
 export interface CourseChapter {

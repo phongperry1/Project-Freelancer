@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Eye,
   FileCheck2,
   FileQuestion,
@@ -1524,6 +1525,7 @@ export const LecturerResultsPage: React.FC = () => {
                   essayGrades[ans.questionId] ?? ans.scoreAwarded ?? 0;
                 const isSkipped =
                   !ans.isCorrect &&
+                  !ans.answerImageUrl &&
                   (!ans.selectedOptionContent ||
                     ans.selectedOptionContent === 'Không trả lời');
 
@@ -1628,10 +1630,30 @@ export const LecturerResultsPage: React.FC = () => {
                             }`}
                             style={{ whiteSpace: 'pre-wrap' }}
                           >
-                            {isSkipped
-                              ? 'Học sinh bỏ trống, chưa nhập câu trả lời tự luận.'
-                              : ans.selectedOptionContent}
+                            {ans.selectedOptionContent
+                              ? ans.selectedOptionContent
+                              : ans.answerImageUrl
+                                ? 'Học sinh nộp bài làm tự luận bằng ảnh chụp bên dưới.'
+                                : 'Học sinh bỏ trống, chưa nhập câu trả lời tự luận.'}
                           </div>
+                          {ans.answerImageUrl && (
+                            <div className="tku-review-essay-image-wrap">
+                              <img
+                                src={ans.answerImageUrl}
+                                alt={`Bài làm tự luận câu ${ans.questionNumber}`}
+                                className="tku-review-essay-image"
+                              />
+                              <a
+                                href={ans.answerImageUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="tku-review-essay-image-link"
+                              >
+                                <ExternalLink size={13} />
+                                <span>Xem ảnh bài làm kích thước đầy đủ</span>
+                              </a>
+                            </div>
+                          )}
                         </div>
 
                         {ans.correctOptionContent && (

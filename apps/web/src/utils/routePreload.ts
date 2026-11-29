@@ -13,6 +13,7 @@ const ROUTE_CHUNK_LOADERS: Record<string, () => Promise<unknown>> = {
   '/my-courses': () => import('../pages/course/CategoryCoursesPage'),
   '/profile': () => import('../pages/profile/ProfilePage'),
   '/notifications': () => import('../pages/notification/StudentNotificationsPage'),
+  '/wrong-questions': () => import('../pages/course/WrongQuestionsPage'),
 };
 
 export function preloadRoute(href: string): void {

@@ -19,6 +19,8 @@ import {
   RefreshCw,
   GraduationCap,
   Video,
+  Bookmark,
+  RotateCcw,
 } from 'lucide-react';
 import { EmptyState } from '../../components/common/EmptyState';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
@@ -32,7 +34,7 @@ import { StudentLessonCard } from './components/StudentLessonCard';
 import './coursesPage.css';
 import './lessonsPage.css';
 
-type StatusTab = 'all' | 'in_progress' | 'completed' | 'not_started';
+type StatusTab = 'all' | 'in_progress' | 'completed' | 'not_started' | 'bookmarked';
 
 const PAGE_SIZE = 24;
 
@@ -253,6 +255,7 @@ export const LessonsPage: React.FC = () => {
     let inProgress = 0;
     let completed = 0;
     let notStarted = 0;
+    let bookmarked = 0;
 
     for (const l of lessons) {
       all++;
@@ -263,6 +266,9 @@ export const LessonsPage: React.FC = () => {
       } else {
         notStarted++;
       }
+      if (l.isBookmarked) {
+        bookmarked++;
+      }
     }
 
     return {
@@ -270,6 +276,7 @@ export const LessonsPage: React.FC = () => {
       in_progress: inProgress,
       completed,
       not_started: notStarted,
+      bookmarked,
     };
   }, [lessons]);
 
@@ -285,6 +292,8 @@ export const LessonsPage: React.FC = () => {
         if (!lesson.isCompleted) return false;
       } else if (statusTab === 'not_started') {
         if (lesson.isCompleted || lesson.progressPercent > 0) return false;
+      } else if (statusTab === 'bookmarked') {
+        if (!lesson.isBookmarked) return false;
       }
 
       // 2. Khóa học
@@ -554,6 +563,30 @@ export const LessonsPage: React.FC = () => {
                   <span>Chưa học</span>
                   <span className="tku-lessons-tab-count">{tabCounts.not_started}</span>
                 </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={statusTab === 'bookmarked'}
+                  className={`tku-lessons-tab-btn ${statusTab === 'bookmarked' ? 'is-active' : ''}`}
+                  onClick={() => setStatusTab('bookmarked')}
+                >
+                  <Bookmark size={13} style={{ marginRight: 4 }} />
+                  <span>Đã lưu</span>
+                  <span className="tku-lessons-tab-count">{tabCounts.bookmarked}</span>
+                </button>
+
+                {isAuthenticated && (
+                  <Link
+                    to="/wrong-questions"
+                    className="tku-lessons-tab-btn"
+                    style={{ textDecoration: 'none', color: '#dc2626', borderColor: '#fecaca', background: '#fef2f2' }}
+                    title="Ôn tập kho câu hỏi bạn từng làm sai"
+                  >
+                    <RotateCcw size={13} style={{ marginRight: 4 }} />
+                    <span>Kho câu sai</span>
+                  </Link>
+                )}
               </div>
 
               {/* Ô tìm kiếm bài giảng */}

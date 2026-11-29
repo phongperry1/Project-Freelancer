@@ -1,7 +1,20 @@
 import { authService } from './auth.service';
+import type {
+  LessonAttachmentFileType,
+  LessonAttachmentRecord,
+} from '../utils/lessonAttachments';
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
+
+export type LessonAttachmentDto = LessonAttachmentRecord;
+
+export interface LessonAttachmentPayload {
+  title: string;
+  fileUrl: string;
+  fileType?: LessonAttachmentFileType;
+  fileSize?: number | null;
+}
 
 export interface LessonSummary {
   id: string;
@@ -10,6 +23,7 @@ export interface LessonSummary {
   durationMinutes?: number | null;
   videoUrl?: string | null;
   content?: string | null;
+  attachments?: LessonAttachmentDto[];
 }
 
 export interface ChapterSummary {
@@ -237,6 +251,7 @@ export interface StudentSubmissionAnswer {
   questionType?: QuestionType;
   selectedOptionId?: string | null;
   selectedOptionContent?: string | null;
+  answerImageUrl?: string | null;
   correctOptionId?: string | null;
   correctOptionContent?: string | null;
   isCorrect: boolean;
@@ -559,6 +574,7 @@ class LecturerService {
       title: string;
       content?: string | null;
       videoUrl?: string | null;
+      attachments?: LessonAttachmentPayload[];
     },
   ): Promise<LessonSummary> {
     return this.requestLecturerJson<LessonSummary>(
@@ -578,6 +594,7 @@ class LecturerService {
       title?: string;
       content?: string | null;
       videoUrl?: string | null;
+      attachments?: LessonAttachmentPayload[];
     },
   ): Promise<LessonSummary> {
     return this.requestLecturerJson<LessonSummary>(
@@ -863,7 +880,9 @@ class LecturerService {
       ...(assignment.assignSettings !== undefined
         ? { assignSettings: assignment.assignSettings }
         : {}),
-      notifyStudents: options?.notifyStudents,
+      ...(options?.notifyStudents !== undefined
+        ? { notifyStudents: options.notifyStudents }
+        : {}),
       targetStudentIds: options?.targetStudentIds,
       ...(options?.skipQuestions
         ? {}

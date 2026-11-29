@@ -33,15 +33,16 @@ import {
   type LessonSummary,
 } from '../../services/lecturer.service';
 import { toast } from '../../context/toastService';
+import {
+  formatAttachmentSize,
+  inferAttachmentType,
+  mergeLessonAttachments,
+  parseAttachmentsFromContent,
+  type ParsedLessonAttachmentItem,
+} from '../../utils/lessonAttachments';
 import './lecturerCurriculum.css';
 
-export interface LessonAttachmentItem {
-  id: string;
-  title: string;
-  url: string;
-  type: 'pdf' | 'slide' | 'doc' | 'archive' | 'link';
-  sizeStr?: string;
-}
+export type LessonAttachmentItem = ParsedLessonAttachmentItem;
 
 interface LessonFormState {
   mode: 'create' | 'edit';
@@ -60,125 +61,11 @@ interface DeleteTarget {
   title: string;
 }
 
-const inferAttachmentType = (url: string, filename?: string): LessonAttachmentItem['type'] => {
-  const target = (filename || url).toLowerCase();
-  if (target.includes('.pdf') || target.includes('/pdf')) return 'pdf';
-  if (
-    target.includes('.ppt') ||
-    target.includes('.pptx') ||
-    target.includes('presentation') ||
-    target.includes('slideshare') ||
-    target.includes('canva.com')
-  ) {
-    return 'slide';
+const getLessonAttachmentCount = (lesson: LessonSummary): number => {
+  if (lesson.attachments && lesson.attachments.length > 0) {
+    return lesson.attachments.length;
   }
-  if (
-    target.includes('.doc') ||
-    target.includes('.docx') ||
-    target.includes('docs.google.com') ||
-    target.includes('drive.google.com')
-  ) {
-    return 'doc';
-  }
-  if (
-    target.includes('.zip') ||
-    target.includes('.rar') ||
-    target.includes('.7z') ||
-    target.includes('.tar') ||
-    target.includes('.gz')
-  ) {
-    return 'archive';
-  }
-  return 'link';
-};
-
-const formatFileSize = (bytes: number): string => {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
-};
-
-const parseAttachmentsFromContent = (
-  rawContent?: string | null,
-): { notes: string; attachments: LessonAttachmentItem[] } => {
-  if (!rawContent) return { notes: '', attachments: [] };
-
-  const attachments: LessonAttachmentItem[] = [];
-  const seenUrls = new Set<string>();
-
-  // Extract markdown links: [Title](url)
-  const mdRegex = /\[([^\]]+)\]\(((?:https?:\/\/|\/)[^\s)]+)\)/g;
-  let mdMatch: RegExpExecArray | null;
-  while ((mdMatch = mdRegex.exec(rawContent)) !== null) {
-    if (mdMatch.index > 0 && rawContent[mdMatch.index - 1] === '!') {
-      continue; // Skip images ![alt](url)
-    }
-    const rawTitle = mdMatch[1].trim();
-    const rawUrl = mdMatch[2].trim();
-    if (seenUrls.has(rawUrl)) continue;
-    if (/\.(png|jpe?g|gif|webp|svg|mp4|webm|mov)($|\?)/i.test(rawUrl)) continue;
-    if (/youtube\.com|youtu\.be|vimeo\.com/i.test(rawUrl)) continue;
-
-    seenUrls.add(rawUrl);
-    attachments.push({
-      id: `att_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      title: rawTitle,
-      url: rawUrl,
-      type: inferAttachmentType(rawUrl, rawTitle),
-    });
-  }
-
-  // Clean the notes so raw repeated markdown headings don't clutter the textarea
-  const cleanedNotes = rawContent
-    .replace(/###\s*(?:📁)?\s*Tài liệu & Slide đính kèm:?/gi, '')
-    .replace(/###\s*(?:📁)?\s*Tài liệu đính kèm:?/gi, '')
-    .split('\n')
-    .filter((line) => {
-      const trimmed = line.trim();
-      return !/^[-*]\s*\[([^\]]+)\]\(((?:https?:\/\/|\/)[^\s)]+)\)$/.test(trimmed);
-    })
-    .join('\n')
-    .trim();
-
-  return { notes: cleanedNotes, attachments };
-};
-
-const composeContentWithAttachments = (
-  notes: string,
-  attachments: LessonAttachmentItem[],
-): string => {
-  const cleanNotes = notes.trim();
-  if (!attachments || attachments.length === 0) {
-    return cleanNotes;
-  }
-
-  const attachmentsSection = [
-    '### 📁 Tài liệu & Slide đính kèm:',
-    ...attachments.map((att) => `- [${att.title.trim() || 'Tài liệu học tập'}](${att.url.trim()})`),
-  ].join('\n');
-
-  if (!cleanNotes) {
-    return attachmentsSection;
-  }
-
-  return `${cleanNotes}\n\n${attachmentsSection}`;
-};
-
-const countAttachments = (content?: string | null): number => {
-  if (!content) return 0;
-  const mdRegex = /\[([^\]]+)\]\(((?:https?:\/\/|\/)[^\s)]+)\)/g;
-  let count = 0;
-  let match: RegExpExecArray | null;
-  while ((match = mdRegex.exec(content)) !== null) {
-    if (match.index > 0 && content[match.index - 1] === '!') continue;
-    const url = match[2].trim();
-    if (/\.(png|jpe?g|gif|webp|svg|mp4|webm|mov)($|\?)/i.test(url)) continue;
-    if (/youtube\.com|youtu\.be|vimeo\.com/i.test(url)) continue;
-    count++;
-  }
-  return count;
+  return parseAttachmentsFromContent(lesson.content).attachments.length;
 };
 
 const getYouTubeVideoId = (url: string | null | undefined): string | null => {
@@ -418,7 +305,11 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
 
   const handleOpenEditLesson = useCallback(
     (chapterId: string, chapterTitle: string, lesson: LessonSummary) => {
-      const { notes, attachments } = parseAttachmentsFromContent(lesson.content);
+      const { notes, attachments: legacyAttachments } = parseAttachmentsFromContent(
+        lesson.content,
+        { idPrefix: `att_${Date.now()}` },
+      );
+
       setLessonForm({
         mode: 'edit',
         chapterId,
@@ -426,7 +317,7 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
         lessonId: lesson.id,
         title: lesson.title,
         content: notes,
-        attachments,
+        attachments: mergeLessonAttachments(lesson.attachments, legacyAttachments),
         videoUrl: lesson.videoUrl || '',
       });
       setShowAddLinkForm(false);
@@ -484,7 +375,8 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
         title: originalname,
         url: res.url,
         type,
-        sizeStr: formatFileSize(file.size),
+        fileSize: file.size,
+        sizeStr: formatAttachmentSize(file.size) ?? undefined,
       };
 
       setLessonForm((prev) => {
@@ -576,23 +468,30 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
 
     setIsSubmittingLesson(true);
     try {
-      const finalContent = composeContentWithAttachments(
-        lessonForm.content,
-        lessonForm.attachments,
-      );
+      const cleanContent = lessonForm.content.trim() || null;
+      const structuredAttachments = lessonForm.attachments
+        .map((att) => ({
+          title: att.title.trim() || 'Tài liệu học tập',
+          fileUrl: att.url.trim(),
+          fileType: att.type,
+          fileSize: att.fileSize ?? null,
+        }))
+        .filter((att) => Boolean(att.fileUrl));
 
       if (lessonForm.mode === 'create') {
         await lecturerService.addLesson(lessonForm.chapterId, {
           title: lessonForm.title.trim(),
-          content: finalContent || null,
+          content: cleanContent,
           videoUrl: lessonForm.videoUrl.trim() || null,
+          attachments: structuredAttachments,
         });
         toast.success(`Đã thêm bài học: "${lessonForm.title.trim()}"`);
       } else if (lessonForm.mode === 'edit' && lessonForm.lessonId) {
         await lecturerService.updateLesson(lessonForm.lessonId, {
           title: lessonForm.title.trim(),
-          content: finalContent || null,
+          content: cleanContent,
           videoUrl: lessonForm.videoUrl.trim() || null,
+          attachments: structuredAttachments,
         });
         toast.success(`Đã cập nhật bài học: "${lessonForm.title.trim()}"`);
       }
@@ -1014,13 +913,13 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                                   </span>
                                 )}
 
-                                {countAttachments(lesson.content) > 0 && (
+                                {getLessonAttachmentCount(lesson) > 0 && (
                                   <span
                                     className="tku-curriculum-media-badge tku-curriculum-media-badge--attachment"
-                                    title={`Có ${countAttachments(lesson.content)} tệp tài liệu / slide đính kèm`}
+                                    title={`Có ${getLessonAttachmentCount(lesson)} tệp tài liệu / slide đính kèm`}
                                   >
                                     <Paperclip size={11} />
-                                    <span>{countAttachments(lesson.content)} tài liệu</span>
+                                    <span>{getLessonAttachmentCount(lesson)} tài liệu</span>
                                   </span>
                                 )}
 
