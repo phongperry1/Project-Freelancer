@@ -256,6 +256,16 @@ const loadYouTubeIframeApi = (): Promise<void> => {
 };
 
 const MAX_ALLOWED_SEEK_FORWARD_SECONDS = 10;
+const PROGRESS_SAVE_INTERVAL_MS = 12_000;
+
+const sanitizeLessonHtml = (rawHtml: string): string => {
+  return rawHtml
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<(object|embed)[\s\S]*?>[\s\S]*?<\/\1>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+};
 
 const formatLessonTitle = (title: string, index: number): string => {
   const trimmed = title.trim();
@@ -271,6 +281,7 @@ const formatLessonTitle = (title: string, index: number): string => {
 interface YouTubeVideoPlayerProps {
   videoId: string;
   title: string;
+  initialPosition?: number;
   onEnded: () => void;
   onSeekWarning: (maxWatchedSec: number) => void;
   resumeTrigger: number;
@@ -281,15 +292,18 @@ interface YouTubeVideoPlayerProps {
 const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
   videoId,
   title,
+  initialPosition = 0,
   onEnded,
   onSeekWarning,
   resumeTrigger,
   onTimeUpdate,
   seekTarget,
 }) => {
+  const safeInitialPosition = Math.max(0, Math.floor(initialPosition));
   const containerRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YouTubePlayerInstance | null>(null);
-  const maxWatchedTimeRef = useRef<number>(0);
+  const maxWatchedTimeRef = useRef<number>(safeInitialPosition);
+  const initialPositionRef = useRef<number>(safeInitialPosition);
   const hasEndedRef = useRef<boolean>(false);
   const [apiFailed, setApiFailed] = useState<boolean>(false);
 
@@ -326,7 +340,7 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
 
   useEffect(() => {
     let isMounted = true;
-    maxWatchedTimeRef.current = 0;
+    maxWatchedTimeRef.current = initialPositionRef.current;
     hasEndedRef.current = false;
 
     loadYouTubeIframeApi().then(() => {
@@ -349,6 +363,7 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
             playsinline: 1,
             enablejsapi: 1,
             origin: window.location.origin,
+            ...(initialPositionRef.current >= 3 ? { start: initialPositionRef.current } : {}),
           },
           events: {
             onStateChange: (event: { data: number }) => {
@@ -430,7 +445,9 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
     return (
       <iframe
         className="tku-learning-video-iframe"
-        src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`}
+        src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1${
+          safeInitialPosition >= 3 ? `&start=${safeInitialPosition}` : ''
+        }`}
         title={title}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
         allowFullScreen
@@ -447,6 +464,7 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
 interface NativeVideoPlayerProps {
   videoUrl: string;
   poster?: string;
+  initialPosition?: number;
   onEnded: () => void;
   onSeekWarning: (maxWatchedSec: number) => void;
   resumeTrigger: number;
@@ -457,14 +475,17 @@ interface NativeVideoPlayerProps {
 const NativeVideoPlayer: React.FC<NativeVideoPlayerProps> = ({
   videoUrl,
   poster,
+  initialPosition = 0,
   onEnded,
   onSeekWarning,
   resumeTrigger,
   onTimeUpdate,
   seekTarget,
 }) => {
+  const safeInitialPosition = Math.max(0, Math.floor(initialPosition));
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const maxWatchedTimeRef = useRef<number>(0);
+  const maxWatchedTimeRef = useRef<number>(safeInitialPosition);
+  const hasRestoredInitialPosRef = useRef<boolean>(false);
   const hasEndedRef = useRef<boolean>(false);
 
   const onEndedRef = useRef(onEnded);
@@ -528,6 +549,16 @@ const NativeVideoPlayer: React.FC<NativeVideoPlayerProps> = ({
       controls
       controlsList="nodownload"
       poster={poster}
+      onLoadedMetadata={(e) => {
+        if (
+          !hasRestoredInitialPosRef.current &&
+          safeInitialPosition >= 3 &&
+          e.currentTarget.duration > safeInitialPosition + 2
+        ) {
+          hasRestoredInitialPosRef.current = true;
+          e.currentTarget.currentTime = safeInitialPosition;
+        }
+      }}
       onSeeking={checkSeeking}
       onTimeUpdate={(e) => {
         checkSeeking();
@@ -1358,102 +1389,72 @@ ${rawText}
     [courseId, navigate],
   );
 
-  // 9. Tự động đánh dấu hoàn thành bài học khi xem xong video
+  // 9. Helper dùng chung đánh dấu hoàn thành bài học (video hoặc lý thuyết)
+  const markActiveLessonCompleted = useCallback(
+    async (successMessage: string, fallbackErrorMessage: string) => {
+      if (!courseId || !activeLesson || activeLesson.isCompleted || isUpdatingProgress) return;
+
+      setIsUpdatingProgress(true);
+      try {
+        const res = await courseService.updateLessonProgress(courseId, activeLesson.id, {
+          isCompleted: true,
+          progressPercent: 100,
+        });
+
+        setData((prev) => {
+          if (!prev) return null;
+          const updatedChapters = prev.chapters.map((ch) => ({
+            ...ch,
+            lessons: ch.lessons.map((les) =>
+              les.id === activeLesson.id
+                ? {
+                    ...les,
+                    isCompleted: true,
+                    progressPercent: 100,
+                  }
+                : les,
+            ),
+          }));
+
+          const totalCompleted = updatedChapters
+            .flatMap((c) => c.lessons)
+            .filter((l) => l.isCompleted).length;
+
+          return {
+            ...prev,
+            chapters: updatedChapters,
+            completedLessons: totalCompleted,
+            progressPercent: res.courseProgressPercent,
+          };
+        });
+
+        toast.success(successMessage);
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : fallbackErrorMessage);
+      } finally {
+        setIsUpdatingProgress(false);
+      }
+    },
+    [courseId, activeLesson, isUpdatingProgress],
+  );
+
+  // Tự động đánh dấu hoàn thành bài học khi xem xong video
   const handleAutoMarkComplete = useCallback(async () => {
-    if (!courseId || !activeLesson) return;
-    if (activeLesson.isCompleted || isUpdatingProgress) return;
-
-    setIsUpdatingProgress(true);
-    try {
-      const res = await courseService.updateLessonProgress(courseId, activeLesson.id, {
-        isCompleted: true,
-        progressPercent: 100,
-      });
-
-      // Optimistic update in state
-      setData((prev) => {
-        if (!prev) return null;
-        const updatedChapters = prev.chapters.map((ch) => ({
-          ...ch,
-          lessons: ch.lessons.map((les) =>
-            les.id === activeLesson.id
-              ? {
-                  ...les,
-                  isCompleted: true,
-                  progressPercent: 100,
-                }
-              : les,
-          ),
-        }));
-
-        const totalCompleted = updatedChapters
-          .flatMap((c) => c.lessons)
-          .filter((l) => l.isCompleted).length;
-
-        return {
-          ...prev,
-          chapters: updatedChapters,
-          completedLessons: totalCompleted,
-          progressPercent: res.courseProgressPercent,
-        };
-      });
-
-      toast.success(`🎉 Chúc mừng! Bạn đã hoàn thành bài giảng "${activeLesson.title}".`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Không thể lưu tiến độ học tập.';
-      console.error('Error auto-marking lesson completed:', err);
-      toast.error(msg);
-    } finally {
-      setIsUpdatingProgress(false);
-    }
-  }, [courseId, activeLesson, isUpdatingProgress]);
+    if (!activeLesson) return;
+    await markActiveLessonCompleted(
+      `🎉 Chúc mừng! Bạn đã hoàn thành bài giảng "${activeLesson.title}".`,
+      'Không thể lưu tiến độ học tập.',
+    );
+  }, [activeLesson, markActiveLessonCompleted]);
 
   // Hoàn thành thủ công cho bài đọc lý thuyết (không có video)
   const handleCompleteTheoryLesson = useCallback(async () => {
-    if (!courseId || !activeLesson || isUpdatingProgress || activeLesson.isCompleted) return;
-
-    setIsUpdatingProgress(true);
-    try {
-      const res = await courseService.updateLessonProgress(courseId, activeLesson.id, {
-        isCompleted: true,
-        progressPercent: 100,
-      });
-
-      setData((prev) => {
-        if (!prev) return null;
-        const updatedChapters = prev.chapters.map((ch) => ({
-          ...ch,
-          lessons: ch.lessons.map((les) =>
-            les.id === activeLesson.id
-              ? {
-                  ...les,
-                  isCompleted: true,
-                  progressPercent: 100,
-                }
-              : les,
-          ),
-        }));
-
-        const totalCompleted = updatedChapters
-          .flatMap((c) => c.lessons)
-          .filter((l) => l.isCompleted).length;
-
-        return {
-          ...prev,
-          chapters: updatedChapters,
-          completedLessons: totalCompleted,
-          progressPercent: res.courseProgressPercent,
-        };
-      });
-
-      toast.success(`🎉 Chúc mừng! Bạn đã hoàn thành bài học lý thuyết "${activeLesson.title}".`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Không thể cập nhật tiến độ bài học.';
-      toast.error(msg);
-    } finally {
-      setIsUpdatingProgress(false);
-    }
-  }, [courseId, activeLesson, isUpdatingProgress]);
+    if (!activeLesson) return;
+    await markActiveLessonCompleted(
+      `🎉 Chúc mừng! Bạn đã hoàn thành bài học lý thuyết "${activeLesson.title}".`,
+      'Không thể cập nhật tiến độ bài học.',
+    );
+  }, [activeLesson, markActiveLessonCompleted]);
 
   // Kích hoạt hiển thị UI cảnh báo không được tua video
   const handleSeekWarning = useCallback((maxWatchedSec: number) => {
@@ -1467,15 +1468,69 @@ ${rawText}
     setResumeTrigger((prev) => prev + 1);
   }, []);
 
-  // 9.1 Mốc thời gian video & Chuyển video đến mốc thời gian (Video Timestamp Tagging)
-  // Tối ưu hóa: Dùng Ref thay vì State để loại bỏ hoàn toàn việc re-render toàn bộ trang mỗi 250ms khi video phát
   const currentVideoTimeRef = useRef<number>(0);
+  const lastSavedPositionRef = useRef<number>(0);
   const [seekTarget, setSeekTarget] = useState<{ time: number; trigger: number } | null>(null);
 
-  // Reset mốc video ref khi chuyển đổi bài học (không gọi setState trong effect)
+  const flushLessonPosition = useCallback(
+    (targetCourseId: string | undefined, targetLessonId: string | undefined, targetCompleted: boolean | undefined) => {
+      if (!targetCourseId || !targetLessonId || targetCompleted) return;
+      const currentPos = Math.floor(currentVideoTimeRef.current);
+      if (currentPos < 3 || Math.abs(currentPos - lastSavedPositionRef.current) < 5) {
+        return;
+      }
+      lastSavedPositionRef.current = currentPos;
+      void courseService
+        .updateLessonProgress(targetCourseId, targetLessonId, { lastPosition: currentPos })
+        .then(() => {
+          setData((prev) => {
+            if (!prev) return null;
+            return {
+              ...prev,
+              chapters: prev.chapters.map((ch) => ({
+                ...ch,
+                lessons: ch.lessons.map((les) =>
+                  les.id === targetLessonId ? { ...les, lastPosition: currentPos } : les,
+                ),
+              })),
+            };
+          });
+        })
+        .catch(() => {});
+    },
+    [],
+  );
+
   useEffect(() => {
-    currentVideoTimeRef.current = 0;
-  }, [activeLesson?.id]);
+    const lessonIdSnap = activeLesson?.id;
+    const isCompletedSnap = activeLesson?.isCompleted;
+    const initialPos = activeLesson?.lastPosition ?? 0;
+
+    currentVideoTimeRef.current = initialPos;
+    lastSavedPositionRef.current = initialPos;
+
+    if (!courseId || !lessonIdSnap || isCompletedSnap) {
+      return;
+    }
+
+    const timerId = setInterval(() => {
+      flushLessonPosition(courseId, lessonIdSnap, isCompletedSnap);
+    }, PROGRESS_SAVE_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushLessonPosition(courseId, lessonIdSnap, isCompletedSnap);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      clearInterval(timerId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      flushLessonPosition(courseId, lessonIdSnap, isCompletedSnap);
+    };
+  }, [courseId, activeLesson?.id, activeLesson?.isCompleted, activeLesson?.lastPosition, flushLessonPosition]);
 
   const handleTimeUpdate = useCallback((seconds: number) => {
     currentVideoTimeRef.current = seconds;
@@ -1617,6 +1672,7 @@ ${rawText}
                     key={`${activeLesson?.id}_${youtubeVideoId}`}
                     videoId={youtubeVideoId}
                     title={activeLesson ? activeLesson.title : 'Video bài giảng'}
+                    initialPosition={activeLesson?.lastPosition ?? 0}
                     onEnded={handleAutoMarkComplete}
                     onSeekWarning={handleSeekWarning}
                     resumeTrigger={resumeTrigger}
@@ -1628,6 +1684,7 @@ ${rawText}
                     key={`${activeLesson?.id}_${activeLesson.videoUrl}`}
                     videoUrl={activeLesson.videoUrl}
                     poster={course.thumbnailUrl || undefined}
+                    initialPosition={activeLesson?.lastPosition ?? 0}
                     onEnded={handleAutoMarkComplete}
                     onSeekWarning={handleSeekWarning}
                     resumeTrigger={resumeTrigger}
@@ -1832,7 +1889,7 @@ ${rawText}
                     <article className="tku-learning-markdown-body">
                       <div
                         dangerouslySetInnerHTML={{
-                          __html: activeLesson.content.replace(/\n/g, '<br/>'),
+                          __html: sanitizeLessonHtml(activeLesson.content).replace(/\n/g, '<br/>'),
                         }}
                       />
                     </article>
