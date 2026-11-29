@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   Injectable,
   NotFoundException,
@@ -6,8 +7,14 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { AssessmentType, QuestionType } from '../generated/prisma/enums.js';
+import {
+  AssessmentType,
+  LessonUnderstanding,
+  QuestionDifficulty,
+  QuestionType,
+} from '../generated/prisma/enums.js';
 import { LESSON_ATTACHMENTS_QUERY } from '../common/lesson-attachment.constants.js';
+import { NotificationService } from '../notification/notification.service.js';
 
 export interface AssessmentAssignSettings {
   targetType: 'ALL' | 'CUSTOM';
@@ -257,9 +264,146 @@ export interface StudentProgressDetailResponse {
   teacherNote: string;
 }
 
+export type QuestionDifficultyLevel =
+  | 'RECOGNITION'
+  | 'UNDERSTANDING'
+  | 'APPLICATION'
+  | 'HIGH_APPLICATION';
+
+export interface QuestionBankOptionDto {
+  id: string;
+  content: string;
+  isCorrect: boolean;
+  sortOrder: number;
+}
+
+export interface QuestionBankItemDto {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  isOwner: boolean;
+  courseId: string | null;
+  courseTitle: string | null;
+  topic: string;
+  difficulty: QuestionDifficultyLevel;
+  difficultyText: string;
+  type: QuestionType;
+  content: string;
+  solutionText: string | null;
+  solutionFileUrl: string | null;
+  isShared: boolean;
+  usageCount: number;
+  options: QuestionBankOptionDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuestionBankResponse {
+  stats: {
+    total: number;
+    myCount: number;
+    sharedCount: number;
+    byDifficulty: Record<QuestionDifficultyLevel, number>;
+  };
+  topics: string[];
+  items: QuestionBankItemDto[];
+}
+
+export interface UpsertQuestionBankPayload {
+  courseId?: string | null;
+  topic: string;
+  difficulty?: QuestionDifficultyLevel;
+  type?: QuestionType;
+  content: string;
+  solutionText?: string | null;
+  solutionFileUrl?: string | null;
+  isShared?: boolean;
+  options?: AssessmentOptionItem[];
+}
+
+export interface CourseGradebookExportResponse {
+  course: {
+    id: string;
+    title: string;
+  };
+  month: string | null;
+  assessments: Array<{
+    id: string;
+    title: string;
+    type: AssessmentType;
+    dueDate: string | null;
+    totalScore: number;
+  }>;
+  students: Array<{
+    id: string;
+    fullName: string;
+    email: string;
+    phoneNumber: string | null;
+    enrolledAtText: string;
+    progressPercent: number;
+    completedLessons: number;
+    totalLessons: number;
+    submittedCount: number;
+    averageScore: number | null;
+    learningStatusText: string;
+    teacherNote: string;
+    scores: Record<string, { score: number | null; submittedAt: string | null }>;
+  }>;
+}
+
+export interface LecturerFeedbackAnalyticsResponse {
+  stats: {
+    totalFeedbacks: number;
+    easyCount: number;
+    needExplanationCount: number;
+    easyPercent: number;
+    totalCourseReviews: number;
+    averageCourseRating: number | null;
+  };
+  lessonBreakdown: Array<{
+    lessonId: string;
+    lessonTitle: string;
+    chapterTitle: string;
+    courseId: string;
+    courseTitle: string;
+    easyCount: number;
+    needExplanationCount: number;
+    totalCount: number;
+    needRate: number;
+  }>;
+  recentFeedbacks: Array<{
+    id: string;
+    lessonId: string;
+    lessonTitle: string;
+    courseId: string;
+    courseTitle: string;
+    studentId: string;
+    studentName: string;
+    studentEmail: string;
+    studentAvatarUrl: string | null;
+    understanding: 'EASY' | 'NEED_EXPLANATION';
+    comment: string | null;
+    updatedAt: string;
+  }>;
+  courseReviews: Array<{
+    id: string;
+    courseId: string;
+    courseTitle: string;
+    studentId: string;
+    studentName: string;
+    studentAvatarUrl: string | null;
+    rating: number;
+    comment: string | null;
+    updatedAt: string;
+  }>;
+}
+
 @Injectable()
 export class LecturerService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationService: NotificationService,
+  ) {}
 
   private normalizeAssignSettings(raw: unknown): AssessmentAssignSettings | null {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -2686,15 +2830,14 @@ export class LecturerService {
     const defaultContent = `Giảng viên đã giao bài kiểm tra "${assessment.title}" trong khóa học "${courseTitle}".${durationInfo}${dueInfo} Hãy vào kiểm tra và làm bài đúng hạn!`;
     const finalContent = options?.customMessage?.trim() || defaultContent;
 
-    await this.prisma.notification.createMany({
-      data: studentIdsToNotify.map((studentId) => ({
+    await this.notificationService.createNotifications(
+      studentIdsToNotify.map((studentId) => ({
         userId: studentId,
         title: `Bài kiểm tra mới: ${assessment.title}`.slice(0, 255),
         content: finalContent,
         targetUrl,
-        isRead: false,
       })),
-    });
+    );
 
     return {
       success: true,
@@ -2942,14 +3085,11 @@ export class LecturerService {
           : trimmedFeedback;
       const feedbackMsg = shortFeedback ? ` Nhận xét: "${shortFeedback}"` : '';
 
-      await this.prisma.notification.create({
-        data: {
-          userId: submission.studentId,
-          title: 'Kết quả bài kiểm tra',
-          content: `Giảng viên đã nhận xét bài làm "${submission.assessment.title}" của bạn.${feedbackMsg}`,
-          targetUrl: `/courses/${submission.assessment.courseId}/exams/${submission.assessment.id}/results/${submission.id}`,
-          isRead: false,
-        },
+      await this.notificationService.createNotification({
+        userId: submission.studentId,
+        title: 'Kết quả bài kiểm tra',
+        content: `Giảng viên đã nhận xét bài làm "${submission.assessment.title}" của bạn.${feedbackMsg}`,
+        targetUrl: `/courses/${submission.assessment.courseId}/exams/${submission.assessment.id}/results/${submission.id}`,
       });
     } catch {
       // Bỏ qua lỗi gửi notification để không gián đoạn việc lưu nhận xét
@@ -3073,14 +3213,11 @@ export class LecturerService {
               : updated.feedback
           }"`
         : '';
-      await this.prisma.notification.create({
-        data: {
-          userId: submission.studentId,
-          title: 'Đã chấm điểm bài kiểm tra',
-          content: `Giảng viên đã chấm điểm bài làm "${submission.assessment.title}" của bạn: ${updated.score}/10.${feedbackSnippet}`,
-          targetUrl: `/courses/${submission.assessment.courseId}/exams/${submission.assessment.id}/results/${submission.id}`,
-          isRead: false,
-        },
+      await this.notificationService.createNotification({
+        userId: submission.studentId,
+        title: 'Đã chấm điểm bài kiểm tra',
+        content: `Giảng viên đã chấm điểm bài làm "${submission.assessment.title}" của bạn: ${updated.score}/10.${feedbackSnippet}`,
+        targetUrl: `/courses/${submission.assessment.courseId}/exams/${submission.assessment.id}/results/${submission.id}`,
       });
     } catch {
       // Bỏ qua lỗi gửi thông báo để không gián đoạn việc lưu điểm
@@ -3091,6 +3228,1064 @@ export class LecturerService {
       submissionId: updated.id,
       score: updated.score,
       feedback: updated.feedback || '',
+    };
+  }
+
+  private readonly DIFFICULTY_LABELS: Record<QuestionDifficultyLevel, string> = {
+    RECOGNITION: 'Nhận biết',
+    UNDERSTANDING: 'Thông hiểu',
+    APPLICATION: 'Vận dụng',
+    HIGH_APPLICATION: 'Vận dụng cao',
+  };
+
+  private normalizeDifficulty(val?: string): QuestionDifficulty {
+    if (
+      val === 'RECOGNITION' ||
+      val === 'UNDERSTANDING' ||
+      val === 'APPLICATION' ||
+      val === 'HIGH_APPLICATION'
+    ) {
+      return val;
+    }
+    return QuestionDifficulty.UNDERSTANDING;
+  }
+
+  private normalizeQuestionType(val?: string): QuestionType {
+    if (
+      val === 'SINGLE_CHOICE' ||
+      val === 'MULTIPLE_CHOICE' ||
+      val === 'TRUE_FALSE' ||
+      val === 'TEXT'
+    ) {
+      return val;
+    }
+    return QuestionType.SINGLE_CHOICE;
+  }
+
+  private computeEqualQuestionScores(count: number, totalTarget = 10): number[] {
+    if (count <= 0) return [];
+    const baseScore = Math.floor((totalTarget / count) * 100) / 100;
+    let remainderCents = Math.round((totalTarget - baseScore * count) * 100);
+    return Array.from({ length: count }, () => {
+      let score = baseScore;
+      if (remainderCents > 0) {
+        score = Math.round((score + 0.01) * 100) / 100;
+        remainderCents -= 1;
+      }
+      return score;
+    });
+  }
+
+  private mapQuestionBankItem(
+    item: {
+      id: string;
+      teacherId: string;
+      courseId: string | null;
+      topic: string;
+      difficulty: QuestionDifficulty;
+      type: QuestionType;
+      content: string;
+      solutionText: string | null;
+      solutionFileUrl: string | null;
+      isShared: boolean;
+      usageCount: number;
+      createdAt: Date;
+      updatedAt: Date;
+      teacher: { fullName: string };
+      course: { title: string } | null;
+      options: Array<{
+        id: string;
+        content: string;
+        isCorrect: boolean;
+        sortOrder: number;
+      }>;
+    },
+    currentUserId: string,
+    role?: string,
+  ): QuestionBankItemDto {
+    const diff = item.difficulty as QuestionDifficultyLevel;
+    return {
+      id: item.id,
+      teacherId: item.teacherId,
+      teacherName: item.teacher.fullName,
+      isOwner: role === 'ADMIN' || item.teacherId === currentUserId,
+      courseId: item.courseId,
+      courseTitle: item.course?.title ?? null,
+      topic: item.topic,
+      difficulty: diff,
+      difficultyText: this.DIFFICULTY_LABELS[diff] || 'Thông hiểu',
+      type: item.type,
+      content: item.content,
+      solutionText: item.solutionText,
+      solutionFileUrl: item.solutionFileUrl,
+      isShared: item.isShared,
+      usageCount: item.usageCount,
+      options: item.options.map((o) => ({
+        id: o.id,
+        content: o.content,
+        isCorrect: o.isCorrect,
+        sortOrder: o.sortOrder,
+      })),
+      createdAt: item.createdAt.toISOString(),
+      updatedAt: item.updatedAt.toISOString(),
+    };
+  }
+
+  private async verifyOptionalCourseAccess(
+    userId: string,
+    courseId?: string | null,
+    role?: string,
+  ): Promise<string | null> {
+    if (!courseId) return null;
+    const course = await this.prisma.course.findUnique({
+      where: { id: courseId },
+      select: { id: true, teacherId: true },
+    });
+    if (!course) {
+      throw new NotFoundException('Không tìm thấy khóa học đã chọn.');
+    }
+    if (role !== 'ADMIN' && course.teacherId !== userId) {
+      throw new ForbiddenException('Bạn không có quyền gắn câu hỏi vào khóa học này.');
+    }
+    return course.id;
+  }
+
+  /**
+   * Lấy danh sách câu hỏi trong Ngân hàng câu hỏi dùng chung (kèm thống kê & danh sách chuyên đề)
+   */
+  async getQuestionBank(
+    userId: string,
+    role?: string,
+    filters?: {
+      courseId?: string;
+      topic?: string;
+      difficulty?: string;
+      type?: string;
+      search?: string;
+      scope?: 'ALL' | 'MINE' | 'SHARED';
+    },
+  ): Promise<QuestionBankResponse> {
+    const scope = filters?.scope || 'ALL';
+    const visibilityClause: Prisma.QuestionBankItemWhereInput =
+      role === 'ADMIN'
+        ? {}
+        : scope === 'MINE'
+          ? { teacherId: userId }
+          : scope === 'SHARED'
+            ? { isShared: true }
+            : { OR: [{ teacherId: userId }, { isShared: true }] };
+
+    const where: Prisma.QuestionBankItemWhereInput = {
+      ...visibilityClause,
+      ...(filters?.courseId && filters.courseId !== 'ALL'
+        ? filters.courseId === 'GENERAL'
+          ? { courseId: null }
+          : { courseId: filters.courseId }
+        : {}),
+      ...(filters?.topic && filters.topic !== 'ALL'
+        ? { topic: { equals: filters.topic.trim(), mode: 'insensitive' } }
+        : {}),
+      ...(filters?.difficulty && filters.difficulty !== 'ALL'
+        ? { difficulty: this.normalizeDifficulty(filters.difficulty) }
+        : {}),
+      ...(filters?.type && filters.type !== 'ALL'
+        ? { type: this.normalizeQuestionType(filters.type) }
+        : {}),
+      ...(filters?.search?.trim()
+        ? {
+            OR: [
+              { content: { contains: filters.search.trim(), mode: 'insensitive' } },
+              { topic: { contains: filters.search.trim(), mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+
+    const [items, topicRows] = await Promise.all([
+      this.prisma.questionBankItem.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }],
+        include: {
+          teacher: { select: { fullName: true } },
+          course: { select: { title: true } },
+          options: { orderBy: { sortOrder: 'asc' } },
+        },
+      }),
+      this.prisma.questionBankItem.findMany({
+        where: visibilityClause,
+        select: { topic: true },
+        distinct: ['topic'],
+        orderBy: { topic: 'asc' },
+      }),
+    ]);
+
+    const byDifficulty: Record<QuestionDifficultyLevel, number> = {
+      RECOGNITION: 0,
+      UNDERSTANDING: 0,
+      APPLICATION: 0,
+      HIGH_APPLICATION: 0,
+    };
+    let myCount = 0;
+    let sharedCount = 0;
+
+    const mappedItems = items.map((item) => {
+      const diff = item.difficulty as QuestionDifficultyLevel;
+      byDifficulty[diff] = (byDifficulty[diff] || 0) + 1;
+      if (item.teacherId === userId) myCount += 1;
+      if (item.isShared) sharedCount += 1;
+      return this.mapQuestionBankItem(item, userId, role);
+    });
+
+    return {
+      stats: {
+        total: mappedItems.length,
+        myCount,
+        sharedCount,
+        byDifficulty,
+      },
+      topics: topicRows.map((r) => r.topic).filter(Boolean),
+      items: mappedItems,
+    };
+  }
+
+  async createQuestionBankItem(
+    userId: string,
+    role: string | undefined,
+    payload: UpsertQuestionBankPayload,
+  ): Promise<QuestionBankItemDto> {
+    const content = (payload.content || '').trim();
+    const topic = (payload.topic || '').trim();
+    if (!topic) {
+      throw new BadRequestException('Vui lòng nhập tên chuyên đề / chương cho câu hỏi.');
+    }
+    if (!content) {
+      throw new BadRequestException('Nội dung câu hỏi không được để trống.');
+    }
+
+    const courseId = await this.verifyOptionalCourseAccess(userId, payload.courseId, role);
+    const type = this.normalizeQuestionType(payload.type);
+    const difficulty = this.normalizeDifficulty(payload.difficulty);
+    const options = Array.isArray(payload.options) ? payload.options : [];
+
+    const created = await this.prisma.questionBankItem.create({
+      data: {
+        teacherId: userId,
+        courseId,
+        topic,
+        difficulty,
+        type,
+        content,
+        solutionText: payload.solutionText?.trim() || null,
+        solutionFileUrl: payload.solutionFileUrl?.trim() || null,
+        isShared: payload.isShared !== false,
+        options:
+          type !== QuestionType.TEXT && options.length > 0
+            ? {
+                create: options.map((opt, idx) => ({
+                  content: opt.content || '',
+                  isCorrect: Boolean(opt.isCorrect),
+                  sortOrder: opt.sortOrder ?? idx + 1,
+                })),
+              }
+            : undefined,
+      },
+      include: {
+        teacher: { select: { fullName: true } },
+        course: { select: { title: true } },
+        options: { orderBy: { sortOrder: 'asc' } },
+      },
+    });
+
+    return this.mapQuestionBankItem(created, userId, role);
+  }
+
+  async updateQuestionBankItem(
+    userId: string,
+    role: string | undefined,
+    itemId: string,
+    payload: Partial<UpsertQuestionBankPayload>,
+  ): Promise<QuestionBankItemDto> {
+    const existing = await this.prisma.questionBankItem.findUnique({
+      where: { id: itemId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Không tìm thấy câu hỏi trong ngân hàng.');
+    }
+    if (role !== 'ADMIN' && existing.teacherId !== userId) {
+      throw new ForbiddenException('Chỉ giảng viên tạo câu hỏi mới có quyền chỉnh sửa.');
+    }
+
+    const nextCourseId =
+      payload.courseId !== undefined
+        ? await this.verifyOptionalCourseAccess(userId, payload.courseId, role)
+        : existing.courseId;
+
+    const nextType =
+      payload.type !== undefined
+        ? this.normalizeQuestionType(payload.type)
+        : existing.type;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (payload.options !== undefined) {
+        await tx.questionBankOption.deleteMany({
+          where: { questionId: itemId },
+        });
+      }
+
+      return tx.questionBankItem.update({
+        where: { id: itemId },
+        data: {
+          courseId: nextCourseId,
+          ...(payload.topic !== undefined
+            ? { topic: payload.topic.trim() || existing.topic }
+            : {}),
+          ...(payload.difficulty !== undefined
+            ? { difficulty: this.normalizeDifficulty(payload.difficulty) }
+            : {}),
+          type: nextType,
+          ...(payload.content !== undefined
+            ? { content: payload.content.trim() || existing.content }
+            : {}),
+          ...(payload.solutionText !== undefined
+            ? { solutionText: payload.solutionText?.trim() || null }
+            : {}),
+          ...(payload.solutionFileUrl !== undefined
+            ? { solutionFileUrl: payload.solutionFileUrl?.trim() || null }
+            : {}),
+          ...(payload.isShared !== undefined
+            ? { isShared: Boolean(payload.isShared) }
+            : {}),
+          ...(payload.options !== undefined && nextType !== QuestionType.TEXT
+            ? {
+                options: {
+                  create: payload.options.map((opt, idx) => ({
+                    content: opt.content || '',
+                    isCorrect: Boolean(opt.isCorrect),
+                    sortOrder: opt.sortOrder ?? idx + 1,
+                  })),
+                },
+              }
+            : {}),
+        },
+        include: {
+          teacher: { select: { fullName: true } },
+          course: { select: { title: true } },
+          options: { orderBy: { sortOrder: 'asc' } },
+        },
+      });
+    });
+
+    return this.mapQuestionBankItem(updated, userId, role);
+  }
+
+  async deleteQuestionBankItem(
+    userId: string,
+    role: string | undefined,
+    itemId: string,
+  ): Promise<{ success: boolean }> {
+    const existing = await this.prisma.questionBankItem.findUnique({
+      where: { id: itemId },
+      select: { id: true, teacherId: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Không tìm thấy câu hỏi trong ngân hàng.');
+    }
+    if (role !== 'ADMIN' && existing.teacherId !== userId) {
+      throw new ForbiddenException('Chỉ giảng viên tạo câu hỏi mới có quyền xóa.');
+    }
+
+    await this.prisma.questionBankItem.delete({ where: { id: itemId } });
+    return { success: true };
+  }
+
+  /**
+   * Lưu các câu hỏi từ một bài kiểm tra hiện có vào Ngân hàng câu hỏi dùng chung
+   */
+  async importAssessmentQuestionsToBank(
+    userId: string,
+    role: string | undefined,
+    payload: {
+      assessmentId: string;
+      topic: string;
+      difficulty?: QuestionDifficultyLevel;
+      isShared?: boolean;
+      questionIds?: string[];
+    },
+  ): Promise<{ importedCount: number }> {
+    const topic = (payload.topic || '').trim();
+    if (!topic) {
+      throw new BadRequestException('Vui lòng nhập chuyên đề khi lưu vào ngân hàng.');
+    }
+
+    const assessment = await this.prisma.assessment.findUnique({
+      where: { id: payload.assessmentId },
+      include: {
+        course: { select: { id: true, teacherId: true } },
+        questions: {
+          orderBy: { sortOrder: 'asc' },
+          include: { options: { orderBy: { sortOrder: 'asc' } } },
+        },
+      },
+    });
+    if (!assessment) {
+      throw new NotFoundException('Không tìm thấy bài tập/đề thi nguồn.');
+    }
+    if (role !== 'ADMIN' && assessment.course.teacherId !== userId) {
+      throw new ForbiddenException('Bạn không có quyền truy cập bài tập này.');
+    }
+
+    const selectedSet = payload.questionIds?.length
+      ? new Set(payload.questionIds)
+      : null;
+    const targetQuestions = assessment.questions.filter(
+      (q) => (!selectedSet || selectedSet.has(q.id)) && q.content.trim().length > 0,
+    );
+
+    if (targetQuestions.length === 0) {
+      throw new BadRequestException('Không có câu hỏi hợp lệ nào để lưu vào ngân hàng.');
+    }
+
+    const difficulty = this.normalizeDifficulty(payload.difficulty);
+    const isShared = payload.isShared !== false;
+
+    await this.prisma.$transaction((tx) =>
+      Promise.all(
+        targetQuestions.map((q) =>
+          tx.questionBankItem.create({
+            data: {
+              teacherId: userId,
+              courseId: assessment.courseId,
+              topic,
+              difficulty,
+              type: q.type,
+              content: q.content,
+              solutionText: q.solutionText,
+              solutionFileUrl: q.solutionFileUrl,
+              isShared,
+              options:
+                q.type !== QuestionType.TEXT && q.options.length > 0
+                  ? {
+                      create: q.options.map((opt, idx) => ({
+                        content: opt.content,
+                        isCorrect: opt.isCorrect,
+                        sortOrder: idx + 1,
+                      })),
+                    }
+                  : undefined,
+            },
+          }),
+        ),
+      ),
+    );
+
+    return { importedCount: targetQuestions.length };
+  }
+
+  /**
+   * Bốc nhanh câu hỏi (chọn tay hoặc lấy ngẫu nhiên theo chuyên đề & mức độ) vào bài kiểm tra
+   */
+  async pickQuestionsFromBankToAssessment(
+    userId: string,
+    role: string | undefined,
+    assessmentId: string,
+    payload: {
+      questionBankIds?: string[];
+      courseId?: string;
+      topic?: string;
+      difficulty?: string;
+      type?: string;
+      count?: number;
+      mode?: 'append' | 'replace';
+    },
+  ): Promise<{ addedCount: number; assessment: LecturerAssessmentItem }> {
+    const assessment = await this.prisma.assessment.findUnique({
+      where: { id: assessmentId },
+      include: {
+        course: { select: { id: true, teacherId: true } },
+        questions: { select: { id: true, sortOrder: true } },
+        _count: { select: { submissions: true } },
+      },
+    });
+    if (!assessment) {
+      throw new NotFoundException('Không tìm thấy bài tập hoặc bài kiểm tra.');
+    }
+    if (role !== 'ADMIN' && assessment.course.teacherId !== userId) {
+      throw new ForbiddenException('Bạn không có quyền chỉnh sửa bài tập này.');
+    }
+
+    const mode = payload.mode === 'replace' ? 'replace' : 'append';
+    const hasSubmissions = assessment._count.submissions > 0;
+    if (mode === 'replace' && hasSubmissions) {
+      throw new BadRequestException(
+        'Bài kiểm tra đã có học sinh nộp bài nên không thể thay thế toàn bộ câu hỏi. Vui lòng chọn chế độ thêm nối tiếp.',
+      );
+    }
+
+    const visibilityClause: Prisma.QuestionBankItemWhereInput =
+      role === 'ADMIN' ? {} : { OR: [{ teacherId: userId }, { isShared: true }] };
+
+    let chosenItems;
+    if (Array.isArray(payload.questionBankIds) && payload.questionBankIds.length > 0) {
+      const bankRows = await this.prisma.questionBankItem.findMany({
+        where: {
+          AND: [visibilityClause, { id: { in: payload.questionBankIds } }],
+        },
+        include: { options: { orderBy: { sortOrder: 'asc' } } },
+      });
+      const rowMap = new Map(bankRows.map((item) => [item.id, item]));
+      chosenItems = payload.questionBankIds
+        .map((id) => rowMap.get(id))
+        .filter((item): item is NonNullable<typeof item> => Boolean(item));
+    } else {
+      const count = Math.max(1, Math.min(50, Math.floor(Number(payload.count) || 5)));
+      const where: Prisma.QuestionBankItemWhereInput = {
+        AND: [
+          visibilityClause,
+          ...(payload.courseId && payload.courseId !== 'ALL'
+            ? [
+                payload.courseId === 'GENERAL'
+                  ? { courseId: null }
+                  : { courseId: payload.courseId },
+              ]
+            : []),
+          ...(payload.topic && payload.topic !== 'ALL'
+            ? [{ topic: { equals: payload.topic.trim(), mode: 'insensitive' as const } }]
+            : []),
+          ...(payload.difficulty && payload.difficulty !== 'ALL'
+            ? [{ difficulty: this.normalizeDifficulty(payload.difficulty) }]
+            : []),
+          ...(payload.type && payload.type !== 'ALL'
+            ? [{ type: this.normalizeQuestionType(payload.type) }]
+            : []),
+        ],
+      };
+
+      const candidates = await this.prisma.questionBankItem.findMany({
+        where,
+        include: { options: { orderBy: { sortOrder: 'asc' } } },
+      });
+
+      const pool = [...candidates];
+      for (let i = pool.length - 1; i > 0; i -= 1) {
+        const j = randomInt(0, i + 1);
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      chosenItems = pool.slice(0, count);
+    }
+
+    if (chosenItems.length === 0) {
+      throw new BadRequestException(
+        'Không tìm thấy câu hỏi phù hợp trong ngân hàng để bốc vào đề.',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      let startSortOrder = 1;
+      if (mode === 'replace') {
+        await tx.question.deleteMany({ where: { assessmentId } });
+      } else {
+        const maxOrder = assessment.questions.reduce(
+          (max, q) => Math.max(max, q.sortOrder),
+          0,
+        );
+        startSortOrder = maxOrder + 1;
+      }
+
+      await Promise.all(
+        chosenItems.map((bankItem, idx) =>
+          tx.question.create({
+            data: {
+              assessmentId,
+              content: bankItem.content,
+              type: bankItem.type,
+              score: 1,
+              sortOrder: startSortOrder + idx,
+              solutionText: bankItem.solutionText,
+              solutionFileUrl: bankItem.solutionFileUrl,
+              options:
+                bankItem.type !== QuestionType.TEXT && bankItem.options.length > 0
+                  ? {
+                      create: bankItem.options.map((opt, optIdx) => ({
+                        content: opt.content,
+                        isCorrect: opt.isCorrect,
+                        sortOrder: optIdx + 1,
+                      })),
+                    }
+                  : undefined,
+            },
+          }),
+        ),
+      );
+
+      if (!hasSubmissions) {
+        const allQuestions = await tx.question.findMany({
+          where: { assessmentId },
+          orderBy: { sortOrder: 'asc' },
+          select: { id: true },
+        });
+        const rebalanced = this.computeEqualQuestionScores(allQuestions.length, 10);
+        await Promise.all(
+          allQuestions.map((q, idx) =>
+            tx.question.update({
+              where: { id: q.id },
+              data: { score: rebalanced[idx] ?? 1 },
+            }),
+          ),
+        );
+      }
+
+      await tx.questionBankItem.updateMany({
+        where: { id: { in: chosenItems.map((item) => item.id) } },
+        data: { usageCount: { increment: 1 } },
+      });
+    });
+
+    const refreshed = await this.getAssessmentById(userId, assessmentId, role);
+    return {
+      addedCount: chosenItems.length,
+      assessment: refreshed,
+    };
+  }
+
+  /**
+   * Xuất bảng điểm & tiến độ tổng hợp cả lớp theo khóa học (tùy chọn lọc theo tháng YYYY-MM)
+   */
+  async getCourseGradebookExport(
+    userId: string,
+    role: string | undefined,
+    courseId: string,
+    month?: string,
+  ): Promise<CourseGradebookExportResponse> {
+    let monthStart: Date | null = null;
+    let monthEnd: Date | null = null;
+    let normalizedMonth: string | null = null;
+    if (month && /^\d{4}-\d{2}$/.test(month.trim())) {
+      normalizedMonth = month.trim();
+      const [yearStr, monthStr] = normalizedMonth.split('-');
+      const yearNum = Number(yearStr);
+      const monthIdx = Number(monthStr) - 1;
+      monthStart = new Date(Date.UTC(yearNum, monthIdx, 1, 0, 0, 0));
+      monthEnd = new Date(Date.UTC(yearNum, monthIdx + 1, 1, 0, 0, 0));
+    }
+
+    const course = await this.prisma.course.findUnique({
+      where: { id: courseId },
+      include: {
+        chapters: {
+          include: {
+            lessons: { select: { id: true } },
+          },
+        },
+        enrollments: {
+          orderBy: { enrolledAt: 'desc' },
+          include: {
+            student: {
+              select: {
+                id: true,
+                fullName: true,
+                email: true,
+                phoneNumber: true,
+              },
+            },
+          },
+        },
+        assessments: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            questions: { select: { score: true } },
+            submissions: {
+              where: {
+                submittedAt:
+                  monthStart && monthEnd
+                    ? { gte: monthStart, lt: monthEnd }
+                    : { not: null },
+              },
+              select: {
+                studentId: true,
+                score: true,
+                submittedAt: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!course) {
+      throw new NotFoundException('Không tìm thấy khóa học.');
+    }
+    if (role !== 'ADMIN' && course.teacherId !== userId) {
+      throw new ForbiddenException('Bạn không có quyền xuất bảng điểm của khóa học này.');
+    }
+
+    const lessonIds = course.chapters.flatMap((c) => c.lessons.map((l) => l.id));
+    const totalLessons = lessonIds.length;
+    const studentIds = course.enrollments.map((e) => e.studentId);
+
+    const completedProgressRows =
+      lessonIds.length > 0 && studentIds.length > 0
+        ? await this.prisma.lessonProgress.findMany({
+            where: {
+              studentId: { in: studentIds },
+              lessonId: { in: lessonIds },
+              isCompleted: true,
+            },
+            select: { studentId: true },
+          })
+        : [];
+
+    const completedMap = new Map<string, number>();
+    for (const row of completedProgressRows) {
+      completedMap.set(row.studentId, (completedMap.get(row.studentId) || 0) + 1);
+    }
+
+    const filteredAssessments = course.assessments.filter((a) => {
+      if (!monthStart || !monthEnd) return true;
+      const inDueMonth =
+        a.dueDate && a.dueDate >= monthStart && a.dueDate < monthEnd;
+      const inCreatedMonth =
+        a.createdAt >= monthStart && a.createdAt < monthEnd;
+      return Boolean(inDueMonth || inCreatedMonth || a.submissions.length > 0);
+    });
+
+    // O(submissions) pre-index best submission per (studentId, assessmentId)
+    const bestSubmissionMap = new Map<
+      string,
+      { score: number | null; submittedAt: string | null; rawScore: number }
+    >();
+    for (const a of filteredAssessments) {
+      for (const sub of a.submissions) {
+        if (!sub.submittedAt) continue;
+        const key = `${sub.studentId}:${a.id}`;
+        const rawScore = sub.score ?? 0;
+        const existing = bestSubmissionMap.get(key);
+        if (!existing || rawScore > existing.rawScore) {
+          bestSubmissionMap.set(key, {
+            score: sub.score !== null ? Math.round(sub.score * 10) / 10 : null,
+            submittedAt: sub.submittedAt.toISOString(),
+            rawScore,
+          });
+        }
+      }
+    }
+
+    const assessmentSummaries = filteredAssessments.map((a) => {
+      const totalScore = a.questions.reduce((sum, q) => sum + (q.score || 1), 0);
+      return {
+        id: a.id,
+        title: a.title,
+        type: a.type,
+        dueDate: a.dueDate ? a.dueDate.toISOString() : null,
+        totalScore: Math.round(totalScore * 10) / 10,
+      };
+    });
+
+    const students = course.enrollments.map((enr) => {
+      const completedLessons = completedMap.get(enr.studentId) || 0;
+      const progressPercent =
+        totalLessons > 0
+          ? Math.min(100, Math.round((completedLessons / totalLessons) * 100))
+          : enr.progressPercent;
+
+      const scores: Record<string, { score: number | null; submittedAt: string | null }> = {};
+      const validScores: number[] = [];
+      let submittedCount = 0;
+
+      for (const a of filteredAssessments) {
+        const best = bestSubmissionMap.get(`${enr.studentId}:${a.id}`);
+        if (best) {
+          submittedCount += 1;
+          if (best.score !== null) {
+            validScores.push(best.score);
+          }
+          scores[a.id] = {
+            score: best.score,
+            submittedAt: best.submittedAt,
+          };
+        } else {
+          scores[a.id] = { score: null, submittedAt: null };
+        }
+      }
+
+      const averageScore =
+        validScores.length > 0
+          ? Math.round(
+              (validScores.reduce((acc, s) => acc + s, 0) / validScores.length) * 10,
+            ) / 10
+          : null;
+
+      let learningStatusText = 'Chưa bắt đầu';
+      if (progressPercent >= 100) {
+        learningStatusText = 'Đã hoàn thành';
+      } else if (progressPercent >= 35 || submittedCount > 0) {
+        learningStatusText = 'Đang học tốt';
+      } else if (
+        Date.now() - enr.enrolledAt.getTime() >
+        7 * 24 * 60 * 60 * 1000
+      ) {
+        learningStatusText = 'Cần nhắc nhở';
+      }
+
+      return {
+        id: enr.student.id,
+        fullName: enr.student.fullName,
+        email: enr.student.email,
+        phoneNumber: enr.student.phoneNumber,
+        enrolledAtText: this.formatDate(enr.enrolledAt),
+        progressPercent,
+        completedLessons,
+        totalLessons,
+        submittedCount,
+        averageScore,
+        learningStatusText,
+        teacherNote: enr.teacherNote || '',
+        scores,
+      };
+    });
+
+    return {
+      course: {
+        id: course.id,
+        title: course.title,
+      },
+      month: normalizedMonth,
+      assessments: assessmentSummaries,
+      students,
+    };
+  }
+
+  /**
+   * Tổng hợp đánh giá khóa học & phản hồi mức độ hiểu bài sau mỗi bài giảng cho Giảng viên
+   */
+  async getLecturerFeedbackAnalytics(
+    userId: string,
+    role?: string,
+    filters?: {
+      courseId?: string;
+      understanding?: 'ALL' | 'EASY' | 'NEED_EXPLANATION';
+    },
+  ): Promise<LecturerFeedbackAnalyticsResponse> {
+    const courseWhere: Prisma.CourseWhereInput = {
+      ...(role === 'ADMIN' ? {} : { teacherId: userId }),
+      ...(filters?.courseId && filters.courseId !== 'ALL'
+        ? { id: filters.courseId }
+        : {}),
+    };
+
+    const courses = await this.prisma.course.findMany({
+      where: courseWhere,
+      select: { id: true, title: true },
+    });
+    const courseIds = courses.map((c) => c.id);
+
+    if (courseIds.length === 0) {
+      return {
+        stats: {
+          totalFeedbacks: 0,
+          easyCount: 0,
+          needExplanationCount: 0,
+          easyPercent: 0,
+          totalCourseReviews: 0,
+          averageCourseRating: null,
+        },
+        lessonBreakdown: [],
+        recentFeedbacks: [],
+        courseReviews: [],
+      };
+    }
+
+    const understandingFilter =
+      filters?.understanding === 'NEED_EXPLANATION'
+        ? LessonUnderstanding.NEED_EXPLANATION
+        : filters?.understanding === 'EASY'
+          ? LessonUnderstanding.EASY
+          : undefined;
+
+    const feedbackBaseWhere: Prisma.LessonFeedbackWhereInput = {
+      lesson: {
+        chapter: {
+          courseId: { in: courseIds },
+        },
+      },
+      ...(understandingFilter ? { understanding: understandingFilter } : {}),
+    };
+
+    const [groupedFeedbacks, recentFeedbacks, reviewAgg, courseReviews] =
+      await Promise.all([
+        this.prisma.lessonFeedback.groupBy({
+          by: ['lessonId', 'understanding'],
+          where: feedbackBaseWhere,
+          _count: { _all: true },
+        }),
+        this.prisma.lessonFeedback.findMany({
+          where: feedbackBaseWhere,
+          orderBy: { updatedAt: 'desc' },
+          take: 60,
+          include: {
+            student: {
+              select: { id: true, fullName: true, email: true, avatarUrl: true },
+            },
+            lesson: {
+              select: {
+                id: true,
+                title: true,
+                chapter: {
+                  select: {
+                    title: true,
+                    course: { select: { id: true, title: true } },
+                  },
+                },
+              },
+            },
+          },
+        }),
+        this.prisma.courseReview.aggregate({
+          where: { courseId: { in: courseIds } },
+          _avg: { rating: true },
+          _count: { _all: true },
+        }),
+        this.prisma.courseReview.findMany({
+          where: { courseId: { in: courseIds } },
+          orderBy: { updatedAt: 'desc' },
+          take: 60,
+          include: {
+            course: { select: { id: true, title: true } },
+            student: {
+              select: { id: true, fullName: true, avatarUrl: true },
+            },
+          },
+        }),
+      ]);
+
+    const referencedLessonIds = Array.from(
+      new Set(groupedFeedbacks.map((g) => g.lessonId)),
+    );
+    const lessonMetaRows =
+      referencedLessonIds.length > 0
+        ? await this.prisma.lesson.findMany({
+            where: { id: { in: referencedLessonIds } },
+            select: {
+              id: true,
+              title: true,
+              chapter: {
+                select: {
+                  title: true,
+                  course: { select: { id: true, title: true } },
+                },
+              },
+            },
+          })
+        : [];
+    const lessonMetaMap = new Map(lessonMetaRows.map((l) => [l.id, l]));
+
+    let easyCount = 0;
+    let needExplanationCount = 0;
+    const lessonMap = new Map<
+      string,
+      {
+        lessonId: string;
+        lessonTitle: string;
+        chapterTitle: string;
+        courseId: string;
+        courseTitle: string;
+        easyCount: number;
+        needExplanationCount: number;
+      }
+    >();
+
+    for (const row of groupedFeedbacks) {
+      const count = row._count._all;
+      if (row.understanding === LessonUnderstanding.EASY) {
+        easyCount += count;
+      } else {
+        needExplanationCount += count;
+      }
+
+      const meta = lessonMetaMap.get(row.lessonId);
+      if (!meta) continue;
+      let bucket = lessonMap.get(row.lessonId);
+      if (!bucket) {
+        bucket = {
+          lessonId: meta.id,
+          lessonTitle: meta.title,
+          chapterTitle: meta.chapter.title,
+          courseId: meta.chapter.course.id,
+          courseTitle: meta.chapter.course.title,
+          easyCount: 0,
+          needExplanationCount: 0,
+        };
+        lessonMap.set(row.lessonId, bucket);
+      }
+      if (row.understanding === LessonUnderstanding.EASY) {
+        bucket.easyCount += count;
+      } else {
+        bucket.needExplanationCount += count;
+      }
+    }
+
+    const totalFeedbacks = easyCount + needExplanationCount;
+    const easyPercent =
+      totalFeedbacks > 0 ? Math.round((easyCount / totalFeedbacks) * 100) : 0;
+
+    const lessonBreakdown = Array.from(lessonMap.values())
+      .map((item) => {
+        const totalCount = item.easyCount + item.needExplanationCount;
+        const needRate =
+          totalCount > 0 ? Math.round((item.needExplanationCount / totalCount) * 100) : 0;
+        return {
+          ...item,
+          totalCount,
+          needRate,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.needExplanationCount - a.needExplanationCount ||
+          b.needRate - a.needRate ||
+          b.totalCount - a.totalCount,
+      );
+
+    const totalCourseReviews = reviewAgg._count._all;
+    const averageCourseRating =
+      totalCourseReviews > 0 && reviewAgg._avg.rating !== null
+        ? Math.round(reviewAgg._avg.rating * 10) / 10
+        : null;
+
+    return {
+      stats: {
+        totalFeedbacks,
+        easyCount,
+        needExplanationCount,
+        easyPercent,
+        totalCourseReviews,
+        averageCourseRating,
+      },
+      lessonBreakdown,
+      recentFeedbacks: recentFeedbacks.map((fb) => ({
+        id: fb.id,
+        lessonId: fb.lesson.id,
+        lessonTitle: fb.lesson.title,
+        courseId: fb.lesson.chapter.course.id,
+        courseTitle: fb.lesson.chapter.course.title,
+        studentId: fb.student.id,
+        studentName: fb.student.fullName,
+        studentEmail: fb.student.email,
+        studentAvatarUrl: fb.student.avatarUrl,
+        understanding: fb.understanding,
+        comment: fb.comment,
+        updatedAt: fb.updatedAt.toISOString(),
+      })),
+      courseReviews: courseReviews.map((rev) => ({
+        id: rev.id,
+        courseId: rev.course.id,
+        courseTitle: rev.course.title,
+        studentId: rev.student.id,
+        studentName: rev.student.fullName,
+        studentAvatarUrl: rev.student.avatarUrl,
+        rating: rev.rating,
+        comment: rev.comment,
+        updatedAt: rev.updatedAt.toISOString(),
+      })),
     };
   }
 }

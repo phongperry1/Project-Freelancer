@@ -23,6 +23,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  Database,
   Sparkles,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
@@ -31,6 +32,8 @@ import {
   distributeScoresEqually,
   isUuid,
   type AssignmentItem,
+  type QuestionBankItem,
+  type QuestionDifficultyLevel,
   type QuestionItem,
   type QuestionType,
   type QuestionOption,
@@ -92,6 +95,51 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
   const [previewActiveIndex, setPreviewActiveIndex] = useState<number>(0);
   const [showAnswersInPreview, setShowAnswersInPreview] = useState<boolean>(false);
   const [previewSelectedAnswers, setPreviewSelectedAnswers] = useState<Record<string, string[]>>({});
+
+  // Question Bank Pick & Save Modals
+  const [showBankPickModal, setShowBankPickModal] = useState(false);
+  const [bankItems, setBankItems] = useState<QuestionBankItem[]>([]);
+  const [bankTopics, setBankTopics] = useState<string[]>([]);
+  const [isLoadingBank, setIsLoadingBank] = useState(false);
+  const [bankFilterTopic, setBankFilterTopic] = useState('ALL');
+  const [bankFilterDiff, setBankFilterDiff] = useState('ALL');
+  const [bankPickMode, setBankPickMode] = useState<'random' | 'manual'>('random');
+  const [bankRandomCount, setBankRandomCount] = useState<number>(5);
+  const [bankApplyMode, setBankApplyMode] = useState<'append' | 'replace'>('append');
+  const [selectedBankIds, setSelectedBankIds] = useState<string[]>([]);
+  const [isPickingFromBank, setIsPickingFromBank] = useState(false);
+
+  const [showSaveToBankModal, setShowSaveToBankModal] = useState(false);
+  const [saveBankTopic, setSaveBankTopic] = useState('');
+  const [saveBankDiff, setSaveBankDiff] = useState<QuestionDifficultyLevel>('UNDERSTANDING');
+  const [saveBankShared, setSaveBankShared] = useState(true);
+  const [isSavingToBank, setIsSavingToBank] = useState(false);
+
+  useEffect(() => {
+    if (!showBankPickModal) return;
+    let mounted = true;
+    lecturerService
+      .getQuestionBank({
+        topic: bankFilterTopic,
+        difficulty: bankFilterDiff,
+        scope: 'ALL',
+      })
+      .then((res) => {
+        if (!mounted) return;
+        setBankItems(res.items || []);
+        setBankTopics(res.topics || []);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        toast.error('Không thể tải ngân hàng câu hỏi.');
+      })
+      .finally(() => {
+        if (mounted) setIsLoadingBank(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [showBankPickModal, bankFilterTopic, bankFilterDiff]);
 
   // Sync assignment ref
   useEffect(() => {
@@ -854,6 +902,33 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
           </span>
         </div>
         <div className="tku-authoring-toolbar__actions">
+          <button
+            type="button"
+            className="tku-btn-toolbar tku-btn-toolbar--excel"
+            onClick={() => {
+              setSelectedBankIds([]);
+              setBankFilterTopic('ALL');
+              setBankFilterDiff('ALL');
+              setIsLoadingBank(true);
+              setShowBankPickModal(true);
+            }}
+            title="Bốc ngẫu nhiên hoặc chọn nhanh câu hỏi từ Ngân hàng câu hỏi"
+          >
+            <Database size={14} />
+            <span>Bốc từ ngân hàng</span>
+          </button>
+          <button
+            type="button"
+            className="tku-btn-toolbar tku-btn-toolbar--template"
+            onClick={() => {
+              setSaveBankTopic(assignment.chapterTitle || assignment.title || '');
+              setShowSaveToBankModal(true);
+            }}
+            title="Lưu các câu hỏi hiện có vào Ngân hàng câu hỏi dùng chung"
+          >
+            <Sparkles size={14} />
+            <span>Lưu vào ngân hàng</span>
+          </button>
           <button
             type="button"
             className="tku-btn-toolbar tku-btn-toolbar--template"
@@ -1819,6 +1894,378 @@ export const LecturerQuestionAuthoringPage: React.FC = () => {
                 Chưa có câu hỏi nào trong đề thi để xem trước.
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Bốc nhanh câu hỏi từ Ngân hàng */}
+      {showBankPickModal && (
+        <div
+          className="tku-modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1200,
+            padding: '20px',
+          }}
+          onClick={() => !isPickingFromBank && setShowBankPickModal(false)}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '720px',
+              maxHeight: '88vh',
+              background: '#ffffff',
+              borderRadius: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: '16px 20px',
+                borderBottom: '1px solid #e2e8f0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
+                  Bốc câu hỏi từ Ngân hàng dùng chung
+                </h3>
+                <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#64748b' }}>
+                  Chọn chế độ lấy ngẫu nhiên theo chuyên đề/mức độ hoặc tick chọn từng câu.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="tku-btn-toolbar tku-btn-toolbar--template"
+                onClick={() => !isPickingFromBank && setShowBankPickModal(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={bankPickMode === 'random' ? 'tku-btn-toolbar tku-btn-toolbar--excel' : 'tku-btn-toolbar tku-btn-toolbar--template'}
+                  onClick={() => setBankPickMode('random')}
+                >
+                  Bốc nhanh ngẫu nhiên
+                </button>
+                <button
+                  type="button"
+                  className={bankPickMode === 'manual' ? 'tku-btn-toolbar tku-btn-toolbar--excel' : 'tku-btn-toolbar tku-btn-toolbar--template'}
+                  onClick={() => setBankPickMode('manual')}
+                >
+                  Chọn thủ công ({selectedBankIds.length} câu đã tick)
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
+                <select
+                  value={bankFilterTopic}
+                  onChange={(e) => {
+                    setIsLoadingBank(true);
+                    setBankFilterTopic(e.target.value);
+                  }}
+                  style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                >
+                  <option value="ALL">Tất cả chuyên đề</option>
+                  {bankTopics.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={bankFilterDiff}
+                  onChange={(e) => {
+                    setIsLoadingBank(true);
+                    setBankFilterDiff(e.target.value);
+                  }}
+                  style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                >
+                  <option value="ALL">Tất cả mức độ</option>
+                  <option value="RECOGNITION">Nhận biết</option>
+                  <option value="UNDERSTANDING">Thông hiểu</option>
+                  <option value="APPLICATION">Vận dụng</option>
+                  <option value="HIGH_APPLICATION">Vận dụng cao</option>
+                </select>
+
+                <select
+                  value={bankApplyMode}
+                  onChange={(e) => setBankApplyMode(e.target.value as 'append' | 'replace')}
+                  style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                >
+                  <option value="append">Thêm nối tiếp vào đề hiện tại</option>
+                  <option value="replace">Thay thế toàn bộ câu hỏi hiện tại</option>
+                </select>
+              </div>
+
+              {bankPickMode === 'random' ? (
+                <div style={{ padding: '14px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <label style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>
+                    Số lượng câu muốn bốc ngẫu nhiên (hiện có {bankItems.length} câu phù hợp):
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={Math.max(1, bankItems.length)}
+                    value={bankRandomCount}
+                    onChange={(e) => setBankRandomCount(Math.max(1, Number(e.target.value) || 1))}
+                    style={{ width: '140px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+                  />
+                </div>
+              ) : isLoadingBank ? (
+                <div style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
+                  <Loader2 size={24} className="tku-lecturer-spin-icon" />
+                </div>
+              ) : bankItems.length === 0 ? (
+                <div style={{ padding: '24px', textAlign: 'center', color: '#64748b', fontSize: '13.5px' }}>
+                  Không có câu hỏi nào khớp bộ lọc.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '340px', overflowY: 'auto' }}>
+                  {bankItems.map((item) => {
+                    const checked = selectedBankIds.includes(item.id);
+                    return (
+                      <label
+                        key={item.id}
+                        style={{
+                          display: 'flex',
+                          gap: '10px',
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          border: `1px solid ${checked ? '#1d68f2' : '#e2e8f0'}`,
+                          background: checked ? '#eff6ff' : '#ffffff',
+                          cursor: 'pointer',
+                          alignItems: 'flex-start',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedBankIds((prev) =>
+                              prev.includes(item.id)
+                                ? prev.filter((x) => x !== item.id)
+                                : [...prev, item.id],
+                            )
+                          }
+                          style={{ marginTop: '3px' }}
+                        />
+                        <div style={{ flex: 1, fontSize: '13.5px' }}>
+                          <div style={{ display: 'flex', gap: '6px', marginBottom: '4px', fontSize: '11.5px', fontWeight: 700, color: '#1d4ed8' }}>
+                            <span>{item.topic}</span>
+                            <span>•</span>
+                            <span>{item.difficultyText}</span>
+                          </div>
+                          <MathText content={item.content} />
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div
+              style={{
+                padding: '14px 20px',
+                borderTop: '1px solid #e2e8f0',
+                background: '#f8fafc',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '10px',
+              }}
+            >
+              <button
+                type="button"
+                className="tku-btn-toolbar tku-btn-toolbar--template"
+                disabled={isPickingFromBank}
+                onClick={() => setShowBankPickModal(false)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="tku-btn-toolbar tku-btn-toolbar--excel"
+                disabled={
+                  isPickingFromBank ||
+                  bankItems.length === 0 ||
+                  (bankPickMode === 'manual' && selectedBankIds.length === 0)
+                }
+                onClick={async () => {
+                  if (!assignment) return;
+                  setIsPickingFromBank(true);
+                  try {
+                    if (isDirtyRef.current) {
+                      await lecturerService.saveAssessment(assignment);
+                      isDirtyRef.current = false;
+                    }
+                    const res = await lecturerService.pickFromQuestionBank(assignment.id, {
+                      ...(bankPickMode === 'manual'
+                        ? { questionBankIds: selectedBankIds }
+                        : {
+                            topic: bankFilterTopic,
+                            difficulty: bankFilterDiff,
+                            count: bankRandomCount,
+                          }),
+                      mode: bankApplyMode,
+                    });
+                    setAssignment(res.assessment);
+                    assignmentRef.current = res.assessment;
+                    setActiveQuestionId(res.assessment.questions[0]?.id || '');
+                    toast.success(`Đã bốc ${res.addedCount} câu hỏi từ ngân hàng vào đề!`);
+                    setShowBankPickModal(false);
+                  } catch (err: unknown) {
+                    toast.error(
+                      err instanceof Error ? err.message : 'Không thể bốc câu hỏi từ ngân hàng.',
+                    );
+                  } finally {
+                    setIsPickingFromBank(false);
+                  }
+                }}
+              >
+                {isPickingFromBank ? <Loader2 size={14} className="tku-lecturer-spin-icon" /> : null}
+                <span>Xác nhận bốc vào đề</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Lưu câu hỏi đề hiện tại vào Ngân hàng dùng chung */}
+      {showSaveToBankModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1200,
+            padding: '20px',
+          }}
+          onClick={() => !isSavingToBank && setShowSaveToBankModal(false)}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '480px',
+              background: '#ffffff',
+              borderRadius: '16px',
+              padding: '20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
+              Lưu câu hỏi vào Ngân hàng dùng chung
+            </h3>
+            <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
+              Toàn bộ {assignment.questions.length} câu hỏi trong đề này sẽ được sao chép vào Ngân hàng để tái sử dụng cho các đề sau.
+            </p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <label style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>
+                Chuyên đề / Chương *
+              </label>
+              <input
+                type="text"
+                value={saveBankTopic}
+                onChange={(e) => setSaveBankTopic(e.target.value)}
+                placeholder="Ví dụ: Este - Lipit"
+                style={{ padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <label style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>
+                Mức độ mặc định
+              </label>
+              <select
+                value={saveBankDiff}
+                onChange={(e) => setSaveBankDiff(e.target.value as QuestionDifficultyLevel)}
+                style={{ padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+              >
+                <option value="RECOGNITION">Nhận biết</option>
+                <option value="UNDERSTANDING">Thông hiểu</option>
+                <option value="APPLICATION">Vận dụng</option>
+                <option value="HIGH_APPLICATION">Vận dụng cao</option>
+              </select>
+            </div>
+
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={saveBankShared}
+                onChange={(e) => setSaveBankShared(e.target.checked)}
+              />
+              <span>Chia sẻ vào kho dùng chung cho các giảng viên khác</span>
+            </label>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
+              <button
+                type="button"
+                className="tku-btn-toolbar tku-btn-toolbar--template"
+                disabled={isSavingToBank}
+                onClick={() => setShowSaveToBankModal(false)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="tku-btn-toolbar tku-btn-toolbar--excel"
+                disabled={isSavingToBank}
+                onClick={async () => {
+                  if (!assignment || !saveBankTopic.trim()) {
+                    toast.warning('Vui lòng nhập tên chuyên đề.');
+                    return;
+                  }
+                  setIsSavingToBank(true);
+                  try {
+                    const saved = await lecturerService.saveAssessment(assignment);
+                    isDirtyRef.current = false;
+                    setAssignment(saved);
+                    assignmentRef.current = saved;
+                    const res = await lecturerService.importAssessmentQuestionsToBank({
+                      assessmentId: saved.id,
+                      topic: saveBankTopic.trim(),
+                      difficulty: saveBankDiff,
+                      isShared: saveBankShared,
+                    });
+                    toast.success(`Đã lưu ${res.importedCount} câu hỏi vào Ngân hàng câu hỏi!`);
+                    setShowSaveToBankModal(false);
+                  } catch (err: unknown) {
+                    toast.error(
+                      err instanceof Error ? err.message : 'Không thể lưu câu hỏi vào ngân hàng.',
+                    );
+                  } finally {
+                    setIsSavingToBank(false);
+                  }
+                }}
+              >
+                {isSavingToBank ? <Loader2 size={14} className="tku-lecturer-spin-icon" /> : null}
+                <span>Lưu vào ngân hàng</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

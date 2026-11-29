@@ -25,6 +25,7 @@ import {
 } from '../../services/admin.service';
 import { toast } from '../../context/toastService';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
+import { AdminReasonConfirmModal } from '../../components/admin/AdminReasonConfirmModal';
 import './adminUsers.css';
 
 const ROLE_OPTIONS: CustomSelectOption[] = [
@@ -102,6 +103,8 @@ export const AdminUsersPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
+  const [suspendTargetUser, setSuspendTargetUser] = useState<AdminUserItem | null>(null);
+  const [suspendReason, setSuspendReason] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const pageSize = 10;
 
@@ -183,48 +186,73 @@ export const AdminUsersPage: React.FC = () => {
     return filteredUsers.slice(startIndex, startIndex + pageSize);
   }, [filteredUsers, activePage, pageSize]);
 
-  const handleToggleStatus = useCallback(async (user: AdminUserItem) => {
-    const nextStatus: 'ACTIVE' | 'SUSPENDED' =
-      user.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-    setTogglingUserId(user.id);
+  const executeToggleStatus = useCallback(
+    async (user: AdminUserItem, reason?: string) => {
+      const nextStatus: 'ACTIVE' | 'SUSPENDED' =
+        user.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+      setTogglingUserId(user.id);
 
-    try {
-      const updatedUser = await adminService.updateUserStatus(user.id, nextStatus);
-
-      setData((prev) => {
-        if (!prev) return prev;
-        const updatedUsers = prev.users.map((item) =>
-          item.id === user.id ? updatedUser : item,
+      try {
+        const updatedUser = await adminService.updateUserStatus(
+          user.id,
+          nextStatus,
+          reason,
         );
-        const activeCount = updatedUsers.filter((u) => u.status === 'ACTIVE' && u.role !== 'ADMIN').length;
-        const suspendedCount = updatedUsers.filter((u) => u.status === 'SUSPENDED' && u.role !== 'ADMIN').length;
 
-        return {
-          ...prev,
-          stats: {
-            ...prev.stats,
-            activeUsers: activeCount,
-            suspendedUsers: suspendedCount,
-          },
-          users: updatedUsers,
-        };
-      });
+        setData((prev) => {
+          if (!prev) return prev;
+          const updatedUsers = prev.users.map((item) =>
+            item.id === user.id ? updatedUser : item,
+          );
+          const activeCount = updatedUsers.filter(
+            (u) => u.status === 'ACTIVE' && u.role !== 'ADMIN',
+          ).length;
+          const suspendedCount = updatedUsers.filter(
+            (u) => u.status === 'SUSPENDED' && u.role !== 'ADMIN',
+          ).length;
 
-      toast.success(
-        nextStatus === 'ACTIVE'
-          ? `Đã mở khóa tài khoản của ${user.fullName}.`
-          : `Đã tạm khóa tài khoản của ${user.fullName}.`,
-      );
-    } catch (err: unknown) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Không thể cập nhật trạng thái người dùng.',
-      );
-    } finally {
-      setTogglingUserId(null);
-    }
-  }, []);
+          return {
+            ...prev,
+            stats: {
+              ...prev.stats,
+              activeUsers: activeCount,
+              suspendedUsers: suspendedCount,
+            },
+            users: updatedUsers,
+          };
+        });
+
+        toast.success(
+          nextStatus === 'ACTIVE'
+            ? `Đã mở khóa tài khoản của ${user.fullName}.`
+            : `Đã tạm khóa tài khoản của ${user.fullName}.`,
+        );
+        setSuspendTargetUser(null);
+        setSuspendReason('');
+      } catch (err: unknown) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : 'Không thể cập nhật trạng thái người dùng.',
+        );
+      } finally {
+        setTogglingUserId(null);
+      }
+    },
+    [],
+  );
+
+  const handleToggleStatus = useCallback(
+    (user: AdminUserItem) => {
+      if (user.status === 'ACTIVE') {
+        setSuspendTargetUser(user);
+        setSuspendReason('');
+        return;
+      }
+      void executeToggleStatus(user);
+    },
+    [executeToggleStatus],
+  );
 
   const studentCount = data?.stats.studentCount ?? 0;
   const teacherCount = data?.stats.teacherCount ?? 0;
@@ -639,6 +667,31 @@ export const AdminUsersPage: React.FC = () => {
           </>
         )}
       </div>
+
+      <AdminReasonConfirmModal
+        isOpen={Boolean(suspendTargetUser)}
+        title="Xác nhận tạm khóa tài khoản"
+        description={
+          suspendTargetUser ? (
+            <p style={{ margin: 0 }}>
+              Tài khoản <strong>{suspendTargetUser.fullName}</strong> ({suspendTargetUser.email}) sẽ bị đăng xuất khỏi mọi thiết bị và không thể truy cập hệ thống.
+            </p>
+          ) : null
+        }
+        reasonLabel="Lý do khóa tài khoản (lưu vào Nhật ký hệ thống)"
+        reasonPlaceholder="Ví dụ: Chia sẻ tài khoản nhiều thiết bị, vi phạm nội quy..."
+        reason={suspendReason}
+        onReasonChange={setSuspendReason}
+        confirmLabel="Xác nhận tạm khóa"
+        confirmIcon={<Lock size={14} />}
+        isSubmitting={Boolean(togglingUserId)}
+        onCancel={() => setSuspendTargetUser(null)}
+        onConfirm={() => {
+          if (suspendTargetUser) {
+            void executeToggleStatus(suspendTargetUser, suspendReason);
+          }
+        }}
+      />
     </div>
   );
 };

@@ -5,6 +5,7 @@ import { AiAssistantSection } from './components/AiAssistantSection';
 import { CoursesSection } from './components/CoursesSection';
 import { FeaturesSection } from './components/FeaturesSection';
 import { HeroSection } from './components/HeroSection';
+import { StudyEngagementBanner } from '../../components/common/StudyEngagementBanner';
 import './landing.css';
 
 export const LandingPage: React.FC = () => {
@@ -22,6 +23,7 @@ export const LandingPage: React.FC = () => {
     <div className="tku-app">
       <main>
         <HeroSection />
+        <StudyEngagementBanner />
         <FeaturesSection />
         <CoursesSection />
         <AiAssistantSection />

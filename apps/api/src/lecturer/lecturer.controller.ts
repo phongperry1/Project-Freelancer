@@ -39,6 +39,12 @@ import {
   type MonitoredStudentsResponse,
   type StudentProgressDetailResponse,
   type LessonAttachmentInput,
+  type QuestionBankResponse,
+  type QuestionBankItemDto,
+  type UpsertQuestionBankPayload,
+  type QuestionDifficultyLevel,
+  type CourseGradebookExportResponse,
+  type LecturerFeedbackAnalyticsResponse,
 } from './lecturer.service.js';
 
 @ApiTags('Lecturer')
@@ -99,6 +105,25 @@ export class LecturerController {
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.getCourseStudents(user.id, courseId, user.role);
+  }
+
+  @Get('courses/:id/gradebook')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Xuất dữ liệu bảng điểm và tiến độ học tập tổng hợp cả lớp theo khóa học (tùy chọn lọc theo tháng)',
+  })
+  async getCourseGradebook(
+    @Param('id') courseId: string,
+    @CurrentUser() user: RequestUser,
+    @Query('month') month?: string,
+  ): Promise<CourseGradebookExportResponse> {
+    return this.lecturerService.getCourseGradebookExport(
+      user.id,
+      user.role,
+      courseId,
+      month,
+    );
   }
 
   @Get('students')
@@ -460,6 +485,131 @@ export class LecturerController {
       courseId,
       status,
       search,
+    });
+  }
+
+  @Get('question-bank')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Lấy danh sách câu hỏi trong ngân hàng câu hỏi dùng chung' })
+  async getQuestionBank(
+    @CurrentUser() user: RequestUser,
+    @Query('courseId') courseId?: string,
+    @Query('topic') topic?: string,
+    @Query('difficulty') difficulty?: string,
+    @Query('type') type?: string,
+    @Query('search') search?: string,
+    @Query('scope') scope?: 'ALL' | 'MINE' | 'SHARED',
+  ): Promise<QuestionBankResponse> {
+    return this.lecturerService.getQuestionBank(user.id, user.role, {
+      courseId,
+      topic,
+      difficulty,
+      type,
+      search,
+      scope,
+    });
+  }
+
+  @Post('question-bank')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Tạo câu hỏi mới trong ngân hàng câu hỏi' })
+  async createQuestionBankItem(
+    @Body() body: UpsertQuestionBankPayload,
+    @CurrentUser() user: RequestUser,
+  ): Promise<QuestionBankItemDto> {
+    return this.lecturerService.createQuestionBankItem(user.id, user.role, body);
+  }
+
+  @Put('question-bank/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cập nhật câu hỏi trong ngân hàng câu hỏi' })
+  async updateQuestionBankItem(
+    @Param('id') itemId: string,
+    @Body() body: Partial<UpsertQuestionBankPayload>,
+    @CurrentUser() user: RequestUser,
+  ): Promise<QuestionBankItemDto> {
+    return this.lecturerService.updateQuestionBankItem(
+      user.id,
+      user.role,
+      itemId,
+      body,
+    );
+  }
+
+  @Delete('question-bank/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Xóa câu hỏi khỏi ngân hàng câu hỏi' })
+  async deleteQuestionBankItem(
+    @Param('id') itemId: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.lecturerService.deleteQuestionBankItem(user.id, user.role, itemId);
+  }
+
+  @Post('question-bank/import-from-assessment')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Lưu câu hỏi từ bài kiểm tra hiện có vào ngân hàng câu hỏi' })
+  async importAssessmentToBank(
+    @Body()
+    body: {
+      assessmentId: string;
+      topic: string;
+      difficulty?: QuestionDifficultyLevel;
+      isShared?: boolean;
+      questionIds?: string[];
+    },
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.lecturerService.importAssessmentQuestionsToBank(
+      user.id,
+      user.role,
+      body,
+    );
+  }
+
+  @Post('assessments/:id/pick-from-bank')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Bốc nhanh câu hỏi từ ngân hàng câu hỏi vào đề thi' })
+  async pickFromQuestionBank(
+    @Param('id') assessmentId: string,
+    @Body()
+    body: {
+      questionBankIds?: string[];
+      courseId?: string;
+      topic?: string;
+      difficulty?: string;
+      type?: string;
+      count?: number;
+      mode?: 'append' | 'replace';
+    },
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.lecturerService.pickQuestionsFromBankToAssessment(
+      user.id,
+      user.role,
+      assessmentId,
+      body || {},
+    );
+  }
+
+  @Get('feedbacks')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Thống kê phản hồi mức độ hiểu bài và đánh giá khóa học từ học sinh' })
+  async getLecturerFeedbacks(
+    @CurrentUser() user: RequestUser,
+    @Query('courseId') courseId?: string,
+    @Query('understanding') understanding?: 'ALL' | 'EASY' | 'NEED_EXPLANATION',
+  ): Promise<LecturerFeedbackAnalyticsResponse> {
+    return this.lecturerService.getLecturerFeedbackAnalytics(user.id, user.role, {
+      courseId,
+      understanding,
     });
   }
 }

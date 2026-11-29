@@ -23,6 +23,7 @@ import {
 } from '../../services/admin.service';
 import { toast } from '../../context/toastService';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
+import { AdminReasonConfirmModal } from '../../components/admin/AdminReasonConfirmModal';
 import './adminCourses.css';
 
 const GRADE_OPTIONS: CustomSelectOption[] = [
@@ -112,31 +113,53 @@ export const AdminCoursesPage: React.FC = () => {
   }, []);
 
   const [togglingCourseId, setTogglingCourseId] = useState<string | null>(null);
+  const [hideTargetCourse, setHideTargetCourse] = useState<AdminCourseItem | null>(null);
+  const [hideReason, setHideReason] = useState<string>('');
 
-  const handleToggleStatus = useCallback(async (course: AdminCourseItem) => {
-    const nextStatus: 'ACTIVE' | 'HIDDEN' =
-      course.status === 'ACTIVE' ? 'HIDDEN' : 'ACTIVE';
-    setTogglingCourseId(course.id);
-    try {
-      await adminService.updateCourse(course.id, { status: nextStatus });
-      setData((prev) =>
-        adminService.applyCourseVisibilityPatch(prev, course.id, nextStatus),
-      );
-      toast.success(
-        nextStatus === 'ACTIVE'
-          ? `Đã hiện khóa học "${course.title}".`
-          : `Đã ẩn khóa học "${course.title}".`,
-      );
-    } catch (err: unknown) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Không thể cập nhật trạng thái khóa học.',
-      );
-    } finally {
-      setTogglingCourseId(null);
-    }
-  }, []);
+  const executeToggleStatus = useCallback(
+    async (course: AdminCourseItem, reason?: string) => {
+      const nextStatus: 'ACTIVE' | 'HIDDEN' =
+        course.status === 'ACTIVE' ? 'HIDDEN' : 'ACTIVE';
+      setTogglingCourseId(course.id);
+      try {
+        await adminService.updateCourse(course.id, {
+          status: nextStatus,
+          ...(reason?.trim() ? { reason: reason.trim() } : {}),
+        });
+        setData((prev) =>
+          adminService.applyCourseVisibilityPatch(prev, course.id, nextStatus),
+        );
+        toast.success(
+          nextStatus === 'ACTIVE'
+            ? `Đã hiện khóa học "${course.title}".`
+            : `Đã ẩn khóa học "${course.title}".`,
+        );
+        setHideTargetCourse(null);
+        setHideReason('');
+      } catch (err: unknown) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : 'Không thể cập nhật trạng thái khóa học.',
+        );
+      } finally {
+        setTogglingCourseId(null);
+      }
+    },
+    [],
+  );
+
+  const handleToggleStatus = useCallback(
+    (course: AdminCourseItem) => {
+      if (course.status === 'ACTIVE') {
+        setHideTargetCourse(course);
+        setHideReason('');
+        return;
+      }
+      void executeToggleStatus(course);
+    },
+    [executeToggleStatus],
+  );
 
 
 
@@ -486,6 +509,31 @@ export const AdminCoursesPage: React.FC = () => {
       </>
       )}
       </div>
+
+      <AdminReasonConfirmModal
+        isOpen={Boolean(hideTargetCourse)}
+        title="Xác nhận ẩn khóa học"
+        description={
+          hideTargetCourse ? (
+            <p style={{ margin: 0 }}>
+              Khóa học <strong>{hideTargetCourse.title}</strong> sẽ tạm thời ẩn khỏi trang công khai của học sinh.
+            </p>
+          ) : null
+        }
+        reasonLabel="Lý do ẩn khóa học (lưu vào Nhật ký hệ thống)"
+        reasonPlaceholder="Ví dụ: Đang cập nhật lại chương trình học, tạm ngưng tuyển sinh..."
+        reason={hideReason}
+        onReasonChange={setHideReason}
+        confirmLabel="Xác nhận ẩn"
+        confirmIcon={<EyeOff size={14} />}
+        isSubmitting={Boolean(togglingCourseId)}
+        onCancel={() => setHideTargetCourse(null)}
+        onConfirm={() => {
+          if (hideTargetCourse) {
+            void executeToggleStatus(hideTargetCourse, hideReason);
+          }
+        }}
+      />
     </div>
   );
 };

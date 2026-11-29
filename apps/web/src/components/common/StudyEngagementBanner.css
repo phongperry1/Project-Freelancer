@@ -1,0 +1,253 @@
+.tku-engagement-wrap {
+  padding: 20px 0 6px;
+}
+
+.tku-engagement-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1.15fr 1.3fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (max-width: 1024px) {
+  .tku-engagement-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tku-engagement-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tku-engagement-card--continue {
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+  border-color: #1e40af;
+  color: #ffffff;
+}
+
+.tku-engagement-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tku-engagement-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tku-engagement-card--continue .tku-engagement-title {
+  color: #bfdbfe;
+}
+
+.tku-engagement-icon-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tku-engagement-icon-badge--fire {
+  background: #fff7ed;
+  color: #ea580c;
+}
+
+.tku-engagement-icon-badge--goal {
+  background: #eff6ff;
+  color: #1d68f2;
+}
+
+.tku-engagement-streak-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-engagement-streak-value strong {
+  font-size: 26px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.1;
+}
+
+.tku-engagement-streak-value span {
+  font-size: 13px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.tku-engagement-pill-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.tku-engagement-pill-meta--glass {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.tku-engagement-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.tku-engagement-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.tku-engagement-day__dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+}
+
+.tku-engagement-day.is-active .tku-engagement-day__dot {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  border-color: #ea580c;
+  color: #ffffff;
+}
+
+.tku-engagement-day.is-today:not(.is-active) .tku-engagement-day__dot {
+  border-color: #1d68f2;
+  color: #1d68f2;
+  background: #eff6ff;
+}
+
+.tku-engagement-goal-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.tku-engagement-goal-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #1d68f2 0%, #10b981 100%);
+  transition: width 0.3s ease;
+}
+
+.tku-engagement-goal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-engagement-goal-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.tku-engagement-goal-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tku-engagement-goal-btn {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tku-engagement-goal-btn.is-active {
+  background: #1d68f2;
+  border-color: #1d68f2;
+  color: #ffffff;
+}
+
+.tku-engagement-continue-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.4;
+}
+
+.tku-engagement-continue-course {
+  margin: 0;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.tku-engagement-continue-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.tku-engagement-continue-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1e3a8a;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 0.15s ease;
+}
+
+.tku-engagement-continue-btn:hover {
+  transform: translateY(-1px);
+}
+
+.tku-engagement-secondary-link {
+  color: #bfdbfe;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tku-engagement-secondary-link:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}

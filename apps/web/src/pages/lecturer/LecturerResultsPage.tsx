@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Download,
   ExternalLink,
   Eye,
   FileCheck2,
@@ -36,6 +37,7 @@ import {
   type LecturerCourseItem,
   type StudentSubmissionDetail,
 } from '../../services/lecturer.service';
+import { downloadCsvFile } from '../../utils/csvExport';
 import './lecturerResults.css';
 
 const buildInitialEssayGrades = (
@@ -1182,6 +1184,69 @@ export const LecturerResultsPage: React.FC = () => {
                   defaultValue="ALL"
                   className="tku-results-filter-custom-select"
                 />
+
+                <button
+                  type="button"
+                  className="tku-row-action-btn tku-row-action-btn--primary"
+                  style={{ height: '40px', padding: '0 14px', whiteSpace: 'nowrap' }}
+                  onClick={() => {
+                    if (!resultsData || filteredSubmissions.length === 0) {
+                      toast.warning('Không có dữ liệu bảng điểm để xuất CSV.');
+                      return;
+                    }
+                    const headers = [
+                      'STT',
+                      'Họ và tên',
+                      'Email',
+                      'Trạng thái nộp',
+                      'Lần làm bài',
+                      'Thời gian nộp',
+                      'Thời lượng (phút)',
+                      'Số câu đúng',
+                      'Tổng câu hỏi',
+                      'Điểm số',
+                      'Thang điểm',
+                      'Xếp loại',
+                      'Nhận xét giảng viên',
+                    ];
+                    const rows = filteredSubmissions.map((sub, idx) => [
+                      idx + 1,
+                      sub.studentName,
+                      sub.studentEmail,
+                      sub.status === 'NOT_SUBMITTED'
+                        ? 'Chưa nộp bài'
+                        : sub.isLate
+                          ? 'Nộp muộn'
+                          : 'Nộp đúng hạn',
+                      sub.status === 'NOT_SUBMITTED' ? '--' : `Lần #${sub.attemptNumber}`,
+                      sub.submittedAt
+                        ? new Date(sub.submittedAt).toLocaleString('vi-VN')
+                        : '',
+                      sub.status === 'NOT_SUBMITTED' ? '' : sub.timeSpentMinutes,
+                      sub.status === 'NOT_SUBMITTED' ? '' : sub.correctCount,
+                      sub.totalQuestions,
+                      sub.status === 'NOT_SUBMITTED' ? '' : sub.score.toFixed(1),
+                      sub.totalScore,
+                      sub.status === 'NOT_SUBMITTED' ? 'Chưa có điểm' : sub.gradeTierText,
+                      sub.feedback || '',
+                    ]);
+                    const slug = resultsData.assessment.title
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/gi, '-')
+                      .replace(/(^-|-$)/g, '')
+                      .slice(0, 40);
+                    const count = downloadCsvFile(
+                      headers,
+                      rows,
+                      `bang-diem-${slug || 'bai-kiem-tra'}`,
+                    );
+                    toast.success(`Đã xuất bảng điểm ${count} học sinh ra file CSV (mở bằng Excel).`);
+                  }}
+                  title="Xuất bảng điểm chi tiết bài kiểm tra hiện tại ra tệp CSV (Excel)"
+                >
+                  <Download size={15} />
+                  <span>Xuất bảng điểm CSV</span>
+                </button>
               </div>
 
               {filteredSubmissions.length === 0 ? (

@@ -223,6 +223,30 @@ export class CourseController {
     return this.courseService.getStudentCertificates(studentId);
   }
 
+  @Roles('STUDENT')
+  @Get('student/study-summary')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Thống kê chuỗi ngày học, mục tiêu tuần và bài học tiếp theo' })
+  @ApiResponse({ status: 200, description: 'Tổng hợp dữ liệu gắn kết học tập' })
+  async getStudentStudySummary(@CurrentUser('id') studentId: string) {
+    return this.courseService.getStudentStudySummary(studentId);
+  }
+
+  @Roles('STUDENT')
+  @Patch('student/weekly-goal')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cập nhật mục tiêu số bài học trong tuần của học sinh' })
+  @ApiResponse({ status: 200, description: 'Đã cập nhật mục tiêu tuần' })
+  async updateStudentWeeklyGoal(
+    @CurrentUser('id') studentId: string,
+    @Body() body: { weeklyGoalLessons?: number },
+  ) {
+    return this.courseService.updateStudentWeeklyGoal(
+      studentId,
+      Number(body?.weeklyGoalLessons ?? 5),
+    );
+  }
+
   @OptionalAuth()
   @Get('discussions')
   @ApiOperation({ summary: 'Lấy danh sách các câu hỏi thảo luận công khai (Student Q&A Hub)' })
@@ -645,5 +669,54 @@ export class CourseController {
     @CurrentUser('id') studentId: string,
   ) {
     return this.courseService.deleteLessonNote(noteId, studentId);
+  }
+
+  @Roles('STUDENT')
+  @Get(':id/lessons/:lessonId/feedback')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Lấy phản hồi mức độ hiểu bài của học sinh trên bài học' })
+  async getLessonFeedback(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
+    @CurrentUser('id') studentId: string,
+  ) {
+    return this.courseService.getLessonFeedback(id, lessonId, studentId);
+  }
+
+  @Roles('STUDENT')
+  @Post(':id/lessons/:lessonId/feedback')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Gửi hoặc cập nhật phản hồi mức độ hiểu bài (Dễ hiểu / Cần giải thích thêm)' })
+  async upsertLessonFeedback(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
+    @Body() body: { understanding: 'EASY' | 'NEED_EXPLANATION'; comment?: string },
+    @CurrentUser('id') studentId: string,
+  ) {
+    return this.courseService.upsertLessonFeedback(id, lessonId, studentId, body || {});
+  }
+
+  @OptionalAuth()
+  @Get(':id/reviews')
+  @ApiOperation({ summary: 'Lấy danh sách đánh giá chất lượng khóa học' })
+  async getCourseReviews(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user?: RequestUser,
+  ) {
+    return this.courseService.getCourseReviews(id, user?.id ?? null);
+  }
+
+  @Roles('STUDENT')
+  @Post(':id/reviews')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Gửi hoặc cập nhật đánh giá sao và nhận xét về khóa học' })
+  async upsertCourseReview(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { rating: number; comment?: string },
+    @CurrentUser('id') studentId: string,
+  ) {
+    return this.courseService.upsertCourseReview(id, studentId, body || {});
   }
 }

@@ -4,8 +4,10 @@ import {
   LayoutDashboard,
   BookOpen,
   FilePenLine,
+  Database,
   Users,
   MessagesSquare,
+  ThumbsUp,
   Bell,
   Settings,
   LogOut,
@@ -49,6 +51,14 @@ const TEACHING_NAV_ITEMS: NavItemConfig[] = [
       p.startsWith('/teacher/assignments'),
   },
   {
+    to: '/lecturer/question-bank',
+    label: 'Ngân hàng câu hỏi',
+    icon: Database,
+    isActive: (p) =>
+      p.startsWith('/lecturer/question-bank') ||
+      p.startsWith('/teacher/question-bank'),
+  },
+  {
     to: '/lecturer/students',
     label: 'Theo dõi học sinh',
     icon: Users,
@@ -67,6 +77,14 @@ const TEACHING_NAV_ITEMS: NavItemConfig[] = [
     isActive: (p) =>
       p.startsWith('/lecturer/discussions') ||
       p.startsWith('/teacher/discussions'),
+  },
+  {
+    to: '/lecturer/feedbacks',
+    label: 'Phản hồi bài giảng',
+    icon: ThumbsUp,
+    isActive: (p) =>
+      p.startsWith('/lecturer/feedbacks') ||
+      p.startsWith('/teacher/feedbacks'),
   },
 ];
 

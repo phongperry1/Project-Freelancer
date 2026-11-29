@@ -487,6 +487,34 @@ export interface CourseCertificateStatusResponse {
   certificate: CourseCertificateInfo | null;
 }
 
+export interface StudySummaryWeekDay {
+  date: string;
+  label: string;
+  active: boolean;
+  isToday: boolean;
+}
+
+export interface StudentStudySummaryResponse {
+  currentStreakDays: number;
+  longestStreakDays: number;
+  studiedToday: boolean;
+  weeklyGoalLessons: number;
+  weeklyCompletedLessons: number;
+  weeklyGoalPercent: number;
+  weeklyAssessmentsCount: number;
+  weeklyStudyMinutes: number;
+  weekDays: StudySummaryWeekDay[];
+  continueLesson: {
+    lessonId: string;
+    lessonTitle: string;
+    courseId: string;
+    courseTitle: string;
+    chapterTitle: string;
+    progressPercent: number;
+    isInProgress: boolean;
+  } | null;
+}
+
 const RAW_API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
 const API_BASE_URL = RAW_API_URL.replace(/\/+$/, '');
 
@@ -835,6 +863,7 @@ export const courseService = {
       { unauthenticatedMessage: 'Vui lòng đăng nhập để lưu tiến độ học tập.' },
     );
     invalidateCacheByPrefix(`${API_BASE_URL}/courses/student/lessons`);
+    invalidateCacheByPrefix(`${API_BASE_URL}/courses/student/study-summary`);
     return res;
   },
 
@@ -865,7 +894,7 @@ export const courseService = {
     payload: SubmitAssessmentPayload,
   ): Promise<SubmitAssessmentResponse> {
     const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/assessments/${encodeURIComponent(assessmentId)}/submit`;
-    return requestCourseJson<SubmitAssessmentResponse>(
+    const res = await requestCourseJson<SubmitAssessmentResponse>(
       url,
       {
         method: 'POST',
@@ -874,6 +903,8 @@ export const courseService = {
       'Không thể nộp bài thi.',
       { unauthenticatedMessage: 'Vui lòng đăng nhập để nộp bài.' },
     );
+    invalidateCacheByPrefix(`${API_BASE_URL}/courses/student/study-summary`);
+    return res;
   },
 
   async getAssessmentResult(
@@ -1198,6 +1229,7 @@ export const courseService = {
     );
     invalidateCacheByPrefix(`${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/learn`);
     invalidateCacheByPrefix(`${API_BASE_URL}/courses/student/lessons`);
+    invalidateCacheByPrefix(`${API_BASE_URL}/courses/student/study-summary`);
     return res;
   },
 
@@ -1231,4 +1263,131 @@ export const courseService = {
       { unauthenticatedMessage: 'Vui lòng đăng nhập để xem chứng nhận.' },
     );
   },
+
+  peekStudentStudySummary(): StudentStudySummaryResponse | null {
+    return peekCachedValue<StudentStudySummaryResponse>(
+      `${API_BASE_URL}/courses/student/study-summary`,
+    );
+  },
+
+  async getStudentStudySummary(options?: {
+    forceRefresh?: boolean;
+  }): Promise<StudentStudySummaryResponse> {
+    const url = `${API_BASE_URL}/courses/student/study-summary`;
+    return readWithSwrCache<StudentStudySummaryResponse>(
+      url,
+      () =>
+        requestCourseJson<StudentStudySummaryResponse>(
+          url,
+          { method: 'GET' },
+          'Không thể tải thống kê học tập tuần.',
+          { unauthenticatedMessage: 'Vui lòng đăng nhập để xem tiến độ tuần.' },
+        ),
+      options,
+    );
+  },
+
+  async updateStudentWeeklyGoal(
+    weeklyGoalLessons: number,
+  ): Promise<{ weeklyGoalLessons: number }> {
+    const url = `${API_BASE_URL}/courses/student/weekly-goal`;
+    const res = await requestCourseJson<{ weeklyGoalLessons: number }>(
+      url,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ weeklyGoalLessons }),
+      },
+      'Không thể cập nhật mục tiêu tuần.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để cập nhật mục tiêu.' },
+    );
+    invalidateCacheByPrefix(`${API_BASE_URL}/courses/student/study-summary`);
+    return res;
+  },
+
+  async getLessonFeedback(
+    courseId: string,
+    lessonId: string,
+  ): Promise<LessonFeedbackResponse> {
+    return requestCourseJson<LessonFeedbackResponse>(
+      `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/feedback`,
+      { method: 'GET' },
+      'Không thể tải phản hồi bài học.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để gửi phản hồi bài học.' },
+    );
+  },
+
+  async submitLessonFeedback(
+    courseId: string,
+    lessonId: string,
+    payload: { understanding: 'EASY' | 'NEED_EXPLANATION'; comment?: string },
+  ): Promise<LessonFeedbackResponse> {
+    return requestCourseJson<LessonFeedbackResponse>(
+      `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/feedback`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      'Không thể gửi phản hồi bài học.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để gửi phản hồi bài học.' },
+    );
+  },
+
+  async getCourseReviews(courseId: string): Promise<CourseReviewsResponse> {
+    return requestCourseJson<CourseReviewsResponse>(
+      `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/reviews`,
+      { method: 'GET' },
+      'Không thể tải đánh giá khóa học.',
+      { optionalAuth: true },
+    );
+  },
+
+  async submitCourseReview(
+    courseId: string,
+    payload: { rating: number; comment?: string },
+  ): Promise<CourseReviewsResponse> {
+    return requestCourseJson<CourseReviewsResponse>(
+      `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/reviews`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      'Không thể gửi đánh giá khóa học.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để đánh giá khóa học.' },
+    );
+  },
 };
+
+export interface LessonFeedbackResponse {
+  myFeedback: {
+    understanding: 'EASY' | 'NEED_EXPLANATION';
+    comment: string | null;
+    updatedAt: string;
+  } | null;
+  summary: {
+    totalCount: number;
+    easyCount: number;
+    needExplanationCount: number;
+  };
+}
+
+export interface CourseReviewItem {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentAvatarUrl: string | null;
+  rating: number;
+  comment: string | null;
+  updatedAt: string;
+}
+
+export interface CourseReviewsResponse {
+  averageRating: number | null;
+  totalReviews: number;
+  myReview: {
+    id: string;
+    rating: number;
+    comment: string | null;
+    updatedAt: string;
+  } | null;
+  reviews: CourseReviewItem[];
+}

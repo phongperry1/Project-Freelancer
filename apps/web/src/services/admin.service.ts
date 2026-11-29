@@ -285,6 +285,40 @@ export interface UpdateCoursePayload {
   description?: string;
   thumbnailUrl?: string;
   status?: 'ACTIVE' | 'HIDDEN';
+  reason?: string;
+}
+
+export interface AdminAuditLogItem {
+  id: string;
+  actorId: string | null;
+  actorName: string;
+  actorEmail: string;
+  action: string;
+  actionLabel: string;
+  targetType: string;
+  targetTypeLabel: string;
+  targetId: string | null;
+  targetLabel: string | null;
+  reason: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+  formattedCreatedAt: string;
+  timeAgo: string;
+}
+
+export interface AdminAuditLogsResponse {
+  stats: {
+    totalLogs: number;
+    todayLogs: number;
+    userActionLogs: number;
+    courseActionLogs: number;
+    keyActionLogs: number;
+  };
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  logs: AdminAuditLogItem[];
 }
 
 const CACHE_FRESH_TTL_MS = 30_000;
@@ -628,11 +662,12 @@ export const adminService = {
   async updateUserStatus(
     id: string,
     status: 'ACTIVE' | 'SUSPENDED',
+    reason?: string,
   ): Promise<AdminUserItem> {
     const res = await requestWithAuth<AdminUserItem>(
       `/admin/users/${id}/status`,
       'PUT',
-      { status },
+      { status, ...(reason?.trim() ? { reason: reason.trim() } : {}) },
       'Không thể cập nhật trạng thái người dùng.',
     );
     invalidateAdminCacheByPrefix([`/admin/users/${id}`, '/admin/users', '/admin/dashboard']);
@@ -694,9 +729,13 @@ export const adminService = {
     return res;
   },
 
-  async deleteActivationKey(keyId: string): Promise<{ message: string; id: string }> {
+  async deleteActivationKey(
+    keyId: string,
+    reason?: string,
+  ): Promise<{ message: string; id: string }> {
+    const qs = reason?.trim() ? `?reason=${encodeURIComponent(reason.trim())}` : '';
     const res = await requestWithAuth<{ message: string; id: string }>(
-      `/admin/activation-keys/${keyId}`,
+      `/admin/activation-keys/${keyId}${qs}`,
       'DELETE',
       undefined,
       'Không thể xóa mã key.',
@@ -734,6 +773,30 @@ export const adminService = {
           'Không thể tải danh sách mã key hệ thống.',
         ),
       options,
+    );
+  },
+
+  async getAuditLogs(params?: {
+    action?: string;
+    targetType?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<AdminAuditLogsResponse> {
+    const query = new URLSearchParams();
+    if (params?.action && params.action !== 'ALL') query.append('action', params.action);
+    if (params?.targetType && params.targetType !== 'ALL') {
+      query.append('targetType', params.targetType);
+    }
+    if (params?.search?.trim()) query.append('search', params.search.trim());
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.limit) query.append('limit', String(params.limit));
+    const qs = query.toString();
+    return requestWithAuth<AdminAuditLogsResponse>(
+      `/admin/audit-logs${qs ? `?${qs}` : ''}`,
+      'GET',
+      undefined,
+      'Không thể tải nhật ký hệ thống.',
     );
   },
 };

@@ -1,9 +1,178 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, type MessageEvent } from '@nestjs/common';
+import { Subject, concat, finalize, from, interval, map, merge, type Observable } from 'rxjs';
 import { PrismaService } from '../prisma/prisma.service.js';
+
+export interface CreateNotificationInput {
+  userId: string;
+  title: string;
+  content: string;
+  targetUrl: string;
+}
+
+export interface NotificationSsePayload {
+  type: 'notification' | 'unread_count' | 'ping';
+  unreadCount?: number;
+  notification?: {
+    id?: string;
+    title: string;
+    content: string;
+    targetUrl: string;
+    createdAt?: string;
+  };
+}
 
 @Injectable()
 export class NotificationService {
+  private readonly userChannels = new Map<string, Set<Subject<NotificationSsePayload>>>();
+
   constructor(private readonly prisma: PrismaService) {}
+
+  private emitToUser(userId: string, payload: NotificationSsePayload): void {
+    const channels = this.userChannels.get(userId);
+    if (!channels) return;
+    for (const channel of channels) {
+      channel.next(payload);
+    }
+  }
+
+  /**
+   * Luồng SSE real-time đẩy thông báo và số lượng chưa đọc cho người dùng (O(1) per-user dispatch)
+   */
+  streamForUser(userId: string): Observable<MessageEvent> {
+    const channel = new Subject<NotificationSsePayload>();
+    let channels = this.userChannels.get(userId);
+    if (!channels) {
+      channels = new Set();
+      this.userChannels.set(userId, channels);
+    }
+    channels.add(channel);
+
+    const initial$ = from(this.getUnreadCount(userId)).pipe(
+      map(
+        ({ unreadCount }) =>
+          ({
+            data: {
+              type: 'unread_count',
+              unreadCount,
+            } satisfies NotificationSsePayload,
+          }) satisfies MessageEvent,
+      ),
+    );
+
+    const live$ = channel.pipe(
+      map(
+        (payload) =>
+          ({
+            data: payload,
+          }) satisfies MessageEvent,
+      ),
+    );
+
+    const heartbeat$ = interval(25_000).pipe(
+      map(
+        () =>
+          ({
+            data: { type: 'ping' } satisfies NotificationSsePayload,
+          }) satisfies MessageEvent,
+      ),
+    );
+
+    return concat(initial$, merge(live$, heartbeat$)).pipe(
+      finalize(() => {
+        const set = this.userChannels.get(userId);
+        if (set) {
+          set.delete(channel);
+          if (set.size === 0) {
+            this.userChannels.delete(userId);
+          }
+        }
+        channel.complete();
+      }),
+    );
+  }
+
+  /**
+   * Tạo 1 thông báo và đẩy sự kiện real-time tới người nhận
+   */
+  async createNotification(input: CreateNotificationInput): Promise<void> {
+    const created = await this.prisma.notification.create({
+      data: {
+        userId: input.userId,
+        title: input.title,
+        content: input.content,
+        targetUrl: input.targetUrl,
+        isRead: false,
+      },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        targetUrl: true,
+        createdAt: true,
+      },
+    });
+
+    const { unreadCount } = await this.getUnreadCount(input.userId);
+    this.emitToUser(input.userId, {
+      type: 'notification',
+      unreadCount,
+      notification: {
+        id: created.id,
+        title: created.title,
+        content: created.content,
+        targetUrl: created.targetUrl,
+        createdAt: created.createdAt.toISOString(),
+      },
+    });
+  }
+
+  /**
+   * Tạo hàng loạt thông báo và đẩy sự kiện real-time tới từng người nhận
+   */
+  async createNotifications(inputs: CreateNotificationInput[]): Promise<void> {
+    if (inputs.length === 0) return;
+
+    await this.prisma.notification.createMany({
+      data: inputs.map((item) => ({
+        userId: item.userId,
+        title: item.title,
+        content: item.content,
+        targetUrl: item.targetUrl,
+        isRead: false,
+      })),
+    });
+
+    const firstByUser = new Map<string, CreateNotificationInput>();
+    for (const item of inputs) {
+      if (!firstByUser.has(item.userId)) {
+        firstByUser.set(item.userId, item);
+      }
+    }
+
+    const userIds = Array.from(firstByUser.keys());
+    const unreadGrouped = await this.prisma.notification.groupBy({
+      by: ['userId'],
+      where: { userId: { in: userIds }, isRead: false },
+      _count: { _all: true },
+    });
+    const unreadMap = new Map(
+      unreadGrouped.map((row) => [row.userId, row._count._all]),
+    );
+
+    const nowIso = new Date().toISOString();
+    for (const [userId, sample] of firstByUser.entries()) {
+      this.emitToUser(userId, {
+        type: 'notification',
+        unreadCount: unreadMap.get(userId) ?? 1,
+        notification: {
+          title: sample.title,
+          content: sample.content,
+          targetUrl: sample.targetUrl,
+          createdAt: nowIso,
+        },
+      });
+    }
+  }
 
   /**
    * Lấy danh sách thông báo của người dùng (sắp xếp mới nhất lên đầu, giới hạn 30 thông báo gần nhất)
@@ -67,6 +236,9 @@ export class NotificationService {
       data: { isRead: true },
     });
 
+    const { unreadCount } = await this.getUnreadCount(userId);
+    this.emitToUser(userId, { type: 'unread_count', unreadCount });
+
     return { success: true, message: 'Đã đánh dấu thông báo là đã đọc.' };
   }
 
@@ -78,6 +250,8 @@ export class NotificationService {
       where: { userId, isRead: false },
       data: { isRead: true },
     });
+
+    this.emitToUser(userId, { type: 'unread_count', unreadCount: 0 });
 
     return {
       success: true,

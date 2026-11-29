@@ -20,6 +20,8 @@ import {
   BarChart3,
   Mail,
   Phone,
+  Download,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   lecturerService,
@@ -28,6 +30,7 @@ import {
   type MonitoredStudentsSummary,
   type MonitoredStudentsResponse,
 } from '../../services/lecturer.service';
+import { downloadCsvFile } from '../../utils/csvExport';
 import { toast } from '../../context/toastService';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
 import './lecturerStudents.css';
@@ -140,6 +143,16 @@ export const LecturerStudentsPage: React.FC = () => {
   const [selectedStudent, setSelectedStudent] = useState<MonitoredStudentItem | null>(null);
   const [studentNote, setStudentNote] = useState<string>('');
   const [isSavingNote, setIsSavingNote] = useState<boolean>(false);
+
+  // Gradebook Export Modal State
+  const [showGradebookModal, setShowGradebookModal] = useState(false);
+  const [gradebookCourseId, setGradebookCourseId] = useState<string>('');
+  const [gradebookMonth, setGradebookMonth] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [gradebookAllMonths, setGradebookAllMonths] = useState(false);
+  const [isExportingGradebook, setIsExportingGradebook] = useState(false);
 
   // Load courses once on mount
   useEffect(() => {
@@ -515,6 +528,72 @@ export const LecturerStudentsPage: React.FC = () => {
           <span className="tku-students-count-number">
             {filteredStudents.length} học sinh
           </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="tku-modal-footer-btn tku-modal-footer-btn--secondary"
+            onClick={() => {
+              if (filteredStudents.length === 0) {
+                toast.warning('Không có dữ liệu học sinh để xuất CSV.');
+                return;
+              }
+              const headers = [
+                'STT',
+                'Họ và tên',
+                'Email',
+                'Số điện thoại',
+                'Khóa học',
+                'Ngày tham gia',
+                'Bài đã học',
+                'Tổng bài học',
+                'Tiến độ (%)',
+                'Bài tập đã nộp',
+                'Tổng bài tập',
+                'Điểm TB',
+                'Tình trạng',
+              ];
+              const rows = filteredStudents.map((s, idx) => [
+                idx + 1,
+                s.fullName,
+                s.email,
+                s.phoneNumber || '',
+                s.courseTitle,
+                s.enrolledAtText,
+                s.completedLessonsCount,
+                s.totalLessonsCount,
+                `${s.progressPercent}%`,
+                s.assessmentsSubmitted,
+                s.totalAssessments,
+                s.averageScore !== null ? s.averageScore.toFixed(1) : 'Chưa có điểm',
+                s.learningStatusText,
+              ]);
+              const count = downloadCsvFile(headers, rows, 'bao-cao-tien-do-hoc-sinh');
+              toast.success(`Đã xuất báo cáo tiến độ ${count} học sinh ra file CSV.`);
+            }}
+          >
+            <Download size={14} />
+            <span>Xuất tiến độ CSV</span>
+          </button>
+
+          <button
+            type="button"
+            className="tku-modal-footer-btn tku-modal-footer-btn--primary"
+            onClick={() => {
+              const defaultCourse =
+                selectedCourseId !== 'ALL' ? selectedCourseId : courses[0]?.id || '';
+              if (!defaultCourse) {
+                toast.warning('Bạn chưa có khóa học nào để xuất bảng điểm tổng hợp.');
+                return;
+              }
+              setGradebookCourseId(defaultCourse);
+              setShowGradebookModal(true);
+            }}
+          >
+            <FileSpreadsheet size={14} />
+            <span>Bảng điểm tổng hợp theo tháng</span>
+          </button>
         </div>
       </section>
 
@@ -902,6 +981,178 @@ export const LecturerStudentsPage: React.FC = () => {
                       <span>Lưu ghi chú</span>
                     </>
                   )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Xuất Bảng điểm Tổng hợp Lớp theo Tháng */}
+      {showGradebookModal && (
+        <div
+          className="tku-student-modal-overlay"
+          onClick={() => !isExportingGradebook && setShowGradebookModal(false)}
+        >
+          <div
+            className="tku-student-modal"
+            style={{ maxWidth: '520px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="tku-student-modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <FileSpreadsheet size={20} style={{ color: '#1d68f2' }} />
+                <div>
+                  <h3 className="tku-modal-student-name">
+                    Xuất Bảng điểm & Tiến độ Tổng hợp (CSV)
+                  </h3>
+                  <p className="tku-modal-student-email">
+                    Tổng hợp toàn bộ bài kiểm tra theo cột để lưu trữ hoặc gửi phụ huynh.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="tku-modal-close-btn"
+                onClick={() => !isExportingGradebook && setShowGradebookModal(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="tku-student-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>
+                  Chọn khóa học
+                </label>
+                <select
+                  value={gradebookCourseId}
+                  onChange={(e) => setGradebookCourseId(e.target.value)}
+                  style={{
+                    padding: '9px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '13.5px',
+                  }}
+                >
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <label style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>
+                  Kỳ báo cáo theo tháng
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={gradebookAllMonths}
+                    onChange={(e) => setGradebookAllMonths(e.target.checked)}
+                  />
+                  <span>Xuất toàn bộ từ đầu khóa học (không giới hạn tháng)</span>
+                </label>
+                {!gradebookAllMonths && (
+                  <input
+                    type="month"
+                    value={gradebookMonth}
+                    onChange={(e) => setGradebookMonth(e.target.value)}
+                    style={{
+                      padding: '9px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '13.5px',
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+
+            <div className="tku-student-modal-footer">
+              <div />
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  type="button"
+                  className="tku-modal-footer-btn tku-modal-footer-btn--secondary"
+                  disabled={isExportingGradebook}
+                  onClick={() => setShowGradebookModal(false)}
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  className="tku-modal-footer-btn tku-modal-footer-btn--primary"
+                  disabled={isExportingGradebook || !gradebookCourseId}
+                  onClick={async () => {
+                    if (!gradebookCourseId) return;
+                    setIsExportingGradebook(true);
+                    try {
+                      const monthArg = gradebookAllMonths ? undefined : gradebookMonth;
+                      const gb = await lecturerService.getCourseGradebook(
+                        gradebookCourseId,
+                        monthArg,
+                      );
+                      if (gb.students.length === 0) {
+                        toast.warning('Khóa học này chưa có học sinh ghi danh để xuất.');
+                        return;
+                      }
+                      const headers = [
+                        'STT',
+                        'Họ và tên',
+                        'Email',
+                        'SĐT',
+                        'Ngày tham gia',
+                        'Tiến độ bài học',
+                        'Số bài nộp',
+                        ...gb.assessments.map((a) => `${a.title} (/${a.totalScore})`),
+                        'Điểm TB kỳ',
+                        'Tình trạng',
+                        'Ghi chú giảng viên',
+                      ];
+                      const rows = gb.students.map((st, idx) => [
+                        idx + 1,
+                        st.fullName,
+                        st.email,
+                        st.phoneNumber || '',
+                        st.enrolledAtText,
+                        `${st.completedLessons}/${st.totalLessons} (${st.progressPercent}%)`,
+                        `${st.submittedCount}/${gb.assessments.length}`,
+                        ...gb.assessments.map((a) => {
+                          const cell = st.scores[a.id];
+                          return cell && cell.score !== null ? cell.score.toFixed(1) : '--';
+                        }),
+                        st.averageScore !== null ? st.averageScore.toFixed(1) : '--',
+                        st.learningStatusText,
+                        st.teacherNote,
+                      ]);
+                      const periodTag = gb.month ? `thang-${gb.month}` : 'toan-khoa';
+                      const count = downloadCsvFile(
+                        headers,
+                        rows,
+                        `bang-diem-tong-hop-${periodTag}`,
+                      );
+                      toast.success(`Đã xuất bảng điểm tổng hợp của ${count} học sinh.`);
+                      setShowGradebookModal(false);
+                    } catch (err: unknown) {
+                      toast.error(
+                        err instanceof Error
+                          ? err.message
+                          : 'Không thể xuất bảng điểm tổng hợp.',
+                      );
+                    } finally {
+                      setIsExportingGradebook(false);
+                    }
+                  }}
+                >
+                  {isExportingGradebook ? (
+                    <Loader2 size={14} className="tku-lecturer-spin-icon" />
+                  ) : (
+                    <Download size={14} />
+                  )}
+                  <span>Xuất bảng điểm CSV</span>
                 </button>
               </div>
             </div>

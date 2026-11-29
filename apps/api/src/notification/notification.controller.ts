@@ -5,8 +5,11 @@ import {
   Param,
   Query,
   ParseUUIDPipe,
+  Sse,
   UseGuards,
+  type MessageEvent,
 } from '@nestjs/common';
+import type { Observable } from 'rxjs';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -41,10 +44,17 @@ export class NotificationController {
 
   @Get('unread-count')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Đếm nhanh số lượng thông báo chưa đọc (dùng cho polling quả chuông)' })
+  @ApiOperation({ summary: 'Đếm nhanh số lượng thông báo chưa đọc (dùng cho fallback quả chuông)' })
   @ApiResponse({ status: 200, description: 'Số lượng thông báo chưa đọc' })
   async getUnreadCount(@CurrentUser('id') userId: string) {
     return this.notificationService.getUnreadCount(userId);
+  }
+
+  @Sse('stream')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Kết nối luồng thông báo real-time SSE' })
+  streamNotifications(@CurrentUser('id') userId: string): Observable<MessageEvent> {
+    return this.notificationService.streamForUser(userId);
   }
 
   @Patch('read-all')

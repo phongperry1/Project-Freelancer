@@ -28,6 +28,7 @@ import {
   Presentation,
   Printer,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
   Trash2,
   X,
@@ -55,6 +56,7 @@ import {
 } from '../../utils/lessonAttachments';
 import { LessonDiscussionPane } from './components/LessonDiscussionPane';
 import { LessonAiAssistantPane } from './components/LessonAiAssistantPane';
+import { LessonFeedbackCard } from './components/LessonFeedbackCard';
 import './courseLearningRoom.css';
 
 // ============================================================================
@@ -1907,6 +1909,15 @@ ${rawText}
                       </p>
                     </div>
                   )}
+
+                  {activeLesson && (
+                    <LessonFeedbackCard
+                      key={`lesson_fb_${course.id}_${activeLesson.id}`}
+                      courseId={course.id}
+                      lessonId={activeLesson.id}
+                      lessonTitle={activeLesson.title}
+                    />
+                  )}
                 </div>
               )}
 
@@ -2455,54 +2466,106 @@ ${rawText}
 
                 {certificateData.isEligible && certificateData.certificate ? (
                   <div className="tku-certificate-sheet">
-                    <div className="tku-certificate-sheet__border">
-                      <div className="tku-certificate-sheet__brand">
-                        HỌC VIỆN HÓA HỌC TKU • CERTIFICATE OF COMPLETION
-                      </div>
-                      <h4 className="tku-certificate-sheet__heading">
-                        CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC
-                      </h4>
-                      <p className="tku-certificate-sheet__intro">
-                        Trân trọng chứng nhận học viên
-                      </p>
-                      <div className="tku-certificate-sheet__student">
-                        {certificateData.certificate.studentName}
-                      </div>
-                      <p className="tku-certificate-sheet__intro">
-                        Đã hoàn thành xuất sắc toàn bộ chương trình học và yêu cầu đánh giá của khóa học:
-                      </p>
-                      <div className="tku-certificate-sheet__course">
-                        “{certificateData.certificate.courseTitle}”
+                    <div className="tku-certificate-sheet__ribbon" aria-hidden="true" />
+                    <div className="tku-certificate-sheet__inner">
+                      <div className="tku-certificate-sheet__top">
+                        <div className="tku-certificate-sheet__org">
+                          <img
+                            src="/assets/logo.png"
+                            alt="TKU Academy"
+                            className="tku-certificate-sheet__logo"
+                          />
+                          <div className="tku-certificate-sheet__org-text">
+                            <span className="tku-certificate-sheet__org-name">
+                              TKU ACADEMY
+                            </span>
+                            <span className="tku-certificate-sheet__org-sub">
+                              NỀN TẢNG HỌC TẬP TRỰC TUYẾN
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="tku-certificate-sheet__verified-pill">
+                          <Award size={14} />
+                          <span>CHỨNG NHẬN CHÍNH THỨC</span>
+                        </div>
                       </div>
 
-                      <div className="tku-certificate-sheet__meta-grid">
-                        <div>
-                          <span>Giảng viên phụ trách</span>
-                          <strong>{certificateData.certificate.teacherName}</strong>
+                      <div className="tku-certificate-sheet__hero">
+                        <h4 className="tku-certificate-sheet__heading">
+                          CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC
+                        </h4>
+                        <div className="tku-certificate-sheet__en">
+                          CERTIFICATE OF COMPLETION
                         </div>
-                        <div>
-                          <span>Số bài giảng hoàn thành</span>
+                      </div>
+
+                      <div className="tku-certificate-sheet__recipient-block">
+                        <p className="tku-certificate-sheet__intro">
+                          Trân trọng chứng nhận học viên
+                        </p>
+                        <div className="tku-certificate-sheet__student">
+                          {certificateData.certificate.studentName}
+                        </div>
+                        <div className="tku-certificate-sheet__divider" aria-hidden="true" />
+                        <p className="tku-certificate-sheet__intro">
+                          Đã hoàn thành đầy đủ nội dung giảng dạy và đạt chuẩn đánh giá khóa học
+                        </p>
+                        <div className="tku-certificate-sheet__course-pill">
+                          <GraduationCap size={18} />
+                          <span>{certificateData.certificate.courseTitle}</span>
+                        </div>
+                      </div>
+
+                      <div className="tku-certificate-sheet__stats">
+                        <div className="tku-certificate-stat-box">
+                          <span>Tiến độ giáo trình</span>
                           <strong>
                             {certificateData.certificate.completedLessons}/
                             {certificateData.certificate.totalLessons} bài (100%)
                           </strong>
                         </div>
-                        <div>
-                          <span>Điểm tổng kết đánh giá</span>
+                        <div className="tku-certificate-stat-box">
+                          <span>Điểm tổng kết</span>
                           <strong>
                             {certificateData.certificate.averageScore !== null
-                              ? `${certificateData.certificate.averageScore}/10`
-                              : 'Hoàn thành'}
+                              ? `${certificateData.certificate.averageScore} / 10`
+                              : 'Đạt chuẩn'}
                           </strong>
                         </div>
-                        <div>
-                          <span>Ngày cấp & Mã xác thực</span>
+                        <div className="tku-certificate-stat-box">
+                          <span>Ngày cấp</span>
                           <strong>
                             {new Date(certificateData.certificate.issuedAt).toLocaleDateString(
                               'vi-VN',
-                            )}{' '}
-                            • {certificateData.certificate.certificateCode}
+                            )}
                           </strong>
+                        </div>
+                      </div>
+
+                      <div className="tku-certificate-sheet__footer">
+                        <div className="tku-certificate-sign-col">
+                          <span className="tku-certificate-sign-name">
+                            {certificateData.certificate.teacherName}
+                          </span>
+                          <div className="tku-certificate-sign-line" />
+                          <span className="tku-certificate-sign-role">
+                            Giảng viên phụ trách
+                          </span>
+                        </div>
+
+                        <div className="tku-certificate-seal" aria-hidden="true">
+                          <div className="tku-certificate-seal__ring">
+                            <ShieldCheck size={20} />
+                            <span>TKU</span>
+                          </div>
+                        </div>
+
+                        <div className="tku-certificate-code-col">
+                          <span className="tku-certificate-code-label">Mã xác thực văn bằng</span>
+                          <code className="tku-certificate-code-value">
+                            {certificateData.certificate.certificateCode}
+                          </code>
                         </div>
                       </div>
                     </div>
