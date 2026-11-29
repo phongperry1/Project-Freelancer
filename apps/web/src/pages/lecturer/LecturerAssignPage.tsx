@@ -63,6 +63,7 @@ export const LecturerAssignPage: React.FC = () => {
   const [showScoreImmediately, setShowScoreImmediately] = useState<boolean>(true);
   const [showSolution, setShowSolution] = useState<'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER'>('IMMEDIATELY');
   const [maxAttempts, setMaxAttempts] = useState<number>(1);
+  const [enableAntiCheat, setEnableAntiCheat] = useState<boolean>(false);
   const [notifyOnPublish, setNotifyOnPublish] = useState<boolean>(true);
 
   // Custom Students state
@@ -134,6 +135,13 @@ export const LecturerAssignPage: React.FC = () => {
             if (typeof item.assignSettings.maxAttempts === 'number') {
               setMaxAttempts(item.assignSettings.maxAttempts);
             }
+            if (typeof item.assignSettings.enableAntiCheat === 'boolean') {
+              setEnableAntiCheat(item.assignSettings.enableAntiCheat);
+            } else {
+              setEnableAntiCheat(item.type === 'EXAM');
+            }
+          } else {
+            setEnableAntiCheat(item.type === 'EXAM');
           }
         }
       } catch {
@@ -265,6 +273,11 @@ export const LecturerAssignPage: React.FC = () => {
     setShowScoreImmediately(checked);
   }, []);
 
+  const handleToggleAntiCheat = useCallback((checked: boolean) => {
+    isDirtyRef.current = true;
+    setEnableAntiCheat(checked);
+  }, []);
+
   const handleSolutionChange = useCallback(
     (mode: 'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER') => {
       isDirtyRef.current = true;
@@ -293,6 +306,7 @@ export const LecturerAssignPage: React.FC = () => {
         showScoreImmediately,
         showSolution,
         maxAttempts,
+        enableAntiCheat,
       };
 
       const formattedStartDate = startDate
@@ -333,6 +347,7 @@ export const LecturerAssignPage: React.FC = () => {
       showScoreImmediately,
       showSolution,
       maxAttempts,
+      enableAntiCheat,
     ],
   );
 
@@ -840,6 +855,25 @@ export const LecturerAssignPage: React.FC = () => {
                         type="checkbox"
                         checked={showScoreImmediately}
                         onChange={(e) => handleToggleScore(e.target.checked)}
+                      />
+                      <span className="tku-slider" />
+                    </label>
+                  </div>
+
+                  <div className="tku-toggle-item">
+                    <div className="tku-toggle-info">
+                      <span className="tku-toggle-title">
+                        Giám sát thi & Cảnh báo chuyển tab (Anti-cheat)
+                      </span>
+                      <span className="tku-toggle-desc">
+                        Đếm số lần chuyển tab hoặc thoát chế độ toàn màn hình và lưu nhật ký vi phạm kèm thời điểm cho giảng viên đối soát
+                      </span>
+                    </div>
+                    <label className="tku-switch">
+                      <input
+                        type="checkbox"
+                        checked={enableAntiCheat}
+                        onChange={(e) => handleToggleAntiCheat(e.target.checked)}
                       />
                       <span className="tku-slider" />
                     </label>

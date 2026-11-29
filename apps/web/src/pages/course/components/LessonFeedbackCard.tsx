@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   HelpCircle,
   Loader2,
+  MessageSquareHeart,
   Send,
   Star,
   ThumbsUp,
@@ -142,37 +143,48 @@ export const LessonFeedbackCard: React.FC<LessonFeedbackCardProps> = ({
   }, [courseId, courseRating, courseReviewComment]);
 
   const summary = feedbackData?.summary;
+  const easyRate =
+    summary && summary.totalCount > 0
+      ? Math.round((summary.easyCount / summary.totalCount) * 100)
+      : null;
 
   return (
     <div className="tku-lesson-feedback-card">
       <div className="tku-lesson-feedback-card__header">
-        <div>
-          <h4 className="tku-lesson-feedback-card__title">
-            Cảm nhận của bạn về bài học "{lessonTitle}"
-          </h4>
-          <p className="tku-lesson-feedback-card__subtitle">
-            Phản hồi giúp giảng viên biết nội dung nào dễ hiểu hoặc cần giải thích kỹ hơn.
-            {summary && summary.totalCount > 0 && (
-              <span style={{ marginLeft: 6, color: '#059669', fontWeight: 600 }}>
-                ({summary.easyCount} dễ hiểu • {summary.needExplanationCount} cần giải thích thêm)
-              </span>
-            )}
-          </p>
+        <div className="tku-lesson-feedback-card__heading-wrap">
+          <div className="tku-lesson-feedback-card__icon" aria-hidden="true">
+            <MessageSquareHeart size={19} />
+          </div>
+          <div>
+            <div className="tku-lesson-feedback-card__title-row">
+              <h4 className="tku-lesson-feedback-card__title">
+                Cảm nhận của bạn về bài học "{lessonTitle}"
+              </h4>
+              {easyRate !== null && summary && (
+                <span className="tku-lesson-feedback-card__stat-pill">
+                  {easyRate}% dễ hiểu ({summary.totalCount} lượt)
+                </span>
+              )}
+            </div>
+            <p className="tku-lesson-feedback-card__subtitle">
+              Đánh giá nhanh giúp giảng viên cải thiện bài giảng và bổ sung hướng dẫn đúng chỗ bạn cần.
+            </p>
+          </div>
         </div>
 
         <button
           type="button"
-          className="tku-lesson-feedback-course-btn"
+          className={`tku-lesson-feedback-course-btn ${showCourseReview ? 'is-open' : ''}`}
           onClick={() => void handleToggleCourseReview()}
         >
           <Star size={14} fill="#f59e0b" color="#f59e0b" />
-          <span>{showCourseReview ? 'Ẩn đánh giá khóa học' : 'Đánh giá khóa học'}</span>
+          <span>{showCourseReview ? 'Đóng đánh giá khóa học' : 'Đánh giá khóa học'}</span>
         </button>
       </div>
 
       {isLoading ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#64748b', fontSize: 13 }}>
-          <Loader2 size={15} className="tku-learning-spin" />
+        <div className="tku-lesson-feedback-loading">
+          <Loader2 size={15} className="tku-learning-spinner" />
           <span>Đang tải trạng thái phản hồi...</span>
         </div>
       ) : (
@@ -186,9 +198,16 @@ export const LessonFeedbackCard: React.FC<LessonFeedbackCardProps> = ({
               }`}
               onClick={() => void handleQuickUnderstanding('EASY')}
             >
-              <ThumbsUp size={15} />
-              <span>Dễ hiểu</span>
-              {selectedUnderstanding === 'EASY' && <CheckCircle2 size={14} />}
+              <span className="tku-lesson-fb-choice__icon">
+                <ThumbsUp size={15} />
+              </span>
+              <span className="tku-lesson-fb-choice__text">
+                <strong>Dễ hiểu</strong>
+                <small>Nắm tốt nội dung bài giảng</small>
+              </span>
+              {selectedUnderstanding === 'EASY' && (
+                <CheckCircle2 size={16} className="tku-lesson-fb-choice__check" />
+              )}
             </button>
 
             <button
@@ -199,9 +218,16 @@ export const LessonFeedbackCard: React.FC<LessonFeedbackCardProps> = ({
               }`}
               onClick={() => void handleQuickUnderstanding('NEED_EXPLANATION')}
             >
-              <HelpCircle size={15} />
-              <span>Cần giải thích thêm</span>
-              {selectedUnderstanding === 'NEED_EXPLANATION' && <CheckCircle2 size={14} />}
+              <span className="tku-lesson-fb-choice__icon">
+                <HelpCircle size={15} />
+              </span>
+              <span className="tku-lesson-fb-choice__text">
+                <strong>Cần giải thích thêm</strong>
+                <small>Đoạn nào khó để giảng viên hỗ trợ</small>
+              </span>
+              {selectedUnderstanding === 'NEED_EXPLANATION' && (
+                <CheckCircle2 size={16} className="tku-lesson-fb-choice__check" />
+              )}
             </button>
           </div>
 
@@ -275,7 +301,7 @@ export const LessonFeedbackCard: React.FC<LessonFeedbackCardProps> = ({
               onClick={() => void handleSubmitCourseReview()}
             >
               {isSubmittingReview ? (
-                <Loader2 size={14} className="tku-learning-spin" />
+                <Loader2 size={14} className="tku-learning-spinner" />
               ) : (
                 <Send size={14} />
               )}

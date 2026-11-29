@@ -740,6 +740,15 @@ export const CourseExamResultPage: React.FC = () => {
                     {/* Nội dung câu hỏi */}
                     <div className="tku-question-card__content">
                       <MathText content={q.content} />
+                      {q.imageUrl && (
+                        <div className="tku-question-media-wrap">
+                          <img
+                            src={q.imageUrl}
+                            alt={`Hình minh họa câu ${questionNumber}`}
+                            className="tku-question-media-img"
+                          />
+                        </div>
+                      )}
                     </div>
 
                     {/* Danh sách lựa chọn A, B, C, D (cho trắc nghiệm) hoặc câu trả lời tự luận */}
@@ -797,6 +806,13 @@ export const CourseExamResultPage: React.FC = () => {
                               </span>
                               <span style={{ flex: 1, fontSize: 14.5, color: 'inherit' }}>
                                 <MathText content={opt.content} />
+                                {opt.imageUrl && (
+                                  <img
+                                    src={opt.imageUrl}
+                                    alt={`Minh họa đáp án ${letter}`}
+                                    className="tku-option-media-img"
+                                  />
+                                )}
                               </span>
 
                               {/* Badge chỉ định trạng thái lựa chọn */}

@@ -27,6 +27,13 @@ interface GeminiGenerateContentResponse {
 @Injectable()
 export class AiAssistantService {
   private readonly logger = new Logger(AiAssistantService.name);
+  private readonly weaknessCache = new Map<
+    string,
+    { signature: string; cachedAt: number; payload: unknown }
+  >();
+  private static readonly WEAKNESS_CACHE_TTL_MS = 15 * 60_000;
+  private static readonly UUID_REGEX =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -334,14 +341,25 @@ export class AiAssistantService {
     question: string;
     history: Array<{ question: string; answer: string }>;
   }): Promise<string> {
+    const systemPrompt = this.buildPedagogicalPrompt(context);
+    const llmReply = await this.generateWithLlm(systemPrompt, context.question);
+    if (llmReply) {
+      return llmReply;
+    }
+    return this.generateSmartPedagogicalFallback(context);
+  }
+
+  private async generateWithLlm(
+    systemPrompt: string,
+    userPrompt: string,
+    options?: { timeoutMs?: number; maxModelsPerProvider?: number; maxTokens?: number },
+  ): Promise<string | null> {
     const groqApiKey = this.configService.get<string>('GROQ_API_KEY')?.trim();
     const geminiApiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
-    const systemPrompt = this.buildPedagogicalPrompt(context);
 
     if (groqApiKey) {
       try {
-        this.logger.log('Đang gửi yêu cầu tới Groq LPU (llama-3.3-70b-versatile)...');
-        const groqText = await this.callGroqApi(groqApiKey, systemPrompt, context.question);
+        const groqText = await this.callGroqApi(groqApiKey, systemPrompt, userPrompt, options);
         if (groqText && groqText.trim().length > 0) {
           return groqText.trim();
         }
@@ -355,16 +373,20 @@ export class AiAssistantService {
       const configuredModel =
         this.configService.get<string>('GEMINI_MODEL')?.trim() || 'gemini-flash-lite-latest';
 
-      const modelsToTry = [
+      const allModels = [
         'gemini-flash-lite-latest',
         configuredModel,
         'gemini-3-flash-preview',
         'gemini-3.5-flash-lite',
       ].filter((m, i, arr) => arr.indexOf(m) === i);
+      const modelsToTry =
+        options?.maxModelsPerProvider && options.maxModelsPerProvider > 0
+          ? allModels.slice(0, options.maxModelsPerProvider)
+          : allModels;
 
       for (const model of modelsToTry) {
         try {
-          const text = await this.callGeminiApi(model, geminiApiKey, systemPrompt, context.question);
+          const text = await this.callGeminiApi(model, geminiApiKey, systemPrompt, userPrompt, options);
           if (text && text.trim().length > 0) {
             return text.trim();
           }
@@ -375,28 +397,33 @@ export class AiAssistantService {
       }
     }
 
-    return this.generateSmartPedagogicalFallback(context);
+    return null;
   }
 
   private async callGroqApi(
     apiKey: string,
     systemInstruction: string,
     userQuestion: string,
+    options?: { timeoutMs?: number; maxModelsPerProvider?: number; maxTokens?: number },
   ): Promise<string | null> {
     const url = 'https://api.groq.com/openai/v1/chat/completions';
     const configuredModel =
       this.configService.get<string>('GROQ_MODEL')?.trim() || 'openai/gpt-oss-120b';
 
-    const modelsToTry = [
+    const allModels = [
       configuredModel,
       'openai/gpt-oss-120b',
       'openai/gpt-oss-20b',
       'qwen/qwen3.8-27b',
     ].filter((m, i, arr) => arr.indexOf(m) === i);
+    const modelsToTry =
+      options?.maxModelsPerProvider && options.maxModelsPerProvider > 0
+        ? allModels.slice(0, options.maxModelsPerProvider)
+        : allModels;
 
     for (const model of modelsToTry) {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
+      const timeout = setTimeout(() => controller.abort(), options?.timeoutMs ?? 8000);
 
       try {
         const response = await fetch(url, {
@@ -412,7 +439,7 @@ export class AiAssistantService {
               { role: 'user', content: userQuestion },
             ],
             temperature: 0.25,
-            max_tokens: 2000,
+            max_tokens: options?.maxTokens ?? 2000,
           }),
           signal: controller.signal,
         });
@@ -447,6 +474,7 @@ export class AiAssistantService {
     apiKey: string,
     systemInstruction: string,
     userQuestion: string,
+    options?: { timeoutMs?: number; maxTokens?: number },
   ): Promise<string | null> {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
@@ -463,12 +491,12 @@ export class AiAssistantService {
       generationConfig: {
         temperature: 0.35,
         topP: 0.95,
-        maxOutputTokens: 2500,
+        maxOutputTokens: options?.maxTokens ?? 2500,
       },
     };
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
+    const timeout = setTimeout(() => controller.abort(), options?.timeoutMs ?? 6000);
 
     try {
       const response = await fetch(url, {
@@ -599,5 +627,330 @@ QUY TẮC BẮT BUỘC TUÂN THỦ (QUAN TRỌNG NHẤT):
     }
 
     return `Chào em! Thầy đã nhận được câu hỏi: **"${context.question}"** trong bài học **"${context.lessonTitle}"**.\n\nĐể thầy hỗ trợ em chính xác nhất, em có thể nêu rõ hơn phần em đang chưa hiểu hoặc gửi trực tiếp câu hỏi cụ thể vào đây nhé!`;
+  }
+
+  private canViewAssessmentScore(
+    assignSettings: unknown,
+    dueDate: Date | null,
+    now: Date,
+  ): boolean {
+    if (!assignSettings || typeof assignSettings !== 'object' || Array.isArray(assignSettings)) {
+      return true;
+    }
+    const obj = assignSettings as Record<string, unknown>;
+    if (obj.showScoreImmediately === false) {
+      return Boolean(dueDate && now >= dueDate);
+    }
+    return true;
+  }
+
+  /**
+   * Phân tích "Điểm yếu cá nhân" của học sinh dựa trên lịch sử điểm thi & các câu trả lời sai thật
+   */
+  async analyzeStudentWeaknesses(
+    studentId: string,
+    courseId?: string,
+    forceRefresh = false,
+  ) {
+    const normalizedCourseId =
+      courseId && courseId !== 'ALL' && AiAssistantService.UUID_REGEX.test(courseId)
+        ? courseId
+        : undefined;
+
+    const submissions = await this.prisma.assessmentSubmission.findMany({
+      where: {
+        studentId,
+        submittedAt: { not: null },
+        assessment: {
+          course: { status: 'ACTIVE' },
+          ...(normalizedCourseId ? { courseId: normalizedCourseId } : {}),
+        },
+      },
+      orderBy: [{ submittedAt: 'desc' }, { createdAt: 'desc' }],
+      take: 40,
+      include: {
+        assessment: {
+          select: {
+            id: true,
+            title: true,
+            type: true,
+            dueDate: true,
+            assignSettings: true,
+            courseId: true,
+            lessonId: true,
+            course: { select: { id: true, title: true } },
+            lesson: {
+              select: {
+                id: true,
+                title: true,
+                chapter: { select: { title: true } },
+              },
+            },
+          },
+        },
+        answers: {
+          select: {
+            score: true,
+            question: {
+              select: {
+                id: true,
+                content: true,
+                type: true,
+                score: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const now = new Date();
+    const visibleSubmissions = submissions.filter((sub) =>
+      this.canViewAssessmentScore(sub.assessment.assignSettings, sub.assessment.dueDate, now),
+    );
+
+    if (visibleSubmissions.length === 0) {
+      return {
+        hasData: false,
+        generatedWithAi: false,
+        summaryText:
+          'Bạn chưa có lịch sử làm bài kiểm tra hoặc bài tập đã công bố điểm nào. Hãy hoàn thành ít nhất một bài luyện tập để AI phân tích điểm mạnh và lỗ hổng kiến thức nhé!',
+        actionSteps: [
+          'Vào khóa học đang theo học để xem video bài giảng và làm bài tập củng cố cuối bài.',
+          'Sử dụng Flashcard trong phòng học để rèn phản xạ ghi nhớ kiến thức trọng tâm.',
+        ],
+        overallStats: {
+          totalSubmissions: 0,
+          averageScore: null,
+          totalQuestionsAnswered: 0,
+          totalWrongAnswers: 0,
+        },
+        weakTopics: [],
+      };
+    }
+
+    type TopicBucket = {
+      key: string;
+      topicTitle: string;
+      chapterTitle: string | null;
+      courseId: string;
+      courseTitle: string;
+      lessonId: string | null;
+      lessonTitle: string | null;
+      assessmentId: string;
+      assessmentTitle: string;
+      wrongCount: number;
+      totalQuestions: number;
+      scores: number[];
+      sampleMistakes: string[];
+    };
+
+    const topicMap = new Map<string, TopicBucket>();
+    const allScores: number[] = [];
+    let totalQuestionsAnswered = 0;
+    let totalWrongAnswers = 0;
+
+    for (const sub of visibleSubmissions) {
+      const a = sub.assessment;
+      const key = a.lessonId ? `lesson:${a.lessonId}` : `assessment:${a.id}`;
+      let bucket = topicMap.get(key);
+      if (!bucket) {
+        bucket = {
+          key,
+          topicTitle: a.lesson?.title || a.title,
+          chapterTitle: a.lesson?.chapter?.title || null,
+          courseId: a.course.id,
+          courseTitle: a.course.title,
+          lessonId: a.lesson?.id || null,
+          lessonTitle: a.lesson?.title || null,
+          assessmentId: a.id,
+          assessmentTitle: a.title,
+          wrongCount: 0,
+          totalQuestions: 0,
+          scores: [],
+          sampleMistakes: [],
+        };
+        topicMap.set(key, bucket);
+      }
+
+      // Chỉ đánh giá đúng/sai trên câu trắc nghiệm hoặc câu tự luận đã có nhận xét/chấm điểm của giảng viên
+      const hasAnyGradableAnswer = sub.answers.some(
+        (ans) =>
+          ans.question.type !== 'TEXT' ||
+          sub.feedback !== null ||
+          (ans.score ?? 0) > 0,
+      );
+      if (typeof sub.score === 'number' && hasAnyGradableAnswer) {
+        allScores.push(sub.score);
+        bucket.scores.push(sub.score);
+      }
+
+      for (const ans of sub.answers) {
+        const isGradedEssay =
+          ans.question.type === 'TEXT' && (sub.feedback !== null || (ans.score ?? 0) > 0);
+        if (ans.question.type === 'TEXT' && !isGradedEssay) {
+          continue;
+        }
+        totalQuestionsAnswered += 1;
+        bucket.totalQuestions += 1;
+        const maxScore = ans.question.score > 0 ? ans.question.score : 1;
+        const isWrong = (ans.score ?? 0) < maxScore - 0.001;
+        if (isWrong) {
+          totalWrongAnswers += 1;
+          bucket.wrongCount += 1;
+          const preview = ans.question.content.replace(/\s+/g, ' ').trim().slice(0, 120);
+          if (bucket.sampleMistakes.length < 3 && !bucket.sampleMistakes.includes(preview)) {
+            bucket.sampleMistakes.push(preview);
+          }
+        }
+      }
+    }
+
+    const weakTopics = Array.from(topicMap.values())
+      .filter((b) => b.wrongCount > 0)
+      .map((b) => {
+        const wrongRatePercent =
+          b.totalQuestions > 0 ? Math.round((b.wrongCount / b.totalQuestions) * 100) : 0;
+        const avgScore =
+          b.scores.length > 0
+            ? Math.round((b.scores.reduce((s, x) => s + x, 0) / b.scores.length) * 10) / 10
+            : null;
+        return {
+          topicTitle: b.topicTitle,
+          chapterTitle: b.chapterTitle,
+          courseId: b.courseId,
+          courseTitle: b.courseTitle,
+          lessonId: b.lessonId,
+          lessonTitle: b.lessonTitle,
+          assessmentId: b.assessmentId,
+          assessmentTitle: b.assessmentTitle,
+          wrongCount: b.wrongCount,
+          totalQuestions: b.totalQuestions,
+          wrongRatePercent,
+          averageScore: avgScore,
+          sampleMistakes: b.sampleMistakes,
+        };
+      })
+      .sort((a, b) => b.wrongCount - a.wrongCount || b.wrongRatePercent - a.wrongRatePercent)
+      .slice(0, 5);
+
+    const averageScore =
+      allScores.length > 0
+        ? Math.round((allScores.reduce((s, x) => s + x, 0) / allScores.length) * 10) / 10
+        : null;
+
+    const latestSub = visibleSubmissions[0];
+    const cacheKey = `${studentId}:${normalizedCourseId ?? 'ALL'}`;
+    const signature = [
+      visibleSubmissions.length,
+      latestSub?.id ?? '',
+      latestSub?.submittedAt?.getTime() ?? 0,
+      totalQuestionsAnswered,
+      totalWrongAnswers,
+      averageScore ?? 'null',
+    ].join('|');
+
+    const cached = this.weaknessCache.get(cacheKey);
+    if (
+      !forceRefresh &&
+      cached &&
+      cached.signature === signature &&
+      Date.now() - cached.cachedAt < AiAssistantService.WEAKNESS_CACHE_TTL_MS
+    ) {
+      return cached.payload;
+    }
+
+    let summaryText = '';
+    let actionSteps: string[] = [];
+    let generatedWithAi = false;
+
+    if (weakTopics.length === 0) {
+      summaryText = `Xuất sắc! Qua ${visibleSubmissions.length} bài đã nộp (${totalQuestionsAnswered} câu hỏi), bạn chưa để sai câu nào.${averageScore !== null ? ` Điểm trung bình hiện tại đạt ${averageScore}/10.` : ''}`;
+      actionSteps = [
+        'Tiếp tục làm các đề kiểm tra nâng cao trong khóa học để giữ vững phong độ.',
+        'Duy trì ôn nhanh Flashcards 3–5 phút mỗi ngày để giữ độ nhạy kiến thức.',
+      ];
+    } else {
+      const topWeak = weakTopics.slice(0, 3);
+      const statsContext = topWeak
+        .map(
+          (w, idx) =>
+            `${idx + 1}. Chuyên đề/Bài: "${w.topicTitle}" (${w.courseTitle}${w.chapterTitle ? ` - ${w.chapterTitle}` : ''}) — Sai ${w.wrongCount}/${w.totalQuestions} câu (${w.wrongRatePercent}%), ĐTB ${w.averageScore ?? 'N/A'}/10. Ví dụ câu hay sai: ${w.sampleMistakes.join(' | ')}`,
+        )
+        .join('\n');
+
+      const systemPrompt = `Bạn là Cố vấn Học tập AI (AI Coach) của nền tảng học tập TKU Academy.
+Hãy xưng "bạn" (trò chuyện trực tiếp với học sinh, không gọi ngôi thứ 3 là "học sinh"), bám sát đúng môn học/chuyên đề trong số liệu THẬT dưới đây và trả về DUY NHẤT JSON hợp lệ:
+{"summaryText": "1-2 câu nhận xét ngắn gọn, chỉ rõ bạn đang hay sai ở chuyên đề/dạng câu nào", "actionSteps": ["Gợi ý 1 ngắn gọn cụ thể theo đúng chuyên đề trên", "Gợi ý 2 ngắn gọn cụ thể", "Gợi ý 3 ngắn gọn cụ thể"]}
+Không bọc markdown \`\`\`json.`;
+
+      const userPrompt = `Thống kê chung: ${visibleSubmissions.length} bài nộp, ĐTB ${averageScore ?? 'N/A'}/10, tổng lượt sai ${totalWrongAnswers}/${totalQuestionsAnswered}.\nTop phần yếu:\n${statsContext}`;
+
+      const llmText = await this.generateWithLlm(systemPrompt, userPrompt, {
+        timeoutMs: 3800,
+        maxModelsPerProvider: 1,
+        maxTokens: 550,
+      });
+      if (llmText) {
+        try {
+          const jsonMatch = llmText.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            const parsed = JSON.parse(jsonMatch[0]) as {
+              summaryText?: string;
+              actionSteps?: string[];
+            };
+            if (parsed.summaryText?.trim()) {
+              summaryText = parsed.summaryText.trim();
+              actionSteps = Array.isArray(parsed.actionSteps)
+                ? parsed.actionSteps.map((s) => String(s).trim()).filter(Boolean).slice(0, 4)
+                : [];
+              generatedWithAi = true;
+            }
+          }
+        } catch {
+          // fallback cleanly below
+        }
+      }
+
+      if (!summaryText) {
+        const primary = weakTopics[0];
+        summaryText = `Bạn đang sai nhiều nhất ở "${primary.topicTitle}" (${primary.courseTitle}) với ${primary.wrongCount}/${primary.totalQuestions} lượt chưa đạt (${primary.wrongRatePercent}%)${averageScore !== null ? `. Điểm trung bình hiện tại của bạn là ${averageScore}/10.` : '.'}`;
+        actionSteps = [
+          primary.lessonId
+            ? `Mở lại video bài giảng "${primary.lessonTitle || primary.topicTitle}" để rà soát lại phần lý thuyết và ví dụ mẫu.`
+            : `Xem lại lời giải chi tiết của các câu đã làm sai trong bài "${primary.assessmentTitle}".`,
+          'Bấm "Luyện tất cả" hoặc "Đề nhanh 10 câu" ngay bên dưới để làm lại các câu từng sai kèm xáo trộn đáp án.',
+          'Kết hợp ôn nhanh bộ Flashcard trong bài học cho đến khi nắm chắc kiến thức trọng tâm.',
+        ];
+      }
+    }
+
+    const payload = {
+      hasData: true,
+      generatedWithAi,
+      summaryText,
+      actionSteps,
+      overallStats: {
+        totalSubmissions: visibleSubmissions.length,
+        averageScore,
+        totalQuestionsAnswered,
+        totalWrongAnswers,
+      },
+      weakTopics,
+    };
+
+    if (this.weaknessCache.size >= 300) {
+      const oldestKey = this.weaknessCache.keys().next().value;
+      if (oldestKey) {
+        this.weaknessCache.delete(oldestKey);
+      }
+    }
+    this.weaknessCache.set(cacheKey, {
+      signature,
+      cachedAt: Date.now(),
+      payload,
+    });
+
+    return payload;
   }
 }

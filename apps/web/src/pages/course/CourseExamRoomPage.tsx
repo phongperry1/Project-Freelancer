@@ -12,16 +12,22 @@ import {
   Clock,
   ExternalLink,
   Flag,
+  FlaskConical,
   HelpCircle,
   ImagePlus,
   Loader2,
   LogOut,
+  Maximize2,
   Send,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react';
 import {
   courseService,
+  type ExamDraftAnswerEntry,
+  type ExamViolationLogItem,
   type TakeAssessmentResponse,
   type TakeAssessmentQuestion,
 } from '../../services/course.service';
@@ -29,6 +35,7 @@ import { toast } from '../../context/useToast';
 import { useAuth } from '../../context/useAuth';
 import { Navbar } from '../../components/common/Navbar';
 import { Footer } from '../../components/common/Footer';
+import { ChemistryReferenceModal } from '../../components/common/ChemistryReferenceModal';
 import { MathText } from '../../components/common/MathText';
 import './courseExamRoom.css';
 
@@ -101,10 +108,147 @@ export const CourseExamRoomPage: React.FC = () => {
       : `tku_exam_draft_guest_${assessmentId}`;
   }, [assessmentId, user?.id]);
 
-  // Thời gian lưu nháp tự động gần nhất
+  // Thời gian lưu nháp lên máy chủ gần nhất
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
+  const [isSyncingDraft, setIsSyncingDraft] = useState<boolean>(false);
+  const [showChemistryRef, setShowChemistryRef] = useState<boolean>(false);
 
-  // 1. Tải dữ liệu đề thi và khôi phục nháp (chạy an toàn theo vòng đời bất đồng bộ)
+  // Anti-cheat state (khi giảng viên bật giám sát thi)
+  const [tabSwitchCount, setTabSwitchCount] = useState<number>(0);
+  const [fullscreenExitCount, setFullscreenExitCount] = useState<number>(0);
+  const [isFullscreenActive, setIsFullscreenActive] = useState<boolean>(false);
+  const hasEnteredFullscreenRef = useRef<boolean>(false);
+  const isDraftDirtyRef = useRef<boolean>(false);
+  const skipNextAutoSyncRef = useRef<boolean>(false);
+  const isSyncInFlightRef = useRef<boolean>(false);
+  const pendingSyncRequestedRef = useRef<boolean>(false);
+  const antiCheatStateRef = useRef<{
+    tabSwitchCount: number;
+    fullscreenExitCount: number;
+    violationLogs: ExamViolationLogItem[];
+  }>({
+    tabSwitchCount: 0,
+    fullscreenExitCount: 0,
+    violationLogs: [],
+  });
+  const latestAnswersRef = useRef<{
+    selectedAnswers: Record<string, string>;
+    multiAnswers: Record<string, string[]>;
+    textAnswers: Record<string, string>;
+    imageAnswers: Record<string, string>;
+    flaggedQuestions: Record<string, boolean>;
+  }>({
+    selectedAnswers: {},
+    multiAnswers: {},
+    textAnswers: {},
+    imageAnswers: {},
+    flaggedQuestions: {},
+  });
+
+  useEffect(() => {
+    latestAnswersRef.current = {
+      selectedAnswers,
+      multiAnswers,
+      textAnswers,
+      imageAnswers,
+      flaggedQuestions,
+    };
+  }, [selectedAnswers, multiAnswers, textAnswers, imageAnswers, flaggedQuestions]);
+
+  const buildServerDraftAnswers = useCallback(
+    (questionsList: TakeAssessmentQuestion[]) => {
+      const snap = latestAnswersRef.current;
+      const answersMap: Record<string, ExamDraftAnswerEntry> = {};
+      for (const q of questionsList) {
+        if (q.type === 'TEXT') {
+          const t = snap.textAnswers[q.id];
+          const img = snap.imageAnswers[q.id];
+          if ((t && t.trim()) || (img && img.trim())) {
+            answersMap[q.id] = {
+              ...(t?.trim() ? { answerText: t } : {}),
+              ...(img?.trim() ? { answerImageUrl: img.trim() } : {}),
+            };
+          }
+        } else if (q.type === 'MULTIPLE_CHOICE') {
+          const ids = snap.multiAnswers[q.id];
+          if (ids && ids.length > 0) {
+            answersMap[q.id] = { selectedOptionIds: ids };
+          }
+        } else {
+          const optId = snap.selectedAnswers[q.id];
+          if (optId) {
+            answersMap[q.id] = { selectedOptionId: optId };
+          }
+        }
+      }
+      const flaggedIds = Object.entries(snap.flaggedQuestions)
+        .filter(([, flagged]) => flagged)
+        .map(([qId]) => qId);
+      return { answersMap, flaggedIds };
+    },
+    [],
+  );
+
+  const syncDraftToServer = useCallback(
+    async (options?: { keepalive?: boolean }) => {
+      const targetQuestions = examData?.questions;
+      if (!courseId || !assessmentId || !targetQuestions || isSubmittingRef.current) {
+        return;
+      }
+      if (isSyncInFlightRef.current) {
+        pendingSyncRequestedRef.current = true;
+        return;
+      }
+
+      isSyncInFlightRef.current = true;
+      isDraftDirtyRef.current = false;
+      if (!options?.keepalive) {
+        setIsSyncingDraft(true);
+      }
+
+      try {
+        const { answersMap, flaggedIds } = buildServerDraftAnswers(targetQuestions);
+        const res = await courseService.saveAssessmentDraft(
+          courseId,
+          assessmentId,
+          {
+            answers: answersMap,
+            flaggedQuestionIds: flaggedIds,
+            antiCheat: antiCheatStateRef.current,
+          },
+          options,
+        );
+        if (!options?.keepalive) {
+          const savedDate = new Date(res.savedAt);
+          setLastSavedTime(
+            savedDate.toLocaleTimeString('vi-VN', {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+            }),
+          );
+          if (typeof res.serverRemainingSeconds === 'number') {
+            setSecondsLeft(res.serverRemainingSeconds);
+          }
+        }
+      } catch {
+        // Đánh dấu lại dirty để tự đồng bộ lại ở chu kỳ tiếp theo; localStorage vẫn giữ dự phòng
+        isDraftDirtyRef.current = true;
+      } finally {
+        isSyncInFlightRef.current = false;
+        if (!options?.keepalive) {
+          setIsSyncingDraft(false);
+        }
+        if (pendingSyncRequestedRef.current && !isSubmittingRef.current) {
+          pendingSyncRequestedRef.current = false;
+          void syncDraftToServer();
+        }
+      }
+    },
+    [courseId, assessmentId, examData?.questions, buildServerDraftAnswers],
+  );
+
+  // 1. Tải dữ liệu đề thi và khôi phục nháp từ Server (fallback localStorage)
   useEffect(() => {
     let isMounted = true;
 
@@ -119,10 +263,88 @@ export const CourseExamRoomPage: React.FC = () => {
 
         setExamData(data);
 
-        // Khôi phục câu trả lời nháp và mốc giờ bắt đầu từ localStorage nếu cùng lượt thi
-        let effectiveStartedAt = Date.now();
+        const serverStartedMs = data.assessment.serverStartedAt
+          ? new Date(data.assessment.serverStartedAt).getTime()
+          : Date.now();
+        let effectiveStartedAt = Number.isFinite(serverStartedMs)
+          ? serverStartedMs
+          : Date.now();
 
-        if (storageDraftKey) {
+        let restoredFromServerCount = 0;
+
+        if (data.draft) {
+          const singleMap: Record<string, string> = {};
+          const multiMap: Record<string, string[]> = {};
+          const textMap: Record<string, string> = {};
+          const imageMap: Record<string, string> = {};
+          const flagsMap: Record<string, boolean> = {};
+
+          const qTypeMap = new Map(data.questions.map((q) => [q.id, q.type]));
+
+          for (const [qId, entry] of Object.entries(data.draft.answers || {})) {
+            if (!entry || typeof entry !== 'object') continue;
+            const qType = qTypeMap.get(qId);
+            if (qType === 'TEXT') {
+              let hasContent = false;
+              if (typeof entry.answerText === 'string' && entry.answerText.trim()) {
+                textMap[qId] = entry.answerText;
+                hasContent = true;
+              }
+              if (typeof entry.answerImageUrl === 'string' && entry.answerImageUrl.trim()) {
+                imageMap[qId] = entry.answerImageUrl;
+                hasContent = true;
+              }
+              if (hasContent) restoredFromServerCount += 1;
+            } else if (qType === 'MULTIPLE_CHOICE') {
+              if (Array.isArray(entry.selectedOptionIds) && entry.selectedOptionIds.length > 0) {
+                multiMap[qId] = entry.selectedOptionIds;
+                restoredFromServerCount += 1;
+              }
+            } else if (typeof entry.selectedOptionId === 'string' && entry.selectedOptionId) {
+              singleMap[qId] = entry.selectedOptionId;
+              restoredFromServerCount += 1;
+            }
+          }
+
+          for (const fId of data.draft.flaggedQuestionIds || []) {
+            flagsMap[fId] = true;
+          }
+
+          if (Object.keys(singleMap).length > 0) setSelectedAnswers(singleMap);
+          if (Object.keys(multiMap).length > 0) setMultiAnswers(multiMap);
+          if (Object.keys(textMap).length > 0) setTextAnswers(textMap);
+          if (Object.keys(imageMap).length > 0) setImageAnswers(imageMap);
+          if (Object.keys(flagsMap).length > 0) setFlaggedQuestions(flagsMap);
+
+          const serverTabs = data.draft.tabSwitchCount ?? 0;
+          const serverFs = data.draft.fullscreenExitCount ?? 0;
+          const serverLogs = data.draft.violationLogs || [];
+          setTabSwitchCount(serverTabs);
+          setFullscreenExitCount(serverFs);
+          antiCheatStateRef.current = {
+            tabSwitchCount: serverTabs,
+            fullscreenExitCount: serverFs,
+            violationLogs: serverLogs,
+          };
+
+          if (data.draft.updatedAt) {
+            setLastSavedTime(
+              new Date(data.draft.updatedAt).toLocaleTimeString('vi-VN', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+              }),
+            );
+          }
+
+          if (restoredFromServerCount > 0) {
+            toast.info(
+              `Đã khôi phục ${restoredFromServerCount} câu trả lời đã lưu từ máy chủ.`,
+            );
+          }
+        }
+
+        if (restoredFromServerCount === 0 && storageDraftKey) {
           try {
             const raw = localStorage.getItem(storageDraftKey);
             if (raw) {
@@ -143,7 +365,11 @@ export const CourseExamRoomPage: React.FC = () => {
               if (isSameAttempt) {
                 let restoredCount = 0;
                 const restoredEssayIds = new Set<string>();
-                if (typeof parsed.startedAt === 'number' && parsed.startedAt > 0) {
+                if (
+                  !data.assessment.serverStartedAt &&
+                  typeof parsed.startedAt === 'number' &&
+                  parsed.startedAt > 0
+                ) {
                   effectiveStartedAt = parsed.startedAt;
                 }
                 if (parsed.answers && typeof parsed.answers === 'object') {
@@ -188,7 +414,7 @@ export const CourseExamRoomPage: React.FC = () => {
                 }
                 if (restoredCount > 0) {
                   toast.info(
-                    `Đã tự động khôi phục ${restoredCount} câu trả lời chưa nộp từ bản lưu gần nhất.`,
+                    `Đã tự động khôi phục ${restoredCount} câu trả lời chưa nộp từ bộ nhớ.`,
                   );
                 }
               } else {
@@ -201,14 +427,17 @@ export const CourseExamRoomPage: React.FC = () => {
         }
         examStartedAtRef.current = effectiveStartedAt;
         hasRestoredDraftRef.current = true;
+        skipNextAutoSyncRef.current = true;
 
-        setSecondsLeft(
-          computeRemainingExamSeconds(
-            data.assessment.durationMinutes,
-            data.assessment.dueDate,
-            effectiveStartedAt,
-          ),
-        );
+        const initialRemaining =
+          typeof data.assessment.serverRemainingSeconds === 'number'
+            ? data.assessment.serverRemainingSeconds
+            : computeRemainingExamSeconds(
+                data.assessment.durationMinutes,
+                data.assessment.dueDate,
+                effectiveStartedAt,
+              );
+        setSecondsLeft(initialRemaining);
       } catch (err: unknown) {
         if (!isMounted) return;
         const msg = err instanceof Error ? err.message : 'Không thể tải đề thi.';
@@ -224,6 +453,128 @@ export const CourseExamRoomPage: React.FC = () => {
       isMounted = false;
     };
   }, [courseId, assessmentId, storageDraftKey]);
+
+  // Tự động đồng bộ nháp lên server (debounce 1.2s khi thay đổi + retry định kỳ nếu đang dirty + flush khi rời trang)
+  useEffect(() => {
+    if (!hasRestoredDraftRef.current || !examData || isSubmitting) return;
+    if (skipNextAutoSyncRef.current) {
+      skipNextAutoSyncRef.current = false;
+      return;
+    }
+    isDraftDirtyRef.current = true;
+    const debounceTimer = setTimeout(() => {
+      void syncDraftToServer();
+    }, 1200);
+    return () => clearTimeout(debounceTimer);
+  }, [
+    selectedAnswers,
+    multiAnswers,
+    textAnswers,
+    imageAnswers,
+    flaggedQuestions,
+    examData,
+    isSubmitting,
+    syncDraftToServer,
+  ]);
+
+  useEffect(() => {
+    if (!hasRestoredDraftRef.current || !examData || isSubmitting) return;
+    const interval = setInterval(() => {
+      if (isDraftDirtyRef.current) {
+        void syncDraftToServer();
+      }
+    }, 20_000);
+
+    const handlePageHide = () => {
+      if (isDraftDirtyRef.current && !isSubmittingRef.current) {
+        void syncDraftToServer({ keepalive: true });
+      }
+    };
+
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [examData, isSubmitting, syncDraftToServer]);
+
+  // Giám sát thi cơ bản (Anti-cheat): theo dõi chuyển tab và thoát toàn màn hình
+  const handleEnterFullscreen = useCallback(async () => {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+        hasEnteredFullscreenRef.current = true;
+        setIsFullscreenActive(true);
+      }
+    } catch {
+      toast.warning('Trình duyệt từ chối chế độ toàn màn hình. Vui lòng giữ nguyên tab làm bài.');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!examData?.assessment.enableAntiCheat || isSubmitting) return;
+    let lastTabWarnAt = 0;
+
+    const recordViolation = (type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT') => {
+      if (isLeavingConfirmedRef.current || isSubmittingRef.current) return;
+      const entry: ExamViolationLogItem = {
+        type,
+        timestamp: new Date().toISOString(),
+      };
+      const prev = antiCheatStateRef.current;
+      const nextTabs = type === 'TAB_SWITCH' ? prev.tabSwitchCount + 1 : prev.tabSwitchCount;
+      const nextFs =
+        type === 'FULLSCREEN_EXIT' ? prev.fullscreenExitCount + 1 : prev.fullscreenExitCount;
+      const nextLogs = [...prev.violationLogs, entry].slice(-200);
+
+      antiCheatStateRef.current = {
+        tabSwitchCount: nextTabs,
+        fullscreenExitCount: nextFs,
+        violationLogs: nextLogs,
+      };
+      isDraftDirtyRef.current = true;
+
+      if (type === 'TAB_SWITCH') {
+        setTabSwitchCount(nextTabs);
+        toast.warning(
+          `Cảnh báo giám sát thi: Phát hiện rời tab làm bài (lần ${nextTabs}). Hệ thống đã ghi nhận nhật ký.`,
+        );
+      } else {
+        setFullscreenExitCount(nextFs);
+        toast.warning(
+          `Cảnh báo giám sát thi: Bạn vừa thoát chế độ toàn màn hình (lần ${nextFs}).`,
+        );
+      }
+      void syncDraftToServer({ keepalive: type === 'TAB_SWITCH' });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        const now = Date.now();
+        if (now - lastTabWarnAt > 800) {
+          lastTabWarnAt = now;
+          recordViolation('TAB_SWITCH');
+        }
+      }
+    };
+
+    const handleFullscreenChange = () => {
+      const isNowFullscreen = Boolean(document.fullscreenElement);
+      setIsFullscreenActive(isNowFullscreen);
+      if (isNowFullscreen) {
+        hasEnteredFullscreenRef.current = true;
+      } else if (hasEnteredFullscreenRef.current) {
+        recordViolation('FULLSCREEN_EXIT');
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
+  }, [examData?.assessment.enableAntiCheat, isSubmitting, syncDraftToServer]);
 
   // Save draft to localStorage whenever answers or flags change (chỉ lưu sau khi đã nạp nháp ban đầu)
   useEffect(() => {
@@ -248,12 +599,6 @@ export const CourseExamRoomPage: React.FC = () => {
     }
   }, [selectedAnswers, multiAnswers, textAnswers, imageAnswers, flaggedQuestions, storageDraftKey, examData]);
 
-  const markDraftSaved = useCallback(() => {
-    setLastSavedTime(
-      new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-    );
-  }, []);
-
   // Select option handler
   const handleSelectOption = useCallback(
     (questionId: string, optionId: string) => {
@@ -261,9 +606,8 @@ export const CourseExamRoomPage: React.FC = () => {
         ...prev,
         [questionId]: optionId,
       }));
-      markDraftSaved();
     },
-    [markDraftSaved],
+    [],
   );
 
   const handleToggleMultiOption = useCallback(
@@ -277,9 +621,8 @@ export const CourseExamRoomPage: React.FC = () => {
           [questionId]: next,
         };
       });
-      markDraftSaved();
     },
-    [markDraftSaved],
+    [],
   );
 
   const handleTextAnswerChange = useCallback(
@@ -288,9 +631,8 @@ export const CourseExamRoomPage: React.FC = () => {
         ...prev,
         [questionId]: value,
       }));
-      markDraftSaved();
     },
-    [markDraftSaved],
+    [],
   );
 
   const handleUploadEssayImage = useCallback(
@@ -311,7 +653,6 @@ export const CourseExamRoomPage: React.FC = () => {
           ...prev,
           [questionId]: res.url,
         }));
-        markDraftSaved();
         toast.success('Đã tải ảnh bài làm tự luận lên thành công.');
       } catch (err: unknown) {
         toast.error(err instanceof Error ? err.message : 'Không thể tải ảnh bài làm.');
@@ -322,7 +663,7 @@ export const CourseExamRoomPage: React.FC = () => {
         }
       }
     },
-    [courseId, assessmentId, markDraftSaved],
+    [courseId, assessmentId],
   );
 
   const handleRemoveEssayImage = useCallback(
@@ -332,9 +673,8 @@ export const CourseExamRoomPage: React.FC = () => {
         delete next[questionId];
         return next;
       });
-      markDraftSaved();
     },
-    [markDraftSaved],
+    [],
   );
 
   // Toggle flag handler
@@ -344,9 +684,8 @@ export const CourseExamRoomPage: React.FC = () => {
         ...prev,
         [questionId]: !prev[questionId],
       }));
-      markDraftSaved();
     },
-    [markDraftSaved],
+    [],
   );
 
   // Submit test action
@@ -358,27 +697,20 @@ export const CourseExamRoomPage: React.FC = () => {
       setShowSubmitModal(false);
 
       try {
+        const { answersMap } = buildServerDraftAnswers(examData.questions);
         const payload = {
           answers: examData.questions.map((q) => {
-            if (q.type === 'TEXT') {
-              return {
-                questionId: q.id,
-                answerText: textAnswers[q.id]?.trim() || undefined,
-                answerImageUrl: imageAnswers[q.id]?.trim() || undefined,
-              };
-            }
-            if (q.type === 'MULTIPLE_CHOICE') {
-              const ids = multiAnswers[q.id] || [];
-              return {
-                questionId: q.id,
-                selectedOptionIds: ids.length > 0 ? ids : undefined,
-              };
-            }
+            const entry = answersMap[q.id];
+            if (!entry) return { questionId: q.id };
             return {
               questionId: q.id,
-              selectedOptionId: selectedAnswers[q.id] || undefined,
+              ...(entry.selectedOptionId ? { selectedOptionId: entry.selectedOptionId } : {}),
+              ...(entry.selectedOptionIds ? { selectedOptionIds: entry.selectedOptionIds } : {}),
+              ...(entry.answerText?.trim() ? { answerText: entry.answerText.trim() } : {}),
+              ...(entry.answerImageUrl ? { answerImageUrl: entry.answerImageUrl } : {}),
             };
           }),
+          antiCheat: antiCheatStateRef.current,
         };
 
         const result = await courseService.submitAssessment(courseId, assessmentId, payload);
@@ -414,7 +746,7 @@ export const CourseExamRoomPage: React.FC = () => {
         setIsSubmitting(false);
       }
     },
-    [courseId, assessmentId, examData, selectedAnswers, multiAnswers, textAnswers, imageAnswers, storageDraftKey, navigate],
+    [courseId, assessmentId, examData, buildServerDraftAnswers, storageDraftKey, navigate],
   );
 
   const handleAutoSubmitOnTimeout = useCallback(() => {
@@ -464,7 +796,13 @@ export const CourseExamRoomPage: React.FC = () => {
 
   // Countdown timer effect
   useEffect(() => {
-    if (secondsLeft === null || secondsLeft <= 0 || isSubmitting) return;
+    if (secondsLeft === null || isSubmitting || !hasRestoredDraftRef.current) return;
+    if (secondsLeft <= 0) {
+      const immediateTimer = setTimeout(() => {
+        handleAutoSubmitOnTimeout();
+      }, 0);
+      return () => clearTimeout(immediateTimer);
+    }
 
     const timer = setInterval(() => {
       setSecondsLeft((prev) => {
@@ -771,11 +1109,15 @@ export const CourseExamRoomPage: React.FC = () => {
                 </span>
                 <div
                   className="tku-exam-autosave-badge"
-                  title="Hệ thống tự động lưu câu trả lời vào trình duyệt để bảo vệ bài thi không bị mất khi gặp sự cố mạng hoặc tải lại trang"
+                  title="Hệ thống tự động lưu nháp lên máy chủ mỗi 20 giây và ngay khi bạn chọn đáp án"
                 >
                   <span className="tku-exam-autosave-dot" />
                   <span>
-                    {lastSavedTime ? `Đã lưu nháp (${lastSavedTime})` : 'Tự động lưu nháp'}
+                    {isSyncingDraft
+                      ? 'Đang đồng bộ máy chủ...'
+                      : lastSavedTime
+                        ? `Đã lưu máy chủ (${lastSavedTime})`
+                        : 'Tự động lưu máy chủ'}
                   </span>
                 </div>
               </div>
@@ -803,6 +1145,16 @@ export const CourseExamRoomPage: React.FC = () => {
             </div>
 
             <div className="tku-exam-room-card__right">
+              <button
+                type="button"
+                className="tku-exam-back-btn"
+                onClick={() => setShowChemistryRef(true)}
+                title="Tra cứu nhanh Bảng tuần hoàn, Dãy điện hóa & Bảng tính tan ngay trong phòng thi"
+              >
+                <FlaskConical size={14} />
+                <span>Sổ tay Hóa học</span>
+              </button>
+
               {/* Widget đồng hồ đếm ngược */}
               <div
                 className={`tku-exam-timer-widget ${isTimerUrgent ? 'tku-exam-timer-widget--urgent' : ''}`}
@@ -818,6 +1170,39 @@ export const CourseExamRoomPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {assessment.enableAntiCheat && (
+            <div
+              className={`tku-exam-anticheat-banner ${
+                tabSwitchCount > 0 || fullscreenExitCount > 0 ? 'is-warned' : ''
+              }`}
+            >
+              <div className="tku-exam-anticheat-banner__info">
+                {tabSwitchCount > 0 || fullscreenExitCount > 0 ? (
+                  <ShieldAlert size={16} className="tku-exam-anticheat-banner__icon" />
+                ) : (
+                  <ShieldCheck size={16} className="tku-exam-anticheat-banner__icon" />
+                )}
+                <span>
+                  Chế độ giám sát thi đang bật:
+                  {tabSwitchCount > 0 || fullscreenExitCount > 0
+                    ? ` Đã ghi nhận ${tabSwitchCount} lần chuyển tab • ${fullscreenExitCount} lần thoát toàn màn hình.`
+                    : ' Vui lòng không chuyển sang tab/cửa sổ khác trong suốt thời gian làm bài.'}
+                </span>
+              </div>
+
+              {!isFullscreenActive && (
+                <button
+                  type="button"
+                  onClick={() => void handleEnterFullscreen()}
+                  className="tku-exam-fullscreen-btn"
+                >
+                  <Maximize2 size={13} />
+                  <span>Bật chế độ toàn màn hình</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="tku-exam-layout">
@@ -854,6 +1239,15 @@ export const CourseExamRoomPage: React.FC = () => {
                 {/* Nội dung câu hỏi */}
                 <div className="tku-question-card__content">
                   <MathText content={currentQuestion.content} />
+                  {currentQuestion.imageUrl && (
+                    <div className="tku-question-media-wrap">
+                      <img
+                        src={currentQuestion.imageUrl}
+                        alt={`Hình minh họa câu ${currentIndex + 1}`}
+                        className="tku-question-media-img"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* Vùng trả lời theo đúng loại câu hỏi: Tự luận (TEXT), Nhiều lựa chọn (MULTIPLE_CHOICE) hoặc Trắc nghiệm 1 đáp án */}
@@ -992,6 +1386,13 @@ export const CourseExamRoomPage: React.FC = () => {
                             </span>
                             <span className="tku-choice-text">
                               <MathText content={option.content} />
+                              {option.imageUrl && (
+                                <img
+                                  src={option.imageUrl}
+                                  alt={`Minh họa đáp án ${letter}`}
+                                  className="tku-option-media-img"
+                                />
+                              )}
                             </span>
                           </div>
                         );
@@ -1022,6 +1423,13 @@ export const CourseExamRoomPage: React.FC = () => {
                           <span className="tku-choice-letter">{letter}</span>
                           <span className="tku-choice-text">
                             <MathText content={option.content} />
+                            {option.imageUrl && (
+                              <img
+                                src={option.imageUrl}
+                                alt={`Minh họa đáp án ${letter}`}
+                                className="tku-option-media-img"
+                              />
+                            )}
                           </span>
                         </div>
                       );
@@ -1358,6 +1766,11 @@ export const CourseExamRoomPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ChemistryReferenceModal
+        isOpen={showChemistryRef}
+        onClose={() => setShowChemistryRef(false)}
+      />
 
       {/* 4. FOOTER HỆ THỐNG */}
       <Footer />

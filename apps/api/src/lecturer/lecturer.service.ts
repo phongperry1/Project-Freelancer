@@ -27,11 +27,13 @@ export interface AssessmentAssignSettings {
   showScoreImmediately: boolean;
   showSolution: 'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER';
   maxAttempts: number;
+  enableAntiCheat?: boolean;
 }
 
 export interface AssessmentOptionItem {
   id?: string;
   content: string;
+  imageUrl?: string | null;
   isCorrect: boolean;
   sortOrder?: number;
 }
@@ -39,6 +41,7 @@ export interface AssessmentOptionItem {
 export interface AssessmentQuestionItem {
   id?: string;
   content: string;
+  imageUrl?: string | null;
   type?: QuestionType;
   score?: number;
   sortOrder?: number;
@@ -141,6 +144,7 @@ export interface LecturerCourseItem {
       durationMinutes?: number | null;
       videoUrl?: string | null;
       content?: string | null;
+      flashcardCount?: number;
       attachments: LessonAttachmentDto[];
     }>;
   }>;
@@ -273,6 +277,7 @@ export type QuestionDifficultyLevel =
 export interface QuestionBankOptionDto {
   id: string;
   content: string;
+  imageUrl: string | null;
   isCorrect: boolean;
   sortOrder: number;
 }
@@ -289,6 +294,7 @@ export interface QuestionBankItemDto {
   difficultyText: string;
   type: QuestionType;
   content: string;
+  imageUrl: string | null;
   solutionText: string | null;
   solutionFileUrl: string | null;
   isShared: boolean;
@@ -315,10 +321,31 @@ export interface UpsertQuestionBankPayload {
   difficulty?: QuestionDifficultyLevel;
   type?: QuestionType;
   content: string;
+  imageUrl?: string | null;
   solutionText?: string | null;
   solutionFileUrl?: string | null;
   isShared?: boolean;
   options?: AssessmentOptionItem[];
+}
+
+export interface LessonFlashcardInput {
+  id?: string;
+  frontText: string;
+  backText: string;
+  hint?: string | null;
+  imageUrl?: string | null;
+}
+
+export interface LessonFlashcardDto {
+  id: string;
+  lessonId: string;
+  frontText: string;
+  backText: string;
+  hint: string | null;
+  imageUrl: string | null;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CourseGradebookExportResponse {
@@ -439,6 +466,8 @@ export class LecturerService {
           : true,
       showSolution,
       maxAttempts,
+      enableAntiCheat:
+        typeof obj.enableAntiCheat === 'boolean' ? obj.enableAntiCheat : false,
     };
   }
 
@@ -525,6 +554,7 @@ export class LecturerService {
   ) {
     return {
       content: q.content || '',
+      imageUrl: q.imageUrl?.trim() || null,
       type: q.type || QuestionType.SINGLE_CHOICE,
       score: Number(q.score) || 1,
       sortOrder,
@@ -534,6 +564,7 @@ export class LecturerService {
         ? {
             create: q.options.map((opt, optIdx) => ({
               content: opt.content || '',
+              imageUrl: opt.imageUrl?.trim() || null,
               isCorrect: Boolean(opt.isCorrect),
               sortOrder: opt.sortOrder ?? optIdx + 1,
             })),
@@ -570,6 +601,7 @@ export class LecturerService {
                 videoUrl: true,
                 content: true,
                 attachments: LESSON_ATTACHMENTS_QUERY,
+                _count: { select: { flashcards: true } },
               },
             },
             _count: {
@@ -696,6 +728,7 @@ export class LecturerService {
         sortOrder: number;
         videoUrl: string | null;
         content: string | null;
+        _count?: { flashcards: number };
         attachments: Array<{
           id: string;
           title: string;
@@ -719,6 +752,7 @@ export class LecturerService {
         durationMinutes: null,
         videoUrl: l.videoUrl,
         content: l.content,
+        flashcardCount: l._count?.flashcards ?? 0,
         attachments: l.attachments.map((att) => ({
           id: att.id,
           title: att.title,
@@ -805,6 +839,7 @@ export class LecturerService {
                 videoUrl: true,
                 content: true,
                 attachments: LESSON_ATTACHMENTS_QUERY,
+                _count: { select: { flashcards: true } },
               },
             },
             _count: {
@@ -1863,6 +1898,7 @@ export class LecturerService {
       questions: a.questions.map((q) => ({
         id: q.id,
         content: q.content,
+        imageUrl: q.imageUrl,
         type: q.type,
         score: q.score,
         sortOrder: q.sortOrder,
@@ -1871,6 +1907,7 @@ export class LecturerService {
         options: q.options.map((opt) => ({
           id: opt.id,
           content: opt.content,
+          imageUrl: opt.imageUrl,
           isCorrect: opt.isCorrect,
           sortOrder: opt.sortOrder,
         })),
@@ -2008,6 +2045,7 @@ export class LecturerService {
       questions: a.questions.map((q) => ({
         id: q.id,
         content: q.content,
+        imageUrl: q.imageUrl,
         type: q.type,
         score: q.score,
         sortOrder: q.sortOrder,
@@ -2016,6 +2054,7 @@ export class LecturerService {
         options: q.options.map((opt) => ({
           id: opt.id,
           content: opt.content,
+          imageUrl: opt.imageUrl,
           isCorrect: opt.isCorrect,
           sortOrder: opt.sortOrder,
         })),
@@ -2069,6 +2108,13 @@ export class LecturerService {
           gradeTier: 'WEAK' as const,
           gradeTierText: 'Chưa dự thi',
           feedback: '',
+          tabSwitchCount: 0,
+          fullscreenExitCount: 0,
+          violationLogs: [] as Array<{
+            type: string;
+            timestamp: string;
+            detail?: string;
+          }>,
           answers: [],
         };
       }
@@ -2211,6 +2257,15 @@ export class LecturerService {
         gradeTier,
         gradeTierText,
         feedback: sub.feedback || '',
+        tabSwitchCount: sub.tabSwitchCount ?? 0,
+        fullscreenExitCount: sub.fullscreenExitCount ?? 0,
+        violationLogs: Array.isArray(sub.violationLogs)
+          ? (sub.violationLogs as Array<{
+              type: string;
+              timestamp: string;
+              detail?: string;
+            }>)
+          : [],
         answers,
       };
     });
@@ -2616,6 +2671,7 @@ export class LecturerService {
                 where: { id: existingQ.id },
                 data: {
                   content: q.content || '',
+                  imageUrl: q.imageUrl?.trim() || null,
                   score: Number(q.score) || 1,
                   sortOrder: qIdx + 1,
                   solutionText: q.solutionText || null,
@@ -2636,6 +2692,7 @@ export class LecturerService {
                     where: { id: existingOpt.id },
                     data: {
                       content: opt.content || '',
+                      imageUrl: opt.imageUrl?.trim() || null,
                       isCorrect: Boolean(opt.isCorrect),
                       sortOrder: optIdx + 1,
                     },
@@ -2645,6 +2702,7 @@ export class LecturerService {
                     data: {
                       questionId: existingQ.id,
                       content: opt.content || '',
+                      imageUrl: opt.imageUrl?.trim() || null,
                       isCorrect: Boolean(opt.isCorrect),
                       sortOrder: optIdx + 1,
                     },
@@ -3285,6 +3343,7 @@ export class LecturerService {
       difficulty: QuestionDifficulty;
       type: QuestionType;
       content: string;
+      imageUrl: string | null;
       solutionText: string | null;
       solutionFileUrl: string | null;
       isShared: boolean;
@@ -3296,6 +3355,7 @@ export class LecturerService {
       options: Array<{
         id: string;
         content: string;
+        imageUrl: string | null;
         isCorrect: boolean;
         sortOrder: number;
       }>;
@@ -3316,6 +3376,7 @@ export class LecturerService {
       difficultyText: this.DIFFICULTY_LABELS[diff] || 'Thông hiểu',
       type: item.type,
       content: item.content,
+      imageUrl: item.imageUrl,
       solutionText: item.solutionText,
       solutionFileUrl: item.solutionFileUrl,
       isShared: item.isShared,
@@ -3323,6 +3384,7 @@ export class LecturerService {
       options: item.options.map((o) => ({
         id: o.id,
         content: o.content,
+        imageUrl: o.imageUrl,
         isCorrect: o.isCorrect,
         sortOrder: o.sortOrder,
       })),
@@ -3475,6 +3537,7 @@ export class LecturerService {
         difficulty,
         type,
         content,
+        imageUrl: payload.imageUrl?.trim() || null,
         solutionText: payload.solutionText?.trim() || null,
         solutionFileUrl: payload.solutionFileUrl?.trim() || null,
         isShared: payload.isShared !== false,
@@ -3483,6 +3546,7 @@ export class LecturerService {
             ? {
                 create: options.map((opt, idx) => ({
                   content: opt.content || '',
+                  imageUrl: opt.imageUrl?.trim() || null,
                   isCorrect: Boolean(opt.isCorrect),
                   sortOrder: opt.sortOrder ?? idx + 1,
                 })),
@@ -3546,6 +3610,9 @@ export class LecturerService {
           ...(payload.content !== undefined
             ? { content: payload.content.trim() || existing.content }
             : {}),
+          ...(payload.imageUrl !== undefined
+            ? { imageUrl: payload.imageUrl?.trim() || null }
+            : {}),
           ...(payload.solutionText !== undefined
             ? { solutionText: payload.solutionText?.trim() || null }
             : {}),
@@ -3560,6 +3627,7 @@ export class LecturerService {
                 options: {
                   create: payload.options.map((opt, idx) => ({
                     content: opt.content || '',
+                    imageUrl: opt.imageUrl?.trim() || null,
                     isCorrect: Boolean(opt.isCorrect),
                     sortOrder: opt.sortOrder ?? idx + 1,
                   })),
@@ -3659,6 +3727,7 @@ export class LecturerService {
               difficulty,
               type: q.type,
               content: q.content,
+              imageUrl: q.imageUrl,
               solutionText: q.solutionText,
               solutionFileUrl: q.solutionFileUrl,
               isShared,
@@ -3667,6 +3736,7 @@ export class LecturerService {
                   ? {
                       create: q.options.map((opt, idx) => ({
                         content: opt.content,
+                        imageUrl: opt.imageUrl,
                         isCorrect: opt.isCorrect,
                         sortOrder: idx + 1,
                       })),
@@ -3681,8 +3751,17 @@ export class LecturerService {
     return { importedCount: targetQuestions.length };
   }
 
+  private pickRandomItems<T>(items: T[], count: number): T[] {
+    const pool = [...items];
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = randomInt(0, i + 1);
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, Math.max(0, count));
+  }
+
   /**
-   * Bốc nhanh câu hỏi (chọn tay hoặc lấy ngẫu nhiên theo chuyên đề & mức độ) vào bài kiểm tra
+   * Bốc nhanh câu hỏi (chọn tay, lấy ngẫu nhiên hoặc sinh theo Ma trận độ khó) vào bài kiểm tra
    */
   async pickQuestionsFromBankToAssessment(
     userId: string,
@@ -3695,9 +3774,19 @@ export class LecturerService {
       difficulty?: string;
       type?: string;
       count?: number;
+      matrix?: Partial<Record<QuestionDifficultyLevel, number>>;
       mode?: 'append' | 'replace';
     },
-  ): Promise<{ addedCount: number; assessment: LecturerAssessmentItem }> {
+  ): Promise<{
+    addedCount: number;
+    breakdown: Record<QuestionDifficultyLevel, number>;
+    shortages: Array<{
+      difficulty: QuestionDifficultyLevel;
+      requested: number;
+      picked: number;
+    }>;
+    assessment: LecturerAssessmentItem;
+  }> {
     const assessment = await this.prisma.assessment.findUnique({
       where: { id: assessmentId },
       include: {
@@ -3724,7 +3813,38 @@ export class LecturerService {
     const visibilityClause: Prisma.QuestionBankItemWhereInput =
       role === 'ADMIN' ? {} : { OR: [{ teacherId: userId }, { isShared: true }] };
 
-    let chosenItems;
+    const matrixLevels: QuestionDifficultyLevel[] = [
+      'RECOGNITION',
+      'UNDERSTANDING',
+      'APPLICATION',
+      'HIGH_APPLICATION',
+    ];
+    const requestedMatrixCounts = matrixLevels.map((lvl) => ({
+      level: lvl,
+      count: Math.max(0, Math.min(50, Math.floor(Number(payload.matrix?.[lvl]) || 0))),
+    }));
+    const hasMatrixRequest = requestedMatrixCounts.some((m) => m.count > 0);
+
+    let chosenItems: Array<{
+      id: string;
+      difficulty: QuestionDifficulty;
+      type: QuestionType;
+      content: string;
+      imageUrl: string | null;
+      solutionText: string | null;
+      solutionFileUrl: string | null;
+      options: Array<{
+        content: string;
+        imageUrl: string | null;
+        isCorrect: boolean;
+      }>;
+    }> = [];
+    const shortages: Array<{
+      difficulty: QuestionDifficultyLevel;
+      requested: number;
+      picked: number;
+    }> = [];
+
     if (Array.isArray(payload.questionBankIds) && payload.questionBankIds.length > 0) {
       const bankRows = await this.prisma.questionBankItem.findMany({
         where: {
@@ -3737,8 +3857,7 @@ export class LecturerService {
         .map((id) => rowMap.get(id))
         .filter((item): item is NonNullable<typeof item> => Boolean(item));
     } else {
-      const count = Math.max(1, Math.min(50, Math.floor(Number(payload.count) || 5)));
-      const where: Prisma.QuestionBankItemWhereInput = {
+      const baseWhere: Prisma.QuestionBankItemWhereInput = {
         AND: [
           visibilityClause,
           ...(payload.courseId && payload.courseId !== 'ALL'
@@ -3751,7 +3870,7 @@ export class LecturerService {
           ...(payload.topic && payload.topic !== 'ALL'
             ? [{ topic: { equals: payload.topic.trim(), mode: 'insensitive' as const } }]
             : []),
-          ...(payload.difficulty && payload.difficulty !== 'ALL'
+          ...(!hasMatrixRequest && payload.difficulty && payload.difficulty !== 'ALL'
             ? [{ difficulty: this.normalizeDifficulty(payload.difficulty) }]
             : []),
           ...(payload.type && payload.type !== 'ALL'
@@ -3761,22 +3880,55 @@ export class LecturerService {
       };
 
       const candidates = await this.prisma.questionBankItem.findMany({
-        where,
+        where: baseWhere,
         include: { options: { orderBy: { sortOrder: 'asc' } } },
       });
 
-      const pool = [...candidates];
-      for (let i = pool.length - 1; i > 0; i -= 1) {
-        const j = randomInt(0, i + 1);
-        [pool[i], pool[j]] = [pool[j], pool[i]];
+      if (hasMatrixRequest) {
+        const buckets: Record<QuestionDifficultyLevel, typeof candidates> = {
+          RECOGNITION: [],
+          UNDERSTANDING: [],
+          APPLICATION: [],
+          HIGH_APPLICATION: [],
+        };
+        for (const item of candidates) {
+          const lvl = item.difficulty as QuestionDifficultyLevel;
+          if (buckets[lvl]) buckets[lvl].push(item);
+        }
+
+        for (const req of requestedMatrixCounts) {
+          if (req.count <= 0) continue;
+          const picked = this.pickRandomItems(buckets[req.level], req.count);
+          chosenItems.push(...picked);
+          if (picked.length < req.count) {
+            shortages.push({
+              difficulty: req.level,
+              requested: req.count,
+              picked: picked.length,
+            });
+          }
+        }
+      } else {
+        const count = Math.max(1, Math.min(50, Math.floor(Number(payload.count) || 5)));
+        chosenItems = this.pickRandomItems(candidates, count);
       }
-      chosenItems = pool.slice(0, count);
     }
 
     if (chosenItems.length === 0) {
       throw new BadRequestException(
         'Không tìm thấy câu hỏi phù hợp trong ngân hàng để bốc vào đề.',
       );
+    }
+
+    const breakdown: Record<QuestionDifficultyLevel, number> = {
+      RECOGNITION: 0,
+      UNDERSTANDING: 0,
+      APPLICATION: 0,
+      HIGH_APPLICATION: 0,
+    };
+    for (const item of chosenItems) {
+      const lvl = item.difficulty as QuestionDifficultyLevel;
+      if (breakdown[lvl] !== undefined) breakdown[lvl] += 1;
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -3797,6 +3949,7 @@ export class LecturerService {
             data: {
               assessmentId,
               content: bankItem.content,
+              imageUrl: bankItem.imageUrl,
               type: bankItem.type,
               score: 1,
               sortOrder: startSortOrder + idx,
@@ -3807,6 +3960,7 @@ export class LecturerService {
                   ? {
                       create: bankItem.options.map((opt, optIdx) => ({
                         content: opt.content,
+                        imageUrl: opt.imageUrl,
                         isCorrect: opt.isCorrect,
                         sortOrder: optIdx + 1,
                       })),
@@ -3843,6 +3997,8 @@ export class LecturerService {
     const refreshed = await this.getAssessmentById(userId, assessmentId, role);
     return {
       addedCount: chosenItems.length,
+      breakdown,
+      shortages,
       assessment: refreshed,
     };
   }
@@ -4287,5 +4443,246 @@ export class LecturerService {
         updatedAt: rev.updatedAt.toISOString(),
       })),
     };
+  }
+
+  private async verifyLecturerLessonAccess(
+    userId: string,
+    role: string | undefined,
+    lessonId: string,
+  ) {
+    const lesson = await this.prisma.lesson.findUnique({
+      where: { id: lessonId },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        chapter: {
+          select: {
+            title: true,
+            course: { select: { id: true, title: true, teacherId: true } },
+          },
+        },
+      },
+    });
+    if (!lesson) {
+      throw new NotFoundException('Không tìm thấy bài học yêu cầu.');
+    }
+    if (role !== 'ADMIN' && lesson.chapter.course.teacherId !== userId) {
+      throw new ForbiddenException('Bạn không có quyền quản lý thẻ ghi nhớ của bài học này.');
+    }
+    return lesson;
+  }
+
+  private mapLessonFlashcardDto(f: {
+    id: string;
+    lessonId: string;
+    frontText: string;
+    backText: string;
+    hint: string | null;
+    imageUrl: string | null;
+    sortOrder: number;
+    createdAt: Date;
+    updatedAt: Date;
+  }): LessonFlashcardDto {
+    return {
+      id: f.id,
+      lessonId: f.lessonId,
+      frontText: f.frontText,
+      backText: f.backText,
+      hint: f.hint,
+      imageUrl: f.imageUrl,
+      sortOrder: f.sortOrder,
+      createdAt: f.createdAt.toISOString(),
+      updatedAt: f.updatedAt.toISOString(),
+    };
+  }
+
+  async getLessonFlashcards(
+    userId: string,
+    role: string | undefined,
+    lessonId: string,
+  ): Promise<{ lessonTitle: string; courseTitle: string; flashcards: LessonFlashcardDto[] }> {
+    const lesson = await this.verifyLecturerLessonAccess(userId, role, lessonId);
+    const rows = await this.prisma.lessonFlashcard.findMany({
+      where: { lessonId },
+      orderBy: { sortOrder: 'asc' },
+    });
+    return {
+      lessonTitle: lesson.title,
+      courseTitle: lesson.chapter.course.title,
+      flashcards: rows.map((f) => this.mapLessonFlashcardDto(f)),
+    };
+  }
+
+  async saveLessonFlashcards(
+    userId: string,
+    role: string | undefined,
+    lessonId: string,
+    items: LessonFlashcardInput[],
+  ): Promise<{ lessonTitle: string; courseTitle: string; flashcards: LessonFlashcardDto[] }> {
+    const lesson = await this.verifyLecturerLessonAccess(userId, role, lessonId);
+    const sanitized = (Array.isArray(items) ? items : [])
+      .map((item) => ({
+        frontText: (item.frontText || '').trim(),
+        backText: (item.backText || '').trim(),
+        hint: item.hint?.trim() || null,
+        imageUrl: item.imageUrl?.trim() || null,
+      }))
+      .filter((item) => item.frontText.length > 0 && item.backText.length > 0)
+      .slice(0, 60);
+
+    const savedRows = await this.prisma.$transaction(async (tx) => {
+      await tx.lessonFlashcard.deleteMany({ where: { lessonId } });
+      if (sanitized.length === 0) return [];
+      await tx.lessonFlashcard.createMany({
+        data: sanitized.map((item, idx) => ({
+          lessonId,
+          frontText: item.frontText,
+          backText: item.backText,
+          hint: item.hint,
+          imageUrl: item.imageUrl,
+          sortOrder: idx + 1,
+        })),
+      });
+      return tx.lessonFlashcard.findMany({
+        where: { lessonId },
+        orderBy: { sortOrder: 'asc' },
+      });
+    });
+
+    return {
+      lessonTitle: lesson.title,
+      courseTitle: lesson.chapter.course.title,
+      flashcards: savedRows.map((f) => this.mapLessonFlashcardDto(f)),
+    };
+  }
+
+  async autoGenerateLessonFlashcards(
+    userId: string,
+    role: string | undefined,
+    lessonId: string,
+  ): Promise<{ suggestions: LessonFlashcardInput[]; usedAi: boolean }> {
+    const lesson = await this.verifyLecturerLessonAccess(userId, role, lessonId);
+    const plainContent = (lesson.content || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 2400);
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (apiKey) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+        const prompt = `Hãy tạo 5 đến 8 thẻ ghi nhớ nhanh (Flashcards) cho bài học "${lesson.title}" thuộc khóa học "${lesson.chapter.course.title}".
+Nội dung bài học:
+${plainContent || `Bài học thuộc chuyên đề "${lesson.chapter.title}".`}
+
+Trả về DUY NHẤT một JSON array gồm các object có dạng:
+[{"frontText": "Câu hỏi ngắn / khái niệm / công thức", "backText": "Đáp án / hiện tượng / nội dung ngắn gọn", "hint": "Gợi ý 1 dòng (tùy chọn)"}]
+Không bọc markdown \`\`\`json hay văn bản thừa.`;
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.35, maxOutputTokens: 1500 },
+          }),
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const raw = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+          const jsonMatch = raw.match(/\[[\s\S]*\]/);
+          if (jsonMatch) {
+            const parsed = JSON.parse(jsonMatch[0]) as Array<{
+              frontText?: string;
+              backText?: string;
+              hint?: string;
+            }>;
+            const valid = parsed
+              .filter((c) => c.frontText?.trim() && c.backText?.trim())
+              .slice(0, 12)
+              .map((c) => ({
+                frontText: c.frontText!.trim(),
+                backText: c.backText!.trim(),
+                hint: c.hint?.trim() || null,
+              }));
+            if (valid.length > 0) {
+              return { suggestions: valid, usedAi: true };
+            }
+          }
+        }
+      } catch {
+        // fallback cleanly below
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    const assessments = await this.prisma.assessment.findMany({
+      where: { lessonId },
+      select: {
+        title: true,
+        questions: {
+          select: {
+            content: true,
+            solutionText: true,
+            options: {
+              orderBy: { sortOrder: 'asc' },
+              select: { content: true, isCorrect: true },
+            },
+          },
+          take: 12,
+        },
+      },
+      take: 2,
+    });
+
+    const fallback: LessonFlashcardInput[] = [];
+    for (const assessment of assessments) {
+      for (const q of assessment.questions) {
+        if (fallback.length >= 8) break;
+        const correctOpts = q.options.filter((o) => o.isCorrect).map((o) => o.content);
+        const backText =
+          correctOpts.length > 0
+            ? correctOpts.join(' ; ')
+            : q.solutionText?.trim() || 'Xem hướng dẫn lời giải trong bài tập.';
+        fallback.push({
+          frontText: q.content.trim().slice(0, 260),
+          backText: backText.slice(0, 320),
+          hint: `Từ bài tập: ${assessment.title}`.slice(0, 120),
+        });
+      }
+    }
+
+    if (fallback.length < 3 && plainContent) {
+      const sentences = plainContent
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 18);
+      for (let i = 0; i < Math.min(4, sentences.length); i += 1) {
+        fallback.push({
+          frontText: `Kiến thức trọng tâm #${i + 1} (${lesson.title})`,
+          backText: sentences[i].slice(0, 280),
+          hint: lesson.chapter.title.slice(0, 120),
+        });
+      }
+    }
+
+    if (fallback.length === 0) {
+      fallback.push({
+        frontText: `Điểm trọng tâm cần nhớ của bài "${lesson.title}"?`,
+        backText: 'Ghi chú lại công thức chủ đạo, điều kiện phản ứng và các ngoại lệ thường gặp.',
+        hint: 'Chỉnh sửa lại nội dung mặt trước & mặt sau theo giáo án của bạn',
+      });
+    }
+
+    return { suggestions: fallback, usedAi: false };
   }
 }

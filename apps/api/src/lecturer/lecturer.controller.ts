@@ -45,6 +45,8 @@ import {
   type QuestionDifficultyLevel,
   type CourseGradebookExportResponse,
   type LecturerFeedbackAnalyticsResponse,
+  type LessonFlashcardDto,
+  type LessonFlashcardInput,
 } from './lecturer.service.js';
 
 @ApiTags('Lecturer')
@@ -326,6 +328,28 @@ export class LecturerController {
     return { url };
   }
 
+  @Post('upload/question-image')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 10 * 1024 * 1024 },
+    }),
+  )
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Tải lên hình ảnh minh họa cho câu hỏi hoặc đáp án A/B/C/D' })
+  async uploadQuestionImage(
+    @UploadedFile() file: UploadedFileDto,
+  ): Promise<{ url: string }> {
+    if (!file) {
+      throw new BadRequestException('Vui lòng chọn tệp hình ảnh minh họa.');
+    }
+    if (!file.mimetype?.startsWith('image/')) {
+      throw new BadRequestException('Chỉ chấp nhận tệp hình ảnh (JPG, PNG, WEBP, GIF...).');
+    }
+    const url = await this.cloudinaryService.uploadImage(file, 'questions');
+    return { url };
+  }
+
   @Post('upload/document')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
@@ -575,7 +599,7 @@ export class LecturerController {
   @Post('assessments/:id/pick-from-bank')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Bốc nhanh câu hỏi từ ngân hàng câu hỏi vào đề thi' })
+  @ApiOperation({ summary: 'Bốc nhanh câu hỏi từ ngân hàng câu hỏi vào đề thi (ngẫu nhiên, chọn tay hoặc ma trận độ khó)' })
   async pickFromQuestionBank(
     @Param('id') assessmentId: string,
     @Body()
@@ -586,6 +610,7 @@ export class LecturerController {
       difficulty?: string;
       type?: string;
       count?: number;
+      matrix?: Partial<Record<QuestionDifficultyLevel, number>>;
       mode?: 'append' | 'replace';
     },
     @CurrentUser() user: RequestUser,
@@ -596,6 +621,45 @@ export class LecturerController {
       assessmentId,
       body || {},
     );
+  }
+
+  @Get('lessons/:lessonId/flashcards')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Lấy danh sách thẻ ghi nhớ (Flashcards) của một bài học' })
+  async getLessonFlashcards(
+    @Param('lessonId') lessonId: string,
+    @CurrentUser() user: RequestUser,
+  ): Promise<{ lessonTitle: string; courseTitle: string; flashcards: LessonFlashcardDto[] }> {
+    return this.lecturerService.getLessonFlashcards(user.id, user.role, lessonId);
+  }
+
+  @Put('lessons/:lessonId/flashcards')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Lưu toàn bộ bộ thẻ ghi nhớ (Flashcards) cho bài học' })
+  async saveLessonFlashcards(
+    @Param('lessonId') lessonId: string,
+    @Body() body: { flashcards?: LessonFlashcardInput[] },
+    @CurrentUser() user: RequestUser,
+  ): Promise<{ lessonTitle: string; courseTitle: string; flashcards: LessonFlashcardDto[] }> {
+    return this.lecturerService.saveLessonFlashcards(
+      user.id,
+      user.role,
+      lessonId,
+      body?.flashcards || [],
+    );
+  }
+
+  @Post('lessons/:lessonId/flashcards/auto-generate')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Tự động gợi ý bộ thẻ ghi nhớ nhanh từ nội dung bài học & bài tập' })
+  async autoGenerateLessonFlashcards(
+    @Param('lessonId') lessonId: string,
+    @CurrentUser() user: RequestUser,
+  ): Promise<{ suggestions: LessonFlashcardInput[]; usedAi: boolean }> {
+    return this.lecturerService.autoGenerateLessonFlashcards(user.id, user.role, lessonId);
   }
 
   @Get('feedbacks')

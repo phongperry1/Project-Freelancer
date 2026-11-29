@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
   BookOpen,
+  Brain,
   CheckCircle2,
   ExternalLink,
   Lightbulb,
@@ -13,10 +14,12 @@ import {
   Search,
   Shuffle,
   Sparkles,
+  Video,
   XCircle,
 } from 'lucide-react';
 import {
   courseService,
+  type StudentWeaknessAnalysisResponse,
   type WrongQuestionBankItem,
   type WrongQuestionsResponse,
 } from '../../services/course.service';
@@ -87,6 +90,24 @@ export const WrongQuestionsPage: React.FC = () => {
   const [practiceAnswers, setPracticeAnswers] = useState<Record<string, string[]>>({});
   const [practiceSubmitted, setPracticeSubmitted] = useState<boolean>(false);
 
+  // AI Personal Weakness Analysis & Student Matrix Generator
+  const initialCachedWeakness = useMemo(
+    () => courseService.peekStudentWeaknessAnalysis(initialCourseId),
+    [initialCourseId],
+  );
+  const [weaknessData, setWeaknessData] = useState<StudentWeaknessAnalysisResponse | null>(
+    initialCachedWeakness,
+  );
+  const weaknessDataRef = useRef<StudentWeaknessAnalysisResponse | null>(initialCachedWeakness);
+  const [weaknessError, setWeaknessError] = useState<string | null>(null);
+  const [isLoadingWeakness, setIsLoadingWeakness] = useState<boolean>(
+    !initialCachedWeakness,
+  );
+
+  useEffect(() => {
+    weaknessDataRef.current = weaknessData;
+  }, [weaknessData]);
+
   const loadWrongQuestions = useCallback((isCancelled?: () => boolean) => {
     return courseService
       .getWrongQuestions()
@@ -113,6 +134,50 @@ export const WrongQuestionsPage: React.FC = () => {
       isMounted = false;
     };
   }, [loadWrongQuestions]);
+
+  const loadWeaknessAnalysis = useCallback(
+    (
+      targetCourseId: string,
+      options?: { forceRefresh?: boolean; notifyOnError?: boolean; isCancelled?: () => boolean },
+    ) => {
+      courseService
+        .getStudentWeaknessAnalysis(targetCourseId, {
+          forceRefresh: options?.forceRefresh,
+        })
+        .then((res) => {
+          if (options?.isCancelled?.()) return;
+          setWeaknessData(res);
+          setWeaknessError(null);
+        })
+        .catch((err: unknown) => {
+          if (options?.isCancelled?.()) return;
+          const msg =
+            err instanceof Error && err.message.trim()
+              ? err.message
+              : 'Không thể phân tích điểm yếu cá nhân vào lúc này.';
+          if (!weaknessDataRef.current) {
+            setWeaknessError(msg);
+          }
+          if (options?.notifyOnError) {
+            toast.error(msg);
+          }
+        })
+        .finally(() => {
+          if (!options?.isCancelled?.()) {
+            setIsLoadingWeakness(false);
+          }
+        });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    loadWeaknessAnalysis(selectedCourseId, { isCancelled: () => !mounted });
+    return () => {
+      mounted = false;
+    };
+  }, [selectedCourseId, loadWeaknessAnalysis]);
 
   const courseOptions = useMemo<CustomSelectOption[]>(() => {
     const base: CustomSelectOption[] = [
@@ -148,6 +213,10 @@ export const WrongQuestionsPage: React.FC = () => {
 
   const handleCourseChange = (val: string) => {
     setSelectedCourseId(val);
+    const cached = courseService.peekStudentWeaknessAnalysis(val);
+    setWeaknessData(cached);
+    setIsLoadingWeakness(!cached);
+    setWeaknessError(null);
     if (val === 'ALL') {
       searchParams.delete('courseId');
       setSearchParams(searchParams, { replace: true });
@@ -257,7 +326,7 @@ export const WrongQuestionsPage: React.FC = () => {
       <div className="tku-container">
         {isLoading ? (
           <div style={{ textAlign: 'center', padding: '64px 20px', color: '#64748b' }}>
-            <Loader2 size={32} className="tku-exam-spinner" style={{ margin: '0 auto 12px', display: 'block' }} />
+            <Loader2 size={32} className="tku-wq-spinner" style={{ margin: '0 auto 12px', display: 'block' }} />
             <span>Đang tổng hợp kho câu hỏi đã làm sai của bạn...</span>
           </div>
         ) : errorMessage ? (
@@ -373,6 +442,15 @@ export const WrongQuestionsPage: React.FC = () => {
 
                     <div className="tku-wq-card__content">
                       <MathText content={q.questionContent} />
+                      {q.questionImageUrl && (
+                        <div className="tku-question-media-wrap">
+                          <img
+                            src={q.questionImageUrl}
+                            alt={`Hình minh họa câu ${idx + 1}`}
+                            className="tku-question-media-img"
+                          />
+                        </div>
+                      )}
                     </div>
 
                     <div className="tku-choice-list">
@@ -406,6 +484,13 @@ export const WrongQuestionsPage: React.FC = () => {
                             <span className="tku-choice-letter">{letter}</span>
                             <span className="tku-choice-text">
                               <MathText content={opt.content} />
+                              {opt.imageUrl && (
+                                <img
+                                  src={opt.imageUrl}
+                                  alt={`Minh họa đáp án ${letter}`}
+                                  className="tku-option-media-img"
+                                />
+                              )}
                             </span>
                           </div>
                         );
@@ -425,6 +510,131 @@ export const WrongQuestionsPage: React.FC = () => {
           </div>
         ) : (
           <>
+            {/* AI Personal Weakness Analysis */}
+            <section className="tku-wq-ai-card">
+                <div className="tku-wq-panel-head">
+                  <div className="tku-wq-panel-heading">
+                    <span className="tku-wq-panel-icon tku-wq-panel-icon--ai" aria-hidden="true">
+                      <Brain size={19} />
+                    </span>
+                    <div>
+                      <div className="tku-wq-panel-title-row">
+                        <h2 className="tku-wq-panel-title">Phân tích Điểm yếu cá nhân</h2>
+                        <span className="tku-wq-ai-badge">AI Coach</span>
+                      </div>
+                      <p className="tku-wq-panel-sub">
+                        Tổng hợp lỗ hổng kiến thức từ bài đã nộp &amp; câu làm sai
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="tku-wq-ai-refresh-btn"
+                    disabled={isLoadingWeakness}
+                    onClick={() => {
+                      setIsLoadingWeakness(true);
+                      setWeaknessError(null);
+                      loadWeaknessAnalysis(selectedCourseId, {
+                        forceRefresh: true,
+                        notifyOnError: true,
+                      });
+                    }}
+                  >
+                    <RotateCcw size={13} className={isLoadingWeakness ? 'tku-wq-spinner' : undefined} />
+                    <span>{isLoadingWeakness ? 'Đang phân tích...' : 'Phân tích lại'}</span>
+                  </button>
+                </div>
+
+                {isLoadingWeakness && !weaknessData ? (
+                  <div className="tku-wq-ai-skeleton" aria-busy="true" aria-label="Đang phân tích lịch sử làm bài">
+                    <div className="tku-wq-skel-stats">
+                      <span className="tku-wq-skel-block tku-wq-skel-stat" />
+                      <span className="tku-wq-skel-block tku-wq-skel-stat" />
+                      <span className="tku-wq-skel-block tku-wq-skel-stat" />
+                    </div>
+                    <span className="tku-wq-skel-block tku-wq-skel-summary" />
+                    <span className="tku-wq-skel-block tku-wq-skel-line" />
+                    <span className="tku-wq-skel-block tku-wq-skel-line is-short" />
+                  </div>
+                ) : weaknessError && !weaknessData ? (
+                  <div className="tku-wq-ai-error" role="alert">
+                    <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 1 }} />
+                    <div>
+                      <strong>Không tải được phân tích AI Coach</strong>
+                      <p>{weaknessError}</p>
+                    </div>
+                  </div>
+                ) : weaknessData ? (
+                  <div className={`tku-wq-ai-body${isLoadingWeakness ? ' is-refreshing' : ''}`}>
+                    {weaknessData.hasData && (
+                      <div className="tku-wq-ai-stats">
+                        <div className="tku-wq-ai-stat">
+                          <span>Bài đã nộp</span>
+                          <strong>{weaknessData.overallStats.totalSubmissions}</strong>
+                        </div>
+                        <div className="tku-wq-ai-stat">
+                          <span>Điểm trung bình</span>
+                          <strong>
+                            {weaknessData.overallStats.averageScore !== null
+                              ? `${weaknessData.overallStats.averageScore}/10`
+                              : '—'}
+                          </strong>
+                        </div>
+                        <div
+                          className="tku-wq-ai-stat"
+                          title="Tổng lượt câu sai trên tổng số câu đã chấm qua các lần nộp bài"
+                        >
+                          <span>Lượt sai / Tổng</span>
+                          <strong>
+                            {weaknessData.overallStats.totalWrongAnswers}/
+                            {weaknessData.overallStats.totalQuestionsAnswered}
+                          </strong>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="tku-wq-ai-summary">
+                      {weaknessData.summaryText}
+                    </div>
+
+                    {weaknessData.actionSteps.length > 0 && (
+                      <ol className="tku-wq-ai-steps">
+                        {weaknessData.actionSteps.map((step, sIdx) => (
+                          <li key={sIdx} className="tku-wq-ai-step">
+                            <span className="tku-wq-ai-step__num">{sIdx + 1}</span>
+                            <span>{step}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+
+                    {weaknessData.weakTopics.length > 0 && (
+                      <div className="tku-wq-weak-list">
+                        {weaknessData.weakTopics.slice(0, 3).map((w) => (
+                          <div key={`${w.courseId}-${w.assessmentId}`} className="tku-wq-weak-item">
+                            <div className="tku-wq-weak-item__info">
+                              <div className="tku-wq-weak-item__title">{w.topicTitle}</div>
+                              <div className="tku-wq-weak-item__meta">
+                                Sai {w.wrongCount}/{w.totalQuestions} câu ({w.wrongRatePercent}%) • {w.courseTitle}
+                              </div>
+                            </div>
+                            {w.lessonId && (
+                              <Link
+                                to={`/courses/${w.courseId}/learn/${w.lessonId}`}
+                                className="tku-wq-weak-link"
+                              >
+                                <Video size={13} />
+                                <span>Xem lại bài giảng</span>
+                              </Link>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+            </section>
+
             {/* Toolbar */}
             <div className="tku-wq-toolbar">
               <div className="tku-wq-filters">
@@ -517,6 +727,15 @@ export const WrongQuestionsPage: React.FC = () => {
 
                     <div className="tku-wq-card__content">
                       <MathText content={item.questionContent} />
+                      {item.questionImageUrl && (
+                        <div className="tku-question-media-wrap">
+                          <img
+                            src={item.questionImageUrl}
+                            alt={`Hình minh họa câu ${idx + 1}`}
+                            className="tku-question-media-img"
+                          />
+                        </div>
+                      )}
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -534,6 +753,13 @@ export const WrongQuestionsPage: React.FC = () => {
                             </span>
                             <span style={{ flex: 1 }}>
                               <MathText content={opt.content} />
+                              {opt.imageUrl && (
+                                <img
+                                  src={opt.imageUrl}
+                                  alt={`Minh họa đáp án ${letter}`}
+                                  className="tku-option-media-img"
+                                />
+                              )}
                             </span>
                             {opt.isCorrect && (
                               <span style={{ fontSize: 12, fontWeight: 700, color: '#059669' }}>
