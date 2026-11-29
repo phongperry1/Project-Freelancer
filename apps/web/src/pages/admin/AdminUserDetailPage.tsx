@@ -20,62 +20,56 @@ import './adminUserDetail.css';
 export const AdminUserDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
 
-  const [user, setUser] = useState<AdminUserDetailResponse | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [user, setUser] = useState<AdminUserDetailResponse | null>(
+    () => (id ? adminService.peekUserById(id) : null),
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !(id && adminService.peekUserById(id)),
+  );
   const [error, setError] = useState<string | null>(null);
   const [isAvatarFailed, setIsAvatarFailed] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (!id) return;
-    let isMounted = true;
-
-    adminService
-      .getUserById(id)
-      .then((res) => {
-        if (isMounted) {
+  const syncUserDetail = useCallback(
+    (userId: string, forceRefresh: boolean, isCancelled?: () => boolean) =>
+      adminService
+        .getUserById(userId, { forceRefresh })
+        .then((res) => {
+          if (isCancelled?.()) return;
           setUser(res);
           setIsAvatarFailed(false);
-          setIsLoading(false);
           setError(null);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
           setError(
             err instanceof Error
               ? err.message
               : 'Không thể tải thông tin chi tiết người dùng.',
           );
-          setIsLoading(false);
-        }
-      });
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoading(false);
+          }
+        }),
+    [],
+  );
 
+  useEffect(() => {
+    if (!id) return;
+    let isMounted = true;
+    void syncUserDetail(id, false, () => !isMounted);
     return () => {
       isMounted = false;
     };
-  }, [id]);
+  }, [id, syncUserDetail]);
 
   const handleRetry = useCallback(() => {
     if (!id) return;
     setIsLoading(true);
     setError(null);
-
-    adminService
-      .getUserById(id)
-      .then((res) => {
-        setUser(res);
-      })
-      .catch((err: unknown) => {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải thông tin chi tiết người dùng.',
-        );
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  }, [id]);
+    void syncUserDetail(id, true);
+  }, [id, syncUserDetail]);
 
   const userFullName = user?.fullName;
   const userInitials = useMemo(() => {

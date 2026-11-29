@@ -112,6 +112,244 @@ const SUBMISSION_STATUS_OPTIONS: CustomSelectOption[] = [
 ];
 
 
+const TIER_VISUAL_MAP: Record<
+  StudentSubmissionDetail['gradeTier'],
+  { color: string; bg: string; border: string }
+> = {
+  EXCELLENT: { color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
+  GOOD: { color: '#1d68f2', bg: '#eff6ff', border: '#bfdbfe' },
+  FAIR: { color: '#0891b2', bg: '#ecfeff', border: '#a5f3fc' },
+  AVERAGE: { color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
+  WEAK: { color: '#dc2626', bg: '#fef2f2', border: '#fecaca' },
+};
+
+interface StudentOverviewCardProps {
+  submission: StudentSubmissionDetail;
+  assessmentTitle: string;
+  classAverageScore: number;
+  onResetFocus: () => void;
+  onOpenReview: (sub: StudentSubmissionDetail) => void;
+}
+
+const StudentOverviewCard: React.FC<StudentOverviewCardProps> = React.memo(
+  ({
+    submission,
+    assessmentTitle,
+    classAverageScore,
+    onResetFocus,
+    onOpenReview,
+  }) => {
+    const isSubmitted = submission.status !== 'NOT_SUBMITTED';
+    const tierVisual = isSubmitted
+      ? TIER_VISUAL_MAP[submission.gradeTier]
+      : { color: '#64748b', bg: '#f1f5f9', border: '#cbd5e1' };
+    const scorePercent =
+      isSubmitted && submission.totalScore > 0
+        ? Math.min(100, Math.round((submission.score / submission.totalScore) * 100))
+        : 0;
+    const scoreDiff = isSubmitted
+      ? Number((submission.score - classAverageScore).toFixed(1))
+      : 0;
+    const wrongOrSkipped = Math.max(
+      0,
+      submission.totalQuestions - (isSubmitted ? submission.correctCount : 0),
+    );
+
+    return (
+      <section className="tku-distribution-card tku-student-overview-card">
+        <div className="tku-student-overview-header">
+          <div className="tku-student-overview-identity">
+            <StudentAvatar
+              name={submission.studentName}
+              avatarUrl={submission.avatarUrl}
+              className="tku-student-avatar tku-student-overview-avatar"
+            />
+            <div className="tku-student-overview-meta">
+              <div className="tku-student-overview-title-row">
+                <h3 className="tku-card-title">
+                  <span>Kết quả tổng quan của {submission.studentName}</span>
+                </h3>
+                <span
+                  className="tku-student-overview-tier-pill"
+                  style={{
+                    color: tierVisual.color,
+                    backgroundColor: tierVisual.bg,
+                    borderColor: tierVisual.border,
+                  }}
+                >
+                  {isSubmitted ? submission.gradeTierText : 'Chưa nộp bài'}
+                </span>
+                {isSubmitted && (
+                  <span className="tku-student-overview-attempt-pill">
+                    Lần #{submission.attemptNumber}
+                  </span>
+                )}
+              </div>
+              <p className="tku-card-subtitle">
+                {submission.studentEmail} • Bài kiểm tra:{' '}
+                <strong>{assessmentTitle}</strong>
+              </p>
+            </div>
+          </div>
+
+          <div className="tku-student-overview-actions">
+            <button
+              type="button"
+              className="tku-student-overview-reset-btn"
+              onClick={onResetFocus}
+            >
+              <Users size={14} />
+              <span>Xem toàn bộ sinh viên</span>
+            </button>
+            {isSubmitted && (
+              <button
+                type="button"
+                className="tku-student-overview-detail-btn"
+                onClick={() => onOpenReview(submission)}
+              >
+                <Eye size={14} />
+                <span>Xem chi tiết bài làm</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="tku-student-overview-grid">
+          <div className="tku-student-kpi-box">
+            <div className="tku-student-kpi-top">
+              <span className="tku-student-kpi-label">Điểm số đạt được</span>
+              <Award size={15} style={{ color: tierVisual.color }} />
+            </div>
+            <div className="tku-student-kpi-value-row">
+              <span
+                className="tku-student-kpi-value"
+                style={{ color: tierVisual.color }}
+              >
+                {isSubmitted ? submission.score.toFixed(1) : '--'}
+              </span>
+              <span className="tku-student-kpi-total">
+                / {submission.totalScore} điểm
+              </span>
+            </div>
+            <div className="tku-dist-meter-bg">
+              <div
+                className="tku-dist-meter-fill"
+                style={{
+                  width: `${scorePercent}%`,
+                  backgroundColor: tierVisual.color,
+                }}
+              />
+            </div>
+            <span className="tku-student-kpi-sub">
+              {isSubmitted
+                ? `Đạt ${scorePercent}% tổng điểm bài thi`
+                : 'Sinh viên chưa hoàn thành bài này'}
+            </span>
+          </div>
+
+          <div className="tku-student-kpi-box">
+            <div className="tku-student-kpi-top">
+              <span className="tku-student-kpi-label">Độ chính xác</span>
+              <CheckCircle2 size={15} style={{ color: '#10b981' }} />
+            </div>
+            <div className="tku-student-kpi-value-row">
+              <span className="tku-student-kpi-value">
+                {isSubmitted ? submission.correctCount : 0}
+              </span>
+              <span className="tku-student-kpi-total">
+                / {submission.totalQuestions} câu đúng (
+                {isSubmitted ? submission.percentage : 0}%)
+              </span>
+            </div>
+            <div className="tku-dist-meter-bg">
+              <div
+                className="tku-dist-meter-fill"
+                style={{
+                  width: `${isSubmitted ? submission.percentage : 0}%`,
+                  backgroundColor: '#10b981',
+                }}
+              />
+            </div>
+            <span className="tku-student-kpi-sub">
+              {isSubmitted
+                ? `Chưa đúng / bỏ qua: ${wrongOrSkipped} câu`
+                : `Tổng số câu hỏi: ${submission.totalQuestions} câu`}
+            </span>
+          </div>
+
+          <div className="tku-student-kpi-box">
+            <div className="tku-student-kpi-top">
+              <span className="tku-student-kpi-label">Thời gian & Nộp bài</span>
+              <Clock size={15} style={{ color: '#1d68f2' }} />
+            </div>
+            <div className="tku-student-kpi-value-row">
+              <span className="tku-student-kpi-value">
+                {isSubmitted ? `${submission.timeSpentMinutes} phút` : 'Chưa nộp'}
+              </span>
+            </div>
+            <div className="tku-student-kpi-status-row">
+              <span
+                className={`tku-submission-status-pill ${
+                  !isSubmitted
+                    ? 'tku-submission-status-pill--unsubmitted'
+                    : submission.isLate
+                      ? 'tku-submission-status-pill--late'
+                      : 'tku-submission-status-pill--graded'
+                }`}
+              >
+                {!isSubmitted
+                  ? 'Chưa nộp bài'
+                  : submission.isLate
+                    ? 'Nộp muộn'
+                    : 'Nộp đúng hạn'}
+              </span>
+            </div>
+            <span className="tku-student-kpi-sub">
+              {isSubmitted
+                ? `Nộp lúc: ${submission.submittedAt}`
+                : 'Đang chờ sinh viên nộp bài'}
+            </span>
+          </div>
+
+          <div className="tku-student-kpi-box">
+            <div className="tku-student-kpi-top">
+              <span className="tku-student-kpi-label">So với mặt bằng lớp</span>
+              <TrendingUp size={15} style={{ color: '#6366f1' }} />
+            </div>
+            <div className="tku-student-kpi-value-row">
+              <span
+                className="tku-student-kpi-value"
+                style={{
+                  color: !isSubmitted
+                    ? '#64748b'
+                    : scoreDiff >= 0
+                      ? '#059669'
+                      : '#d97706',
+                }}
+              >
+                {!isSubmitted
+                  ? '--'
+                  : `${scoreDiff >= 0 ? '+' : ''}${scoreDiff} đ`}
+              </span>
+              <span className="tku-student-kpi-total">
+                (TB lớp: {classAverageScore.toFixed(1)} đ)
+              </span>
+            </div>
+            <p className="tku-student-kpi-feedback">
+              {submission.feedback
+                ? `Nhận xét: "${submission.feedback}"`
+                : isSubmitted
+                  ? 'Chưa có lời phê của giảng viên.'
+                  : 'Chưa thể đối chiếu do chưa có bài nộp.'}
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  },
+);
+StudentOverviewCard.displayName = 'StudentOverviewCard';
+
 export const LecturerResultsPage: React.FC = () => {
   const { id: routeAssessmentId } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -120,6 +358,7 @@ export const LecturerResultsPage: React.FC = () => {
   // Navigation context
   const queryAssessmentId = searchParams.get('assessmentId');
   const queryCourseId = searchParams.get('courseId');
+  const queryStudentId = searchParams.get('studentId') || '';
   const querySearch = searchParams.get('search');
   const targetAssessmentId = routeAssessmentId || queryAssessmentId;
 
@@ -372,11 +611,41 @@ export const LecturerResultsPage: React.FC = () => {
     [assessments, selectedAssessmentId, setSearchParams, setSelectedAssessmentId],
   );
 
+  const clearStudentQueryParams = useCallback(() => {
+    if (!searchParams.get('studentId') && !searchParams.get('search')) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('studentId');
+        next.delete('search');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams, setSearchParams]);
+
+  const handleSearchTermChange = useCallback(
+    (nextValue: string) => {
+      setSearchTerm(nextValue);
+      clearStudentQueryParams();
+    },
+    [clearStudentQueryParams],
+  );
+
+  const handleClearStudentFocus = useCallback(() => {
+    setSearchTerm('');
+    setGradeTierFilter('ALL');
+    setStatusFilter('ALL');
+    clearStudentQueryParams();
+  }, [clearStudentQueryParams]);
+
   // Filtered submissions list
   const filteredSubmissions = useMemo(() => {
     if (!resultsData?.submissions) return [];
     return resultsData.submissions.filter((sub) => {
-      if (searchTerm) {
+      if (queryStudentId) {
+        if (sub.studentId !== queryStudentId) return false;
+      } else if (searchTerm) {
         const term = searchTerm.toLowerCase();
         const matchName = sub.studentName.toLowerCase().includes(term);
         const matchEmail = sub.studentEmail.toLowerCase().includes(term);
@@ -395,7 +664,34 @@ export const LecturerResultsPage: React.FC = () => {
 
       return true;
     });
-  }, [resultsData, searchTerm, gradeTierFilter, statusFilter]);
+  }, [resultsData, queryStudentId, searchTerm, gradeTierFilter, statusFilter]);
+
+  const focusedStudentSubmission = useMemo<StudentSubmissionDetail | null>(() => {
+    if (!resultsData?.submissions?.length) return null;
+
+    if (queryStudentId) {
+      return (
+        resultsData.submissions.find((sub) => sub.studentId === queryStudentId) ||
+        null
+      );
+    }
+
+    if (
+      searchTerm.trim().length > 0 &&
+      filteredSubmissions.length > 0 &&
+      filteredSubmissions.length < resultsData.submissions.length
+    ) {
+      const firstStudentId = filteredSubmissions[0].studentId;
+      const isSingleStudent = filteredSubmissions.every(
+        (sub) => sub.studentId === firstStudentId,
+      );
+      if (isSingleStudent) {
+        return filteredSubmissions[0];
+      }
+    }
+
+    return null;
+  }, [resultsData, queryStudentId, searchTerm, filteredSubmissions]);
 
   // Open Submission Review Modal
   const handleOpenReview = useCallback((sub: StudentSubmissionDetail) => {
@@ -750,54 +1046,64 @@ export const LecturerResultsPage: React.FC = () => {
 
 
 
-          {/* 4. Grade Distribution Bar Chart */}
-          <section className="tku-distribution-card">
-            <div className="tku-card-header-row">
-              <div className="tku-card-title-group">
-                <h3 className="tku-card-title">
-                  <BarChart3 size={18} style={{ color: '#1d68f2' }} />
-                  <span>Phổ điểm & Phân phối xếp loại học lực</span>
-                </h3>
-                <p className="tku-card-subtitle">
-                  Thống kê tỉ lệ phần trăm và số lượng sinh viên theo từng khung điểm chuẩn học thuật
-                </p>
-              </div>
-            </div>
-
-            {/* Distribution Grid */}
-            <div className="tku-distribution-bars">
-              {resultsData.gradeDistribution.map((item, idx) => (
-                <div key={idx} className="tku-dist-bar-item">
-                  <div className="tku-dist-header">
-                    <span className="tku-dist-tier-label">{item.label}</span>
-                    <span className="tku-dist-range">{item.range}</span>
-                  </div>
-
-                  <div className="tku-dist-meter-bg">
-                    <div
-                      className="tku-dist-meter-fill"
-                      style={{
-                        width: `${item.percent}%`,
-                        backgroundColor: item.color,
-                      }}
-                    />
-                  </div>
-
-                  <div className="tku-dist-footer">
-                    <span className="tku-dist-count">
-                      {item.count} sinh viên
-                    </span>
-                    <span
-                      className="tku-dist-percent"
-                      style={{ color: item.color }}
-                    >
-                      {item.percent}%
-                    </span>
-                  </div>
+          {/* 4. Focused Student Overview OR Whole-Class Grade Distribution */}
+          {focusedStudentSubmission ? (
+            <StudentOverviewCard
+              submission={focusedStudentSubmission}
+              assessmentTitle={resultsData.assessment.title}
+              classAverageScore={resultsData.averageScore}
+              onResetFocus={handleClearStudentFocus}
+              onOpenReview={handleOpenReview}
+            />
+          ) : (
+            <section className="tku-distribution-card">
+              <div className="tku-card-header-row">
+                <div className="tku-card-title-group">
+                  <h3 className="tku-card-title">
+                    <BarChart3 size={18} style={{ color: '#1d68f2' }} />
+                    <span>Phổ điểm & Phân phối xếp loại học lực</span>
+                  </h3>
+                  <p className="tku-card-subtitle">
+                    Thống kê tỉ lệ phần trăm và số lượng sinh viên theo từng khung điểm chuẩn học thuật
+                  </p>
                 </div>
-              ))}
-            </div>
-          </section>
+              </div>
+
+              {/* Distribution Grid */}
+              <div className="tku-distribution-bars">
+                {resultsData.gradeDistribution.map((item, idx) => (
+                  <div key={idx} className="tku-dist-bar-item">
+                    <div className="tku-dist-header">
+                      <span className="tku-dist-tier-label">{item.label}</span>
+                      <span className="tku-dist-range">{item.range}</span>
+                    </div>
+
+                    <div className="tku-dist-meter-bg">
+                      <div
+                        className="tku-dist-meter-fill"
+                        style={{
+                          width: `${item.percent}%`,
+                          backgroundColor: item.color,
+                        }}
+                      />
+                    </div>
+
+                    <div className="tku-dist-footer">
+                      <span className="tku-dist-count">
+                        {item.count} sinh viên
+                      </span>
+                      <span
+                        className="tku-dist-percent"
+                        style={{ color: item.color }}
+                      >
+                        {item.percent}%
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* 5. View Mode Tabs */}
           <section className="tku-results-tabs">
@@ -842,13 +1148,13 @@ export const LecturerResultsPage: React.FC = () => {
                     className="tku-results-search-input"
                     placeholder="Tìm sinh viên theo họ tên, email..."
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => handleSearchTermChange(e.target.value)}
                   />
                   {searchTerm && (
                     <button
                       type="button"
                       className="tku-results-search-clear"
-                      onClick={() => setSearchTerm('')}
+                      onClick={() => handleSearchTermChange('')}
                       title="Xóa tìm kiếm"
                     >
                       <X size={15} />

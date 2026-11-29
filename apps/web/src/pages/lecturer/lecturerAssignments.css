@@ -1071,13 +1071,13 @@
 }
 
 /* Form Controls */
-.tku-form-group {
+.tku-lecturer-layout .tku-form-group {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.tku-form-label {
+.tku-lecturer-layout .tku-form-label {
   font-size: 13.5px;
   font-weight: 700;
   color: #1e293b;
@@ -1087,12 +1087,12 @@
   margin-bottom: 2px;
 }
 
-.tku-form-required {
+.tku-lecturer-layout .tku-form-required {
   color: #ef4444;
 }
 
-.tku-form-input,
-.tku-form-select {
+.tku-lecturer-layout .tku-form-input,
+.tku-lecturer-layout .tku-form-select {
   width: 100%;
   padding: 10px 14px;
   border: 1px solid #cbd5e1;
@@ -1106,13 +1106,13 @@
   font-family: inherit;
 }
 
-.tku-form-input:focus,
-.tku-form-select:focus {
+.tku-lecturer-layout .tku-form-input:focus,
+.tku-lecturer-layout .tku-form-select:focus {
   border-color: #1d68f2;
   box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
 }
 
-.tku-form-select option {
+.tku-lecturer-layout .tku-form-select option {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont,
     'Segoe UI', Roboto, sans-serif;
   font-size: 13.5px;

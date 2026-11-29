@@ -5,6 +5,7 @@ import {
   Clock,
   Copy,
   KeyRound,
+  Lock,
   Plus,
   RotateCw,
   Search,
@@ -81,8 +82,12 @@ export const AdminActivationKeysPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const queryCourseId = searchParams.get('courseId');
 
-  const [data, setData] = useState<AdminAllActivationKeysResponse | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [data, setData] = useState<AdminAllActivationKeysResponse | null>(
+    () => adminService.peekAllActivationKeys(),
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !adminService.peekAllActivationKeys(),
+  );
 
   // Bộ lọc
   const [searchKeyword, setSearchKeyword] = useState<string>('');
@@ -97,60 +102,56 @@ export const AdminActivationKeysPage: React.FC = () => {
   // Modal tạo key
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
   const [modalCourseId, setModalCourseId] = useState<string>(
-    () => queryCourseId || '',
+    () =>
+      queryCourseId ||
+      adminService.peekAllActivationKeys()?.courses?.[0]?.id ||
+      '',
   );
   const [selectedHours, setSelectedHours] = useState<number>(72);
   const [customHours, setCustomHours] = useState<string>('');
   const [isCustomDuration, setIsCustomDuration] = useState<boolean>(false);
   const [isCreating, setIsCreating] = useState<boolean>(false);
 
+  const syncActivationKeys = useCallback(
+    (forceRefresh: boolean, isCancelled?: () => boolean) =>
+      adminService
+        .getAllActivationKeys(undefined, { forceRefresh })
+        .then((res) => {
+          if (isCancelled?.()) return;
+          setData(res);
+          if (res.courses.length > 0) {
+            setModalCourseId((prev) => prev || res.courses[0].id);
+          }
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
+          const msg =
+            err instanceof Error
+              ? err.message
+              : 'Không thể tải danh sách mã kích hoạt.';
+          toast.error(msg);
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoading(false);
+          }
+        }),
+    [],
+  );
+
   // Tải danh sách key từ backend khi mount
   useEffect(() => {
     let isMounted = true;
-    adminService
-      .getAllActivationKeys()
-      .then((res) => {
-        if (!isMounted) return;
-        setData(res);
-        if (res.courses.length > 0) {
-          setModalCourseId(res.courses[0].id);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!isMounted) return;
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải danh sách mã kích hoạt.';
-        toast.error(msg);
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      });
-
-  return () => {
+    void syncActivationKeys(false, () => !isMounted);
+    return () => {
       isMounted = false;
     };
-  }, []);
+  }, [syncActivationKeys]);
 
   // Làm mới dữ liệu khi người dùng tạo hoặc xóa key
   const refreshData = useCallback(async () => {
-    try {
-      const res = await adminService.getAllActivationKeys();
-      setData(res);
-      if (res.courses.length > 0) {
-        setModalCourseId((prev) => prev || res.courses[0].id);
-      }
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Không thể tải danh sách mã kích hoạt.';
-      toast.error(msg);
-    }
-  }, []);
+    await syncActivationKeys(true);
+  }, [syncActivationKeys]);
 
   const coursesList = data?.courses;
   const courseOptions = useMemo<CustomSelectOption[]>(() => {
@@ -280,13 +281,22 @@ export const AdminActivationKeysPage: React.FC = () => {
 
   return (
     <div className="tku-keys-page">
+      <header className="tku-admin-header">
+        <div className="tku-admin-header__titles">
+          <h1 className="tku-admin-header__title">Mã kích hoạt khóa học</h1>
+          <p className="tku-admin-header__subtitle">
+            Cấp phát mã kích hoạt một lần, theo dõi thời hạn hiệu lực và quản lý lượt sử dụng.
+          </p>
+        </div>
+      </header>
+
       <div className="tku-keys-content">
         {/* Banner đầu trang */}
         <div className="tku-keys-page-banner">
           <div className="tku-keys-page-banner__content">
-            <h1 className="tku-keys-page-banner__title">
+            <h2 className="tku-keys-page-banner__title">
               Quản lý mã kích hoạt khóa học
-            </h1>
+            </h2>
             <p className="tku-keys-page-banner__desc">
               Khởi tạo và quản trị các mã key tham gia khóa học dùng một lần,
               thiết lập thời hạn hiệu lực tự động và kiểm soát học sinh đã kích
@@ -445,7 +455,7 @@ export const AdminActivationKeysPage: React.FC = () => {
                     <th>Trạng thái</th>
                     <th>Học sinh kích hoạt</th>
                     <th>Ngày tạo</th>
-                    <th style={{ textAlign: 'center', width: '60px' }}>Thao tác</th>
+                    <th style={{ textAlign: 'center', width: '108px' }}>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -565,14 +575,11 @@ export const AdminActivationKeysPage: React.FC = () => {
                           </button>
                         ) : (
                           <span
-                            style={{
-                              color: '#cbd5e1',
-                              fontSize: '11px',
-                              userSelect: 'none',
-                            }}
+                            className="tku-key-locked-badge"
                             title="Key đã được sử dụng nên không thể xóa"
                           >
-                            —
+                            <Lock size={12} />
+                            <span>Đã khóa</span>
                           </span>
                         )}
                       </td>

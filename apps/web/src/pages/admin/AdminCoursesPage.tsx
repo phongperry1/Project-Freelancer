@@ -35,62 +35,56 @@ const GRADE_OPTIONS: CustomSelectOption[] = [
 ];
 
 export const AdminCoursesPage: React.FC = () => {
-  const [data, setData] = useState<AdminCoursesResponse | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [data, setData] = useState<AdminCoursesResponse | null>(
+    () => adminService.peekCoursesList(),
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !adminService.peekCoursesList(),
+  );
   const [error, setError] = useState<string | null>(null);
 
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [teacherFilter, setTeacherFilter] = useState<string>('ALL');
   const [gradeFilter, setGradeFilter] = useState<string>('ALL');
 
-  useEffect(() => {
-    let isMounted = true;
-    adminService
-      .getCoursesList()
-      .then((res) => {
-        if (isMounted) {
+  const syncCoursesList = useCallback(
+    (forceRefresh: boolean, isCancelled?: () => boolean) =>
+      adminService
+        .getCoursesList({ forceRefresh })
+        .then((res) => {
+          if (isCancelled?.()) return;
           setData(res);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
           setError(
             err instanceof Error
               ? err.message
               : 'Không thể tải danh sách khóa học.',
           );
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      });
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoading(false);
+          }
+        }),
+    [],
+  );
 
+  useEffect(() => {
+    let isMounted = true;
+    void syncCoursesList(false, () => !isMounted);
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [syncCoursesList]);
 
   const handleRetry = useCallback(() => {
     setIsLoading(true);
     setError(null);
-    adminService
-      .getCoursesList()
-      .then((res) => {
-        setData(res);
-      })
-      .catch((err: unknown) => {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải danh sách khóa học.',
-        );
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  }, []);
+    void syncCoursesList(true);
+  }, [syncCoursesList]);
 
   const coursesList = data?.courses;
   const filteredCourses = useMemo(() => {
@@ -125,34 +119,9 @@ export const AdminCoursesPage: React.FC = () => {
     setTogglingCourseId(course.id);
     try {
       await adminService.updateCourse(course.id, { status: nextStatus });
-      setData((prev) => {
-        if (!prev) return prev;
-        const updatedCourses = prev.courses.map((item) => {
-          if (item.id === course.id) {
-            return {
-              ...item,
-              status: nextStatus,
-              statusText: nextStatus === 'HIDDEN' ? 'Đã ẩn' : 'Đang hoạt động',
-            };
-          }
-          return item;
-        });
-        const activeCount = updatedCourses.filter((c) => c.status === 'ACTIVE').length;
-        const hiddenCount = updatedCourses.filter((c) => c.status === 'HIDDEN').length;
-        return {
-          ...prev,
-          courses: updatedCourses,
-          stats: {
-            ...prev.stats,
-            activeCourses: activeCount,
-            hiddenCourses: hiddenCount,
-            activePercentage:
-              prev.stats.totalCourses > 0
-                ? Math.round((activeCount / prev.stats.totalCourses) * 100)
-                : 0,
-          },
-        };
-      });
+      setData((prev) =>
+        adminService.applyCourseVisibilityPatch(prev, course.id, nextStatus),
+      );
       toast.success(
         nextStatus === 'ACTIVE'
           ? `Đã hiện khóa học "${course.title}".`

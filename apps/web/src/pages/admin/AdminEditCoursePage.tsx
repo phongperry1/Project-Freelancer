@@ -77,74 +77,58 @@ export const AdminEditCoursePage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errors, setErrors] = useState<FormErrors>({});
 
+  const syncCourseFormData = useCallback(
+    (courseId: string, forceRefresh: boolean, isCancelled?: () => boolean) =>
+      Promise.all([
+        adminService.getCourseById(courseId, { forceRefresh }),
+        adminService.getCoursesList({ forceRefresh }).catch(() => null),
+      ])
+        .then(([courseData, coursesRes]) => {
+          if (isCancelled?.()) return;
+          setLoadError(null);
+          setCourse(courseData);
+          setTitle(courseData.title);
+          setTeacherId(courseData.teacher?.id || '');
+          setGrade((courseData.grade as '10' | '11' | '12' | 'exam' | 'other') || '10');
+          setDescription(courseData.description || '');
+          setThumbnailUrl(courseData.thumbnailUrl || courseData.thumbnail || '');
+
+          if (coursesRes?.teachers) {
+            setTeachers(coursesRes.teachers);
+          }
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
+          setLoadError(
+            err instanceof Error
+              ? err.message
+              : 'Không thể tải thông tin khóa học.',
+          );
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoading(false);
+          }
+        }),
+    [],
+  );
+
   const fetchInitialData = useCallback(() => {
     if (!id) return;
     setIsLoading(true);
     setLoadError(null);
-
-    Promise.all([
-      adminService.getCourseById(id),
-      adminService.getCoursesList().catch(() => null),
-    ])
-      .then(([courseData, coursesRes]) => {
-        setCourse(courseData);
-        setTitle(courseData.title);
-        setTeacherId(courseData.teacher?.id || '');
-        setGrade((courseData.grade as '10' | '11' | '12' | 'exam' | 'other') || '10');
-        setDescription(courseData.description || '');
-        setThumbnailUrl(courseData.thumbnailUrl || courseData.thumbnail || '');
-
-        if (coursesRes?.teachers) {
-          setTeachers(coursesRes.teachers);
-        }
-        setIsLoading(false);
-      })
-      .catch((err: unknown) => {
-        setLoadError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải thông tin khóa học.',
-        );
-        setIsLoading(false);
-      });
-  }, [id]);
+    void syncCourseFormData(id, true);
+  }, [id, syncCourseFormData]);
 
   useEffect(() => {
     if (!id) return;
     let isMounted = true;
-
-    Promise.all([
-      adminService.getCourseById(id),
-      adminService.getCoursesList().catch(() => null),
-    ])
-      .then(([courseData, coursesRes]) => {
-        if (!isMounted) return;
-        setCourse(courseData);
-        setTitle(courseData.title);
-        setTeacherId(courseData.teacher?.id || '');
-        setGrade((courseData.grade as '10' | '11' | '12' | 'exam' | 'other') || '10');
-        setDescription(courseData.description || '');
-        setThumbnailUrl(courseData.thumbnailUrl || courseData.thumbnail || '');
-
-        if (coursesRes?.teachers) {
-          setTeachers(coursesRes.teachers);
-        }
-        setIsLoading(false);
-      })
-      .catch((err: unknown) => {
-        if (!isMounted) return;
-        setLoadError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải thông tin khóa học.',
-        );
-        setIsLoading(false);
-      });
+    void syncCourseFormData(id, false, () => !isMounted);
 
     return () => {
       isMounted = false;
     };
-  }, [id]);
+  }, [id, syncCourseFormData]);
 
   const selectedTeacher = useMemo(() => {
     if (!teacherId) return null;

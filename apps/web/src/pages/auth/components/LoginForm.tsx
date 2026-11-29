@@ -252,7 +252,7 @@ export const LoginForm: React.FC = () => {
               placeholder="••••••••"
               required
               autoComplete="current-password"
-              className="tku-form-input"
+              className="tku-form-input tku-form-input--pwd"
             />
             <button
               type="button"

@@ -9,8 +9,12 @@
   width: 100%;
 }
 
+.tku-keys-page .tku-admin-header {
+  padding: 26px 36px 18px 36px;
+}
+
 .tku-keys-content {
-  padding: 26px 36px 40px 36px;
+  padding: 0 36px 40px 36px;
   display: flex;
   flex-direction: column;
 }
@@ -518,6 +522,21 @@
   background-color: #fee2e2;
   border-color: #fecaca;
   color: #ef4444;
+}
+
+.tku-key-locked-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  white-space: nowrap;
+  user-select: none;
 }
 
 /* Empty State */

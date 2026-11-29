@@ -693,7 +693,7 @@ export const LecturerStudentsPage: React.FC = () => {
                           className="tku-student-action-btn"
                           onClick={() =>
                             navigate(
-                              `/lecturer/results?courseId=${s.courseId}&search=${encodeURIComponent(
+                              `/lecturer/results?courseId=${s.courseId}&studentId=${s.id}&search=${encodeURIComponent(
                                 s.fullName,
                               )}`,
                             )
