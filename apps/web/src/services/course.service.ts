@@ -323,6 +323,56 @@ export interface ExamDraftAnswerEntry {
   answerImageUrl?: string;
 }
 
+export interface AssessmentOverviewSubmissionItem {
+  id: string;
+  attemptNumber: number;
+  score: number | null;
+  submittedAt: string;
+}
+
+export interface AssessmentOverviewResponse {
+  assessment: {
+    id: string;
+    title: string;
+    type: 'QUIZ' | 'TEST' | 'EXAM';
+    durationMinutes: number | null;
+    startDate: string | null;
+    dueDate: string | null;
+    totalQuestions: number;
+    multipleChoiceCount: number;
+    essayCount: number;
+    totalScore: number;
+  };
+  course: {
+    id: string;
+    title: string;
+    grade: string;
+    teacherName: string | null;
+  };
+  lesson: {
+    id: string;
+    title: string;
+  } | null;
+  settings: {
+    maxAttempts: number | null;
+    shuffleQuestions: boolean;
+    shuffleOptions: boolean;
+    showScoreImmediately: boolean;
+    showSolution: 'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER';
+    enableAntiCheat: boolean;
+  };
+  studentState: {
+    submissionsCount: number;
+    nextAttemptNumber: number;
+    hasActiveDraft: boolean;
+    activeDraftStartedAt: string | null;
+    canTake: boolean;
+    blockedReason: string | null;
+    canShowScore: boolean;
+    submissions: AssessmentOverviewSubmissionItem[];
+  };
+}
+
 export interface TakeAssessmentResponse {
   assessment: {
     id: string;
@@ -947,6 +997,19 @@ export const courseService = {
     );
   },
 
+  async getAssessmentOverview(
+    courseId: string,
+    assessmentId: string,
+  ): Promise<AssessmentOverviewResponse> {
+    const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/assessments/${encodeURIComponent(assessmentId)}/overview`;
+    return requestCourseJson<AssessmentOverviewResponse>(
+      url,
+      { method: 'GET' },
+      'Không thể tải thông tin bài kiểm tra.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để xem thông tin bài kiểm tra.' },
+    );
+  },
+
   async getAssessmentForTake(courseId: string, assessmentId: string): Promise<TakeAssessmentResponse> {
     const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/assessments/${encodeURIComponent(assessmentId)}/take`;
     return requestCourseJson<TakeAssessmentResponse>(
@@ -1407,7 +1470,7 @@ export const courseService = {
   async submitLessonFeedback(
     courseId: string,
     lessonId: string,
-    payload: { understanding: 'EASY' | 'NEED_EXPLANATION'; comment?: string },
+    payload: { understanding: 'EASY' | 'NEED_EXPLANATION'; comment?: string; rating?: number },
   ): Promise<LessonFeedbackResponse> {
     return requestCourseJson<LessonFeedbackResponse>(
       `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/feedback`,
@@ -1417,6 +1480,21 @@ export const courseService = {
       },
       'Không thể gửi phản hồi bài học.',
       { unauthenticatedMessage: 'Vui lòng đăng nhập để gửi phản hồi bài học.' },
+    );
+  },
+
+  async deleteLessonFeedback(
+    courseId: string,
+    lessonId: string,
+    feedbackId: string,
+  ): Promise<LessonFeedbackResponse> {
+    return requestCourseJson<LessonFeedbackResponse>(
+      `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/feedback/${encodeURIComponent(feedbackId)}`,
+      {
+        method: 'DELETE',
+      },
+      'Không thể xóa góp ý bài học.',
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để thực hiện thao tác này.' },
     );
   },
 
@@ -1650,17 +1728,30 @@ export interface StudentLessonFlashcardsResponse {
   flashcards: StudentFlashcardItem[];
 }
 
+export interface LessonFeedbackItem {
+  id: string;
+  studentId: string;
+  understanding: 'EASY' | 'NEED_EXPLANATION';
+  rating?: number | null;
+  comment: string;
+  createdAt: string;
+  updatedAt: string;
+  student: {
+    id: string;
+    fullName: string;
+    avatarUrl: string | null;
+    role: string;
+  };
+}
+
 export interface LessonFeedbackResponse {
   myFeedback: {
     understanding: 'EASY' | 'NEED_EXPLANATION';
+    rating?: number | null;
     comment: string | null;
     updatedAt: string;
   } | null;
-  summary: {
-    totalCount: number;
-    easyCount: number;
-    needExplanationCount: number;
-  };
+  feedbacks: LessonFeedbackItem[];
 }
 
 export interface CourseReviewItem {

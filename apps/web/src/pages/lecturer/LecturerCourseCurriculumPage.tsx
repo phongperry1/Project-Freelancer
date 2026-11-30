@@ -1,40 +1,40 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useParams } from 'react-router-dom';
 import {
+  AlertCircle,
   AlertTriangle,
   BookOpen,
-  Plus,
-  Pencil,
-  Trash2,
-  Video,
-  FileText,
   Check,
-  X,
-  Play,
-  Save,
-  Loader2,
-  ExternalLink,
-  Users,
-  Layers,
-  AlertCircle,
-  RotateCw,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Paperclip,
-  Sparkles,
-  UploadCloud,
+  ExternalLink,
   FileArchive,
-  Presentation,
+  FileText,
+  Layers,
   Link2,
+  Loader2,
+  Paperclip,
+  Pencil,
+  Play,
+  Plus,
+  Presentation,
+  RotateCw,
+  Save,
+  Sparkles,
+  Trash2,
+  UploadCloud,
+  Users,
+  Video,
+  X,
 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { toast } from '../../context/toastService';
 import {
   lecturerService,
   type LecturerCourseItem,
   type LessonFlashcardInput,
   type LessonSummary,
 } from '../../services/lecturer.service';
-import { toast } from '../../context/toastService';
 import {
   formatAttachmentSize,
   inferAttachmentType,
@@ -178,6 +178,24 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
     }
   }, [flashcardLesson]);
 
+  const validFlashcardsCount = useMemo(
+    () => flashcardsDraft.filter((c) => c.frontText.trim() && c.backText.trim()).length,
+    [flashcardsDraft],
+  );
+
+  const updateFlashcardField = useCallback(
+    (index: number, patch: Partial<LessonFlashcardInput>) => {
+      setFlashcardsDraft((prev) =>
+        prev.map((card, cIdx) => (cIdx === index ? { ...card, ...patch } : card)),
+      );
+    },
+    [],
+  );
+
+  const removeFlashcardDraft = useCallback((index: number) => {
+    setFlashcardsDraft((prev) => prev.filter((_, cIdx) => cIdx !== index));
+  }, []);
+
   const handleSaveFlashcards = useCallback(async () => {
     if (!flashcardLesson) return;
     setIsSavingFlashcards(true);
@@ -288,7 +306,7 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
 
   // Modal keyboard listeners (Escape key) & scroll lock
   useEffect(() => {
-    const isModalOpen = Boolean(lessonForm || previewVideoUrl || deleteTarget);
+    const isModalOpen = Boolean(lessonForm || previewVideoUrl || deleteTarget || flashcardLesson);
     if (!isModalOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -297,6 +315,8 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
           setPreviewVideoUrl(null);
         } else if (deleteTarget && !isDeleting) {
           setDeleteTarget(null);
+        } else if (flashcardLesson && !isSavingFlashcards) {
+          setFlashcardLesson(null);
         } else if (lessonForm && !isSubmittingLesson) {
           setLessonForm(null);
         }
@@ -311,7 +331,7 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = prevOverflow;
     };
-  }, [lessonForm, previewVideoUrl, deleteTarget, isDeleting, isSubmittingLesson]);
+  }, [lessonForm, previewVideoUrl, deleteTarget, flashcardLesson, isDeleting, isSavingFlashcards, isSubmittingLesson]);
 
   // Accordion toggle
   const toggleChapter = useCallback((chapterId: string) => {
@@ -931,7 +951,7 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                                 Chưa có bài học nào trong chương này
                               </span>
                               <span className="tku-curriculum-lesson-empty-desc">
-                                Bấm vào nút "+ Thêm bài học" ở góc trên để khởi tạo bài giảng video hoặc tài liệu lý thuyết.
+                                Bấm vào nút "Thêm bài học" ở góc trên để khởi tạo bài giảng video hoặc tài liệu lý thuyết.
                               </span>
                             </div>
                           </div>
@@ -1072,15 +1092,20 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
             }
           }}
         >
-          <div className="tku-lesson-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="tku-lesson-modal-header">
-              <div>
-                <span className="tku-lesson-modal-badge">
-                  {lessonForm.mode === 'create' ? 'Tạo bài giảng mới' : 'Chỉnh sửa bài giảng'}
-                </span>
-                <h3 className="tku-lesson-modal-title">
-                  {lessonForm.chapterTitle ? `Chương: ${lessonForm.chapterTitle}` : 'Soạn bài học'}
-                </h3>
+          <div className="tku-lesson-modal tku-lesson-modal--editor" onClick={(e) => e.stopPropagation()}>
+            <div className="tku-lesson-modal-header tku-fc-modal__header">
+              <div className="tku-fc-modal__title-wrap">
+                <div className="tku-fc-modal__icon">
+                  <Video size={19} />
+                </div>
+                <div>
+                  <span className="tku-lesson-modal-badge">
+                    {lessonForm.mode === 'create' ? 'Tạo bài giảng mới' : 'Chỉnh sửa bài giảng'}
+                  </span>
+                  <h3 className="tku-lesson-modal-title">
+                    {lessonForm.chapterTitle ? `Chương: ${lessonForm.chapterTitle}` : 'Soạn bài học'}
+                  </h3>
+                </div>
               </div>
               <button
                 type="button"
@@ -1169,16 +1194,7 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                     )}
                   </div>
 
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '10px',
-                      marginTop: '8px',
-                      flexWrap: 'wrap',
-                    }}
-                  >
+                  <div className="tku-video-upload-row">
                     <input
                       type="file"
                       ref={videoFileInputRef}
@@ -1208,7 +1224,7 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                           : 'Tải video trực tiếp từ máy (tối đa 100MB)'}
                       </span>
                     </button>
-                    <span style={{ fontSize: '12px', color: '#64748b' }}>
+                    <span className="tku-video-upload-hint">
                       Hỗ trợ MP4, WebM, MOV hoặc link YouTube Unlisted
                     </span>
                   </div>
@@ -1262,9 +1278,9 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
               <div className="tku-form-group tku-attachments-section">
                 <div className="tku-attachments-header">
                   <div className="tku-attachments-header-title">
-                    <label className="tku-form-label" style={{ margin: 0 }}>
-                      <Paperclip size={15} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />
-                      Tài liệu & Slide bài giảng đính kèm
+                    <label className="tku-form-label">
+                      <Paperclip size={15} />
+                      <span>Tài liệu &amp; Slide bài giảng đính kèm</span>
                     </label>
                     {lessonForm.attachments.length > 0 && (
                       <span className="tku-attachments-badge">
@@ -1527,34 +1543,56 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="tku-video-modal-header">
-              <div className="tku-video-modal-title">
-                <Video size={16} />
-                <span>Xem trước video bài giảng</span>
+              <div className="tku-video-modal-title-wrap">
+                <div className="tku-video-modal-icon">
+                  <Video size={18} />
+                </div>
+                <div className="tku-video-modal-heading">
+                  <h3 className="tku-video-modal-title">Xem trước video bài giảng</h3>
+                  {course?.title && (
+                    <span className="tku-video-modal-subtitle">{course.title}</span>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
                 className="tku-video-modal-close"
                 onClick={() => setPreviewVideoUrl(null)}
                 title="Đóng video"
+                aria-label="Đóng xem trước video"
               >
                 <X size={18} />
               </button>
             </div>
-            <div className="tku-video-modal-player-wrap">
-              {getYouTubeEmbedUrl(previewVideoUrl) ? (
-                <iframe
-                  src={getYouTubeEmbedUrl(previewVideoUrl)!}
-                  title="Video bài giảng"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-                />
-              ) : (
-                <video
-                  src={previewVideoUrl}
-                  controls
-                  autoPlay
-                />
-              )}
+            <div className="tku-video-modal-body">
+              <div className="tku-video-modal-player-wrap">
+                {getYouTubeEmbedUrl(previewVideoUrl) ? (
+                  <iframe
+                    src={getYouTubeEmbedUrl(previewVideoUrl)!}
+                    title="Video bài giảng"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                  />
+                ) : (
+                  <video
+                    src={previewVideoUrl}
+                    controls
+                    autoPlay
+                  />
+                )}
+              </div>
+            </div>
+            <div className="tku-video-modal-footer">
+              <span className="tku-video-modal-hint">
+                Chế độ xem trước hiển thị chuẩn khung hình 16:9 như phía học viên.
+              </span>
+              <button
+                type="button"
+                className="tku-curriculum-btn-cancel"
+                onClick={() => setPreviewVideoUrl(null)}
+              >
+                Đóng
+              </button>
             </div>
           </div>
         </div>
@@ -1678,21 +1716,31 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
       {flashcardLesson && (
         <div
           className="tku-lesson-modal-overlay"
+          role="dialog"
+          aria-modal="true"
           onClick={() => !isSavingFlashcards && setFlashcardLesson(null)}
         >
           <div
-            className="tku-lesson-modal"
-            style={{ maxWidth: 760 }}
+            className="tku-lesson-modal tku-fc-modal"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="tku-lesson-modal-header">
-              <div>
-                <span className="tku-lesson-modal-badge">Thẻ ghi nhớ nhanh (Flashcards)</span>
-                <h3 className="tku-lesson-modal-title">{flashcardLesson.title}</h3>
+            <div className="tku-lesson-modal-header tku-fc-modal__header">
+              <div className="tku-fc-modal__title-wrap">
+                <div className="tku-fc-modal__icon">
+                  <Layers size={19} />
+                </div>
+                <div>
+                  <span className="tku-lesson-modal-badge">Thẻ ghi nhớ nhanh (Flashcards)</span>
+                  <h3 className="tku-lesson-modal-title">{flashcardLesson.title}</h3>
+                  <p className="tku-fc-modal__subtitle">
+                    Gắn bộ thẻ Hỏi – Đáp nhanh (công thức, màu kết tủa, phản ứng đặc trưng) để học sinh lật ôn 3–5 phút mỗi ngày.
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
-                className="tku-modal-close-btn"
+                className="tku-lesson-modal-close-btn"
+                aria-label="Đóng hộp thoại Flashcards"
                 disabled={isSavingFlashcards}
                 onClick={() => setFlashcardLesson(null)}
               >
@@ -1700,16 +1748,18 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="tku-lesson-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 13, color: '#475569' }}>
-                  Gắn bộ thẻ Hỏi – Đáp nhanh (công thức, màu kết tủa, phản ứng đặc trưng) để học sinh lật ôn 3–5 phút mỗi ngày.
-                </span>
-                <div style={{ display: 'flex', gap: 8 }}>
+            <div className="tku-lesson-modal-body">
+              <div className="tku-fc-toolbar">
+                <div className="tku-fc-count-pill">
+                  <Layers size={13} />
+                  <span>
+                    {flashcardsDraft.length} thẻ trong danh sách ({validFlashcardsCount} thẻ hợp lệ)
+                  </span>
+                </div>
+                <div className="tku-fc-toolbar__actions">
                   <button
                     type="button"
-                    className="tku-curriculum-btn-cancel"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#1d4ed8', borderColor: '#bfdbfe', background: '#eff6ff' }}
+                    className="tku-fc-ai-btn"
                     disabled={isGeneratingFlashcards || isLoadingFlashcards}
                     onClick={() => void handleAutoGenerateFlashcards()}
                   >
@@ -1722,8 +1772,7 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    className="tku-curriculum-btn-cancel"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    className="tku-fc-add-btn"
                     onClick={() =>
                       setFlashcardsDraft((prev) => [
                         ...prev,
@@ -1738,88 +1787,84 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
               </div>
 
               {isLoadingFlashcards ? (
-                <div style={{ padding: '32px', textAlign: 'center', color: '#64748b' }}>
+                <div className="tku-fc-loading">
                   <Loader2 size={24} className="animate-spin" />
+                  <span>Đang tải danh sách thẻ ghi nhớ...</span>
                 </div>
               ) : flashcardsDraft.length === 0 ? (
-                <div style={{ padding: '28px', textAlign: 'center', borderRadius: 12, border: '1px dashed #cbd5e1', color: '#64748b', fontSize: 13.5 }}>
-                  Chưa có thẻ ghi nhớ nào. Hãy bấm <strong>Tạo gợi ý tự động</strong> hoặc <strong>Thêm thẻ mới</strong>.
+                <div className="tku-fc-empty">
+                  <div className="tku-fc-empty__icon">
+                    <Layers size={22} />
+                  </div>
+                  <strong>Chưa có thẻ ghi nhớ nào cho bài học này</strong>
+                  <span>
+                    Hãy bấm <strong>Tạo gợi ý tự động</strong> hoặc <strong>Thêm thẻ mới</strong> để biên soạn bộ thẻ ôn tập nhanh.
+                  </span>
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '52vh', overflowY: 'auto' }}>
+                <div className="tku-fc-list">
                   {flashcardsDraft.map((card, idx) => (
-                    <div
-                      key={card.id || `fc-${idx}`}
-                      style={{
-                        border: '1px solid #e2e8f0',
-                        borderRadius: 12,
-                        padding: 12,
-                        background: '#f8fafc',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 8,
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <strong style={{ fontSize: 12.5, color: '#1d4ed8' }}>Thẻ #{idx + 1}</strong>
+                    <div key={card.id || `fc-${idx}`} className="tku-fc-card">
+                      <div className="tku-fc-card__head">
+                        <span className="tku-fc-card__badge">Thẻ #{idx + 1}</span>
                         <button
                           type="button"
-                          className="tku-curriculum-lesson-action-btn tku-curriculum-lesson-action-btn--delete"
-                          onClick={() =>
-                            setFlashcardsDraft((prev) => prev.filter((_, cIdx) => cIdx !== idx))
-                          }
+                          className="tku-fc-delete-btn"
+                          title={`Xóa thẻ #${idx + 1}`}
+                          onClick={() => removeFlashcardDraft(idx)}
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={13} />
+                          <span>Xóa</span>
                         </button>
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
-                        <textarea
-                          rows={2}
-                          className="tku-curriculum-textarea"
-                          placeholder="Mặt trước (câu hỏi / chất tham gia...)"
-                          value={card.frontText}
-                          onChange={(e) =>
-                            setFlashcardsDraft((prev) =>
-                              prev.map((c, cIdx) =>
-                                cIdx === idx ? { ...c, frontText: e.target.value } : c,
-                              ),
-                            )
-                          }
-                        />
-                        <textarea
-                          rows={2}
-                          className="tku-curriculum-textarea"
-                          placeholder="Mặt sau (đáp án / hiện tượng / màu kết tủa...)"
-                          value={card.backText}
-                          onChange={(e) =>
-                            setFlashcardsDraft((prev) =>
-                              prev.map((c, cIdx) =>
-                                cIdx === idx ? { ...c, backText: e.target.value } : c,
-                              ),
-                            )
-                          }
+
+                      <div className="tku-fc-grid">
+                        <div className="tku-fc-field">
+                          <label className="tku-fc-label">
+                            Mặt trước <span className="tku-fc-label__sub">(Câu hỏi / Chất tham gia)</span>
+                          </label>
+                          <textarea
+                            rows={2}
+                            className="tku-curriculum-textarea tku-fc-textarea"
+                            placeholder="Ví dụ: Hiện tượng khi cho Na vào dung dịch CuSO4?"
+                            value={card.frontText}
+                            onChange={(e) => updateFlashcardField(idx, { frontText: e.target.value })}
+                          />
+                        </div>
+
+                        <div className="tku-fc-field">
+                          <label className="tku-fc-label">
+                            Mặt sau <span className="tku-fc-label__sub">(Đáp án / Màu kết tủa)</span>
+                          </label>
+                          <textarea
+                            rows={2}
+                            className="tku-curriculum-textarea tku-fc-textarea"
+                            placeholder="Ví dụ: Sủi bọt khí H2 và xuất hiện kết tủa xanh lam Cu(OH)2..."
+                            value={card.backText}
+                            onChange={(e) => updateFlashcardField(idx, { backText: e.target.value })}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="tku-fc-field">
+                        <label className="tku-fc-label">
+                          Gợi ý ngắn <span className="tku-fc-label__sub">(Tùy chọn)</span>
+                        </label>
+                        <input
+                          type="text"
+                          className="tku-curriculum-input"
+                          placeholder="Ví dụ: Kim loại kiềm tác dụng với nước trước..."
+                          value={card.hint || ''}
+                          onChange={(e) => updateFlashcardField(idx, { hint: e.target.value })}
                         />
                       </div>
-                      <input
-                        type="text"
-                        className="tku-curriculum-input"
-                        placeholder="Gợi ý ngắn (tùy chọn)..."
-                        value={card.hint || ''}
-                        onChange={(e) =>
-                          setFlashcardsDraft((prev) =>
-                            prev.map((c, cIdx) =>
-                              cIdx === idx ? { ...c, hint: e.target.value } : c,
-                            ),
-                          )
-                        }
-                      />
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="tku-confirm-actions">
+            <div className="tku-lesson-modal-footer">
               <button
                 type="button"
                 className="tku-curriculum-btn-cancel"
@@ -1830,16 +1875,16 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                className="tku-curriculum-btn-save"
+                className="tku-curriculum-btn-submit tku-fc-save-btn"
                 disabled={isSavingFlashcards}
                 onClick={() => void handleSaveFlashcards()}
               >
                 {isSavingFlashcards ? (
-                  <Loader2 size={14} className="animate-spin" />
+                  <Loader2 size={15} className="animate-spin" />
                 ) : (
-                  <Save size={14} />
+                  <Save size={15} />
                 )}
-                <span>Lưu bộ thẻ ({flashcardsDraft.filter((c) => c.frontText.trim() && c.backText.trim()).length})</span>
+                <span>Lưu bộ thẻ ({validFlashcardsCount})</span>
               </button>
             </div>
           </div>

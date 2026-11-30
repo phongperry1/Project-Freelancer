@@ -10,6 +10,7 @@ import {
   Loader2,
   RotateCw,
   BarChart3,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 import {
@@ -95,6 +96,12 @@ export const LecturerDashboardPage: React.FC = () => {
     return 'Chào buổi tối';
   }, []);
 
+  const formatUpdatedLabel = useCallback((raw?: string) => {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return 'Mới cập nhật';
+    return /^cập nhật\b/i.test(trimmed) ? trimmed : `Cập nhật ${trimmed}`;
+  }, []);
+
   const isWaitingData = isLoading || (isConnecting && !data);
   const stats = data?.stats;
   const courses = data?.courses || [];
@@ -105,12 +112,23 @@ export const LecturerDashboardPage: React.FC = () => {
       {/* Top Banner Greeting */}
       <section className="tku-lecturer-banner">
         <div className="tku-lecturer-banner__left">
+          <div className="tku-lecturer-banner__pill">
+            <Sparkles size={13} />
+            <span>Tổng quan giảng dạy &amp; Lớp học</span>
+          </div>
           <h1 className="tku-lecturer-banner__title">
             {greetingText}, giảng viên {cleanLecturerName}!
           </h1>
           <p className="tku-lecturer-banner__desc">
             Đây là tổng quan lớp học và những việc cần bạn xử lý hôm nay.
           </p>
+        </div>
+
+        <div className="tku-lecturer-banner__actions">
+          <Link to="/lecturer/courses" className="tku-lecturer-banner__btn-ghost">
+            <BookOpen size={15} />
+            <span>Khóa học của tôi</span>
+          </Link>
         </div>
       </section>
 
@@ -204,14 +222,14 @@ export const LecturerDashboardPage: React.FC = () => {
         </div>
 
         {/* Card 3 */}
-        <div
-          className="tku-lecturer-stat-card"
+        <button
+          type="button"
+          className="tku-lecturer-stat-card tku-lecturer-stat-card--clickable"
           onClick={() => navigate('/lecturer/results')}
-          style={{ cursor: 'pointer' }}
           title="Bấm để xem kết quả và thống kê bài làm"
         >
           <div className="tku-lecturer-stat-card__top">
-            <span className="tku-lecturer-stat-card__title">Kết quả & Bài cần chấm</span>
+            <span className="tku-lecturer-stat-card__title">Kết quả &amp; Bài cần chấm</span>
             <div className="tku-lecturer-stat-card__icon-box tku-lecturer-stat-card__icon-box--amber">
               <BarChart3 size={18} />
             </div>
@@ -234,7 +252,7 @@ export const LecturerDashboardPage: React.FC = () => {
               'Xem kết quả & thống kê'
             )}
           </div>
-        </div>
+        </button>
 
         {/* Card 4 */}
         <div className="tku-lecturer-stat-card">
@@ -266,6 +284,8 @@ export const LecturerDashboardPage: React.FC = () => {
                 </span>{' '}
                 so với tháng trước
               </>
+            ) : stats && stats.averageProgress > 0 ? (
+              'Tính trung bình trên học viên đã ghi danh'
             ) : (
               'Chưa có dữ liệu tiến độ'
             )}
@@ -278,12 +298,23 @@ export const LecturerDashboardPage: React.FC = () => {
         {/* Khối 1: Khóa học của tôi */}
         <div className="tku-lecturer-card">
           <div className="tku-lecturer-card__header">
-            <div className="tku-lecturer-card__header-titles">
-              <h2 className="tku-lecturer-card__title">Khóa học của tôi</h2>
-              <p className="tku-lecturer-card__subtitle">
-                Theo dõi nhanh nội dung và số lượng học sinh
-              </p>
+            <div className="tku-lecturer-card__header-left">
+              <div className="tku-lecturer-card__header-icon tku-lecturer-card__header-icon--blue">
+                <BookOpen size={17} />
+              </div>
+              <div className="tku-lecturer-card__header-titles">
+                <h2 className="tku-lecturer-card__title">Khóa học của tôi</h2>
+                <p className="tku-lecturer-card__subtitle">
+                  Theo dõi nhanh nội dung và số lượng học sinh
+                </p>
+              </div>
             </div>
+            {courses.length > 0 && (
+              <Link to="/lecturer/courses" className="tku-lecturer-card__link">
+                <span>Quản lý</span>
+                <ArrowRight size={14} />
+              </Link>
+            )}
           </div>
 
           {isWaitingData ? (
@@ -303,7 +334,13 @@ export const LecturerDashboardPage: React.FC = () => {
           ) : (
             <div className="tku-lecturer-course-list">
               {courses.map((c) => (
-                <div key={c.id} className="tku-lecturer-course-item">
+                <button
+                  key={c.id}
+                  type="button"
+                  className="tku-lecturer-course-item"
+                  onClick={() => navigate(`/lecturer/courses/${c.id}/curriculum`)}
+                  title={`Biên soạn giáo trình: ${c.title}`}
+                >
                   <div className="tku-lecturer-course-left">
                     <div
                       className={`tku-lecturer-course-symbol tku-lecturer-course-symbol--${c.symbolType || 'blue'}`}
@@ -314,8 +351,8 @@ export const LecturerDashboardPage: React.FC = () => {
                       <span className="tku-lecturer-course-title">{c.title}</span>
                       <span className="tku-lecturer-course-meta">
                         {c.studentCount ?? c.studentsCount ?? 0} học sinh •{' '}
-                        {c.chapterCount ?? c.chaptersCount ?? 0} chương • Cập
-                        nhật {c.updatedAt}
+                        {c.chapterCount ?? c.chaptersCount ?? 0} chương •{' '}
+                        {formatUpdatedLabel(c.updatedAt)}
                       </span>
                     </div>
                   </div>
@@ -334,7 +371,7 @@ export const LecturerDashboardPage: React.FC = () => {
                       />
                     </div>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -343,18 +380,21 @@ export const LecturerDashboardPage: React.FC = () => {
         {/* Khối 2: Bài làm cần chấm */}
         <div className="tku-lecturer-card">
           <div className="tku-lecturer-card__header">
-            <div className="tku-lecturer-card__header-titles">
-              <h2 className="tku-lecturer-card__title">Bài làm cần chấm</h2>
-              <p className="tku-lecturer-card__subtitle">
-                Ưu tiên xử lý các bài đã nộp gần đây
-              </p>
+            <div className="tku-lecturer-card__header-left">
+              <div className="tku-lecturer-card__header-icon tku-lecturer-card__header-icon--amber">
+                <ClipboardCheck size={17} />
+              </div>
+              <div className="tku-lecturer-card__header-titles">
+                <h2 className="tku-lecturer-card__title">Bài làm cần chấm</h2>
+                <p className="tku-lecturer-card__subtitle">
+                  Ưu tiên xử lý các bài đã nộp gần đây
+                </p>
+              </div>
             </div>
-            {submissions.length > 0 && (
-              <Link to="/lecturer/results" className="tku-lecturer-card__link">
-                <span>Xem tất cả</span>
-                <ArrowRight size={14} />
-              </Link>
-            )}
+            <Link to="/lecturer/results" className="tku-lecturer-card__link">
+              <span>Xem tất cả</span>
+              <ArrowRight size={14} />
+            </Link>
           </div>
 
           {isWaitingData ? (
@@ -365,11 +405,15 @@ export const LecturerDashboardPage: React.FC = () => {
                 <ClipboardCheck size={24} />
               </div>
               <span className="tku-lecturer-empty-state__title">
-                Chưa có dữ liệu
+                Chưa có bài làm chờ chấm
               </span>
               <p className="tku-lecturer-empty-state__desc">
-                Hiện không có bài làm nào đang chờ chấm điểm.
+                Tất cả bài nộp gần đây đã được xử lý hoặc chưa có lượt nộp tự luận mới.
               </p>
+              <Link to="/lecturer/results" className="tku-lecturer-empty-state__cta">
+                <span>Xem kết quả &amp; thống kê</span>
+                <ArrowRight size={14} />
+              </Link>
             </div>
           ) : (
             <div className="tku-lecturer-table-wrap">

@@ -1,18 +1,24 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
+  BookOpen,
   CheckCircle2,
   Database,
   Globe,
   ImagePlus,
+  Layers,
+  ListFilter,
   Loader2,
   Lock,
   Pencil,
   Plus,
   Search,
   Sparkles,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
+import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
 import {
   lecturerService,
   type LecturerCourseItem,
@@ -28,11 +34,13 @@ import './lecturerQuestionBank.css';
 const DIFFICULTY_META: Array<{
   value: QuestionDifficultyLevel;
   label: string;
+  tone: 'emerald' | 'blue' | 'amber' | 'rose';
+  icon: React.ComponentType<{ size?: number }>;
 }> = [
-  { value: 'RECOGNITION', label: 'Nhận biết' },
-  { value: 'UNDERSTANDING', label: 'Thông hiểu' },
-  { value: 'APPLICATION', label: 'Vận dụng' },
-  { value: 'HIGH_APPLICATION', label: 'Vận dụng cao' },
+  { value: 'RECOGNITION', label: 'Nhận biết', tone: 'emerald', icon: BookOpen },
+  { value: 'UNDERSTANDING', label: 'Thông hiểu', tone: 'blue', icon: Sparkles },
+  { value: 'APPLICATION', label: 'Vận dụng', tone: 'amber', icon: Layers },
+  { value: 'HIGH_APPLICATION', label: 'Vận dụng cao', tone: 'rose', icon: Award },
 ];
 
 const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
@@ -93,6 +101,8 @@ export const LecturerQuestionBankPage: React.FC = () => {
   const [modal, setModal] = useState<QuestionBankModalState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [uploadingImageKey, setUploadingImageKey] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
+  const prevSearchRef = useRef(searchKeyword);
 
   // Fetch teacher's courses once on mount
   useEffect(() => {
@@ -111,7 +121,7 @@ export const LecturerQuestionBankPage: React.FC = () => {
   }, []);
 
   const loadData = useCallback(async () => {
-    setIsLoading(true);
+    const reqId = ++requestIdRef.current;
     try {
       const bankRes = await lecturerService.getQuestionBank({
         scope,
@@ -121,22 +131,36 @@ export const LecturerQuestionBankPage: React.FC = () => {
         type: typeFilter,
         search: searchKeyword,
       });
-      setBankData(bankRes);
+      if (reqId === requestIdRef.current) {
+        setBankData(bankRes);
+      }
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'Không thể tải ngân hàng câu hỏi.',
-      );
+      if (reqId === requestIdRef.current) {
+        toast.error(
+          err instanceof Error ? err.message : 'Không thể tải ngân hàng câu hỏi.',
+        );
+      }
     } finally {
-      setIsLoading(false);
+      if (reqId === requestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [scope, courseFilter, topicFilter, difficultyFilter, typeFilter, searchKeyword]);
 
   useEffect(() => {
+    const isSearchTyping = prevSearchRef.current !== searchKeyword;
+    prevSearchRef.current = searchKeyword;
+
+    if (!isSearchTyping) {
+      void loadData();
+      return;
+    }
+
     const timer = setTimeout(() => {
       void loadData();
     }, 150);
     return () => clearTimeout(timer);
-  }, [loadData]);
+  }, [loadData, searchKeyword]);
 
   const openCreateModal = useCallback(() => {
     setModal({
@@ -173,6 +197,45 @@ export const LecturerQuestionBankPage: React.FC = () => {
               isCorrect: o.isCorrect,
             }))
           : buildDefaultOptions(item.type),
+    });
+  }, []);
+
+  const updateModalField = useCallback(
+    (patch: Partial<QuestionBankModalState>) => {
+      setModal((prev) => (prev ? { ...prev, ...patch } : prev));
+    },
+    [],
+  );
+
+  const updateModalOption = useCallback(
+    (optionIndex: number, patch: Partial<FormOptionRow>) => {
+      setModal((prev) =>
+        prev
+          ? {
+              ...prev,
+              options: prev.options.map((opt, idx) =>
+                idx === optionIndex ? { ...opt, ...patch } : opt,
+              ),
+            }
+          : prev,
+      );
+    },
+    [],
+  );
+
+  const toggleModalOptionCorrect = useCallback((optionIndex: number) => {
+    setModal((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        options: prev.options.map((opt, idx) =>
+          prev.type === 'MULTIPLE_CHOICE'
+            ? idx === optionIndex
+              ? { ...opt, isCorrect: !opt.isCorrect }
+              : opt
+            : { ...opt, isCorrect: idx === optionIndex },
+        ),
+      };
     });
   }, []);
 
@@ -277,39 +340,105 @@ export const LecturerQuestionBankPage: React.FC = () => {
   const items = useMemo(() => bankData?.items || [], [bankData]);
   const stats = bankData?.stats;
 
+  const courseOptions = useMemo<CustomSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Tất cả khóa học' },
+      { value: 'GENERAL', label: 'Kho chung mọi khóa' },
+      ...courses.map((c) => ({ value: c.id, label: c.title })),
+    ],
+    [courses],
+  );
+
+  const topicOptions = useMemo<CustomSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Tất cả chuyên đề' },
+      ...(bankData?.topics || []).map((t) => ({ value: t, label: t })),
+    ],
+    [bankData?.topics],
+  );
+
+  const modalCourseOptions = useMemo<CustomSelectOption[]>(
+    () => [
+      { value: '', label: 'Kho chung toàn hệ thống' },
+      ...courses.map((c) => ({ value: c.id, label: c.title })),
+    ],
+    [courses],
+  );
+
+  const modalDifficultyOptions = useMemo<CustomSelectOption[]>(
+    () => DIFFICULTY_META.map((d) => ({ value: d.value, label: d.label })),
+    [],
+  );
+
+  const modalTypeOptions = useMemo<CustomSelectOption[]>(
+    () =>
+      (Object.keys(QUESTION_TYPE_LABELS) as QuestionType[]).map((key) => ({
+        value: key,
+        label: QUESTION_TYPE_LABELS[key],
+      })),
+    [],
+  );
+
+  const difficultyOptions = useMemo<CustomSelectOption[]>(
+    () => [{ value: 'ALL', label: 'Tất cả mức độ' }, ...modalDifficultyOptions],
+    [modalDifficultyOptions],
+  );
+
+  const typeOptions = useMemo<CustomSelectOption[]>(
+    () => [{ value: 'ALL', label: 'Tất cả dạng câu hỏi' }, ...modalTypeOptions],
+    [modalTypeOptions],
+  );
+
   return (
     <div className="tku-qbank-page">
-      <header className="tku-qbank-header">
-        <div>
-          <h1 className="tku-qbank-title">Ngân hàng câu hỏi dùng chung</h1>
-          <p className="tku-qbank-subtitle">
+      <section className="tku-qbank-banner">
+        <div className="tku-qbank-banner__content">
+          <div className="tku-qbank-banner__pill">
+            <Sparkles size={13} />
+            <span>Kho học liệu &amp; Chuẩn hóa đề thi</span>
+          </div>
+          <h1 className="tku-qbank-banner__title">Ngân hàng câu hỏi dùng chung</h1>
+          <p className="tku-qbank-banner__desc">
             Phân loại câu hỏi theo chuyên đề và 4 mức độ nhận thức để bốc nhanh khi tạo đề thi.
           </p>
         </div>
 
         <button
           type="button"
-          className="tku-qbank-primary-btn"
+          className="tku-qbank-banner-btn"
           onClick={openCreateModal}
         >
           <Plus size={16} />
           <span>Thêm câu hỏi vào kho</span>
         </button>
-      </header>
+      </section>
 
       <section className="tku-qbank-stats">
         <div className="tku-qbank-stat">
-          <span className="tku-qbank-stat__label">Tổng câu hỏi hiển thị</span>
-          <span className="tku-qbank-stat__value">{stats?.total ?? 0}</span>
-        </div>
-        {DIFFICULTY_META.map((d) => (
-          <div key={d.value} className="tku-qbank-stat">
-            <span className="tku-qbank-stat__label">{d.label}</span>
-            <span className="tku-qbank-stat__value">
-              {stats?.byDifficulty?.[d.value] ?? 0}
-            </span>
+          <div className="tku-qbank-stat__icon tku-qbank-stat__icon--slate">
+            <Database size={20} />
           </div>
-        ))}
+          <div className="tku-qbank-stat__info">
+            <span className="tku-qbank-stat__label">Tổng câu hỏi hiển thị</span>
+            <span className="tku-qbank-stat__value">{stats?.total ?? 0}</span>
+          </div>
+        </div>
+        {DIFFICULTY_META.map((d) => {
+          const IconComp = d.icon;
+          return (
+            <div key={d.value} className="tku-qbank-stat">
+              <div className={`tku-qbank-stat__icon tku-qbank-stat__icon--${d.tone}`}>
+                <IconComp size={20} />
+              </div>
+              <div className="tku-qbank-stat__info">
+                <span className="tku-qbank-stat__label">{d.label}</span>
+                <span className="tku-qbank-stat__value">
+                  {stats?.byDifficulty?.[d.value] ?? 0}
+                </span>
+              </div>
+            </div>
+          );
+        })}
       </section>
 
       <section className="tku-qbank-filters">
@@ -334,7 +463,7 @@ export const LecturerQuestionBankPage: React.FC = () => {
 
         <div className="tku-qbank-filter-row">
           <div className="tku-qbank-search-box">
-            <Search size={15} />
+            <Search size={16} className="tku-qbank-search-icon" />
             <input
               type="text"
               className="tku-qbank-input"
@@ -342,79 +471,82 @@ export const LecturerQuestionBankPage: React.FC = () => {
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
             />
+            {searchKeyword && (
+              <button
+                type="button"
+                className="tku-qbank-search-clear"
+                onClick={() => setSearchKeyword('')}
+                aria-label="Xóa từ khóa tìm kiếm"
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
 
-          <select
-            className="tku-qbank-select"
+          <CustomSelect
             value={courseFilter}
-            onChange={(e) => setCourseFilter(e.target.value)}
-            aria-label="Lọc theo khóa học"
-          >
-            <option value="ALL">Tất cả khóa học</option>
-            <option value="GENERAL">Kho chung mọi khóa</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
+            onChange={setCourseFilter}
+            options={courseOptions}
+            icon={<BookOpen size={14} />}
+            ariaLabel="Lọc theo khóa học"
+            defaultValue="ALL"
+            className="tku-qbank-custom-select"
+          />
 
-          <select
-            className="tku-qbank-select"
+          <CustomSelect
             value={topicFilter}
-            onChange={(e) => setTopicFilter(e.target.value)}
-            aria-label="Lọc theo chuyên đề"
-          >
-            <option value="ALL">Tất cả chuyên đề</option>
-            {(bankData?.topics || []).map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+            onChange={setTopicFilter}
+            options={topicOptions}
+            icon={<Tag size={14} />}
+            ariaLabel="Lọc theo chuyên đề"
+            defaultValue="ALL"
+            className="tku-qbank-custom-select"
+          />
 
-          <select
-            className="tku-qbank-select"
+          <CustomSelect
             value={difficultyFilter}
-            onChange={(e) => setDifficultyFilter(e.target.value)}
-            aria-label="Lọc theo mức độ"
-          >
-            <option value="ALL">Tất cả mức độ</option>
-            {DIFFICULTY_META.map((d) => (
-              <option key={d.value} value={d.value}>
-                {d.label}
-              </option>
-            ))}
-          </select>
+            onChange={setDifficultyFilter}
+            options={difficultyOptions}
+            icon={<Layers size={14} />}
+            ariaLabel="Lọc theo mức độ"
+            defaultValue="ALL"
+            className="tku-qbank-custom-select"
+          />
 
-          <select
-            className="tku-qbank-select"
+          <CustomSelect
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            aria-label="Lọc theo loại câu hỏi"
-          >
-            <option value="ALL">Tất cả dạng câu hỏi</option>
-            {(Object.keys(QUESTION_TYPE_LABELS) as QuestionType[]).map((key) => (
-              <option key={key} value={key}>
-                {QUESTION_TYPE_LABELS[key]}
-              </option>
-            ))}
-          </select>
+            onChange={setTypeFilter}
+            options={typeOptions}
+            icon={<ListFilter size={14} />}
+            ariaLabel="Lọc theo loại câu hỏi"
+            defaultValue="ALL"
+            className="tku-qbank-custom-select"
+          />
         </div>
       </section>
 
-      {isLoading ? (
+      {isLoading && !bankData ? (
         <div className="tku-lecturer-loading-wrapper" style={{ minHeight: '260px' }}>
           <Loader2 size={32} className="tku-lecturer-spin-icon" />
           <span>Đang tải ngân hàng câu hỏi...</span>
         </div>
       ) : items.length === 0 ? (
         <div className="tku-qbank-empty">
-          <Database size={34} />
+          <div className="tku-qbank-empty__icon" aria-hidden="true">
+            <Database size={28} />
+          </div>
           <strong>Chưa có câu hỏi nào phù hợp trong ngân hàng</strong>
-          <p style={{ margin: 0, fontSize: '13px' }}>
-            Bạn có thể thêm trực tiếp câu hỏi mới hoặc bấm "Lưu vào ngân hàng" ngay trong màn hình soạn đề.
+          <p className="tku-qbank-empty__desc">
+            Bạn có thể thêm trực tiếp câu hỏi mới hoặc bấm &ldquo;Lưu vào ngân hàng&rdquo; ngay trong màn hình soạn đề.
           </p>
+          <button
+            type="button"
+            className="tku-qbank-primary-btn"
+            onClick={openCreateModal}
+          >
+            <Plus size={15} />
+            <span>Thêm câu hỏi vào kho</span>
+          </button>
         </div>
       ) : (
         <div className="tku-qbank-list">
@@ -474,15 +606,7 @@ export const LecturerQuestionBankPage: React.FC = () => {
                   <img
                     src={item.imageUrl}
                     alt="Hình minh họa câu hỏi"
-                    style={{
-                      display: 'block',
-                      marginTop: 8,
-                      maxWidth: '100%',
-                      maxHeight: 200,
-                      borderRadius: 8,
-                      border: '1px solid #e2e8f0',
-                      objectFit: 'contain',
-                    }}
+                    className="tku-qbank-question-img"
                   />
                 )}
               </div>
@@ -502,15 +626,7 @@ export const LecturerQuestionBankPage: React.FC = () => {
                           <img
                             src={opt.imageUrl}
                             alt={`Hình đáp án ${String.fromCharCode(65 + idx)}`}
-                            style={{
-                              display: 'block',
-                              marginTop: 6,
-                              maxWidth: 160,
-                              maxHeight: 100,
-                              borderRadius: 6,
-                              border: '1px solid #cbd5e1',
-                              objectFit: 'contain',
-                            }}
+                            className="tku-qbank-opt-img"
                           />
                         )}
                       </span>
@@ -524,9 +640,9 @@ export const LecturerQuestionBankPage: React.FC = () => {
                   Tác giả: <strong>{item.teacherName}</strong>
                   {item.courseTitle ? ` • Khóa: ${item.courseTitle}` : ' • Kho chung'}
                 </span>
-                <span>
-                  <Sparkles size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                  Đã sử dụng trong {item.usageCount} lượt tạo đề
+                <span className="tku-qbank-footer-meta">
+                  <Sparkles size={12} />
+                  <span>Đã sử dụng trong {item.usageCount} lượt tạo đề</span>
                 </span>
               </div>
             </article>
@@ -537,111 +653,122 @@ export const LecturerQuestionBankPage: React.FC = () => {
       {modal && (
         <div
           className="tku-qbank-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tku-qbank-modal-title"
           onClick={() => !isSaving && setModal(null)}
         >
           <div className="tku-qbank-modal" onClick={(e) => e.stopPropagation()}>
             <div className="tku-qbank-modal__header">
-              <h3>
-                {modal.mode === 'create'
-                  ? 'Thêm câu hỏi mới vào Ngân hàng'
-                  : 'Chỉnh sửa câu hỏi trong Ngân hàng'}
-              </h3>
+              <div className="tku-qbank-modal__title-wrap">
+                <div className="tku-qbank-modal__icon">
+                  {modal.mode === 'create' ? <Database size={18} /> : <Pencil size={18} />}
+                </div>
+                <div>
+                  <h3 id="tku-qbank-modal-title">
+                    {modal.mode === 'create'
+                      ? 'Thêm câu hỏi mới vào Ngân hàng'
+                      : 'Chỉnh sửa câu hỏi trong Ngân hàng'}
+                  </h3>
+                  <p className="tku-qbank-modal__subtitle">
+                    Phân loại theo chuyên đề, mức độ Bloom và hỗ trợ công thức LaTeX.
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
-                className="tku-qbank-icon-btn"
+                className="tku-qbank-modal__close"
+                aria-label="Đóng hộp thoại"
+                disabled={isSaving}
                 onClick={() => !isSaving && setModal(null)}
               >
-                <X size={16} />
+                <X size={18} />
               </button>
             </div>
 
             <div className="tku-qbank-modal__body">
               <div className="tku-qbank-form-grid">
                 <div className="tku-qbank-field">
-                  <label>Chuyên đề / Chương *</label>
+                  <label>
+                    Chuyên đề / Chương <span className="tku-qbank-required">*</span>
+                  </label>
                   <input
                     type="text"
                     className="tku-qbank-input"
                     placeholder="Ví dụ: Este - Lipit, Hidrocacbon..."
                     value={modal.topic}
-                    onChange={(e) => setModal({ ...modal, topic: e.target.value })}
+                    onChange={(e) => updateModalField({ topic: e.target.value })}
                   />
                 </div>
 
                 <div className="tku-qbank-field">
                   <label>Mức độ nhận thức</label>
-                  <select
-                    className="tku-qbank-select"
+                  <CustomSelect
+                    className="tku-qbank-custom-select tku-qbank-modal-select"
+                    icon={<Layers size={14} />}
+                    ariaLabel="Mức độ nhận thức"
+                    defaultValue={modal.difficulty}
                     value={modal.difficulty}
-                    onChange={(e) =>
-                      setModal({
-                        ...modal,
-                        difficulty: e.target.value as QuestionDifficultyLevel,
-                      })
+                    options={modalDifficultyOptions}
+                    onChange={(value) =>
+                      updateModalField({ difficulty: value as QuestionDifficultyLevel })
                     }
-                  >
-                    {DIFFICULTY_META.map((d) => (
-                      <option key={d.value} value={d.value}>
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 <div className="tku-qbank-field">
                   <label>Khóa học gắn kèm</label>
-                  <select
-                    className="tku-qbank-select"
+                  <CustomSelect
+                    className="tku-qbank-custom-select tku-qbank-modal-select"
+                    icon={<BookOpen size={14} />}
+                    ariaLabel="Khóa học gắn kèm"
+                    defaultValue={modal.courseId}
                     value={modal.courseId}
-                    onChange={(e) => setModal({ ...modal, courseId: e.target.value })}
-                  >
-                    <option value="">Kho chung toàn hệ thống</option>
-                    {courses.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title}
-                      </option>
-                    ))}
-                  </select>
+                    options={modalCourseOptions}
+                    onChange={(value) => updateModalField({ courseId: value })}
+                  />
                 </div>
 
                 <div className="tku-qbank-field">
                   <label>Loại câu hỏi</label>
-                  <select
-                    className="tku-qbank-select"
+                  <CustomSelect
+                    className="tku-qbank-custom-select tku-qbank-modal-select"
+                    icon={<ListFilter size={14} />}
+                    ariaLabel="Loại câu hỏi"
+                    defaultValue={modal.type}
                     value={modal.type}
-                    onChange={(e) => {
-                      const nextType = e.target.value as QuestionType;
-                      setModal({
-                        ...modal,
+                    options={modalTypeOptions}
+                    onChange={(value) => {
+                      const nextType = value as QuestionType;
+                      updateModalField({
                         type: nextType,
                         options: buildDefaultOptions(nextType),
                       });
                     }}
-                  >
-                    {(Object.keys(QUESTION_TYPE_LABELS) as QuestionType[]).map((key) => (
-                      <option key={key} value={key}>
-                        {QUESTION_TYPE_LABELS[key]}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
               </div>
 
               <div className="tku-qbank-field">
-                <label>Nội dung câu hỏi (Hỗ trợ LaTeX $...$) *</label>
+                <div className="tku-qbank-field__header">
+                  <label>
+                    Nội dung câu hỏi <span className="tku-qbank-required">*</span>
+                  </label>
+                  <span className="tku-qbank-hint-pill">Hỗ trợ LaTeX $...$</span>
+                </div>
                 <textarea
                   rows={3}
                   className="tku-qbank-textarea"
-                  placeholder="Nhập đề bài câu hỏi..."
+                  placeholder="Nhập đề bài câu hỏi (ví dụ: Cho $m$ gam Fe tác dụng với dung dịch $HNO_3$ loãng...)"
                   value={modal.content}
-                  onChange={(e) => setModal({ ...modal, content: e.target.value })}
+                  onChange={(e) => updateModalField({ content: e.target.value })}
                 />
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
-                  <label className="tku-qbank-btn tku-qbank-btn--secondary" style={{ cursor: 'pointer', padding: '5px 10px', fontSize: 12 }}>
+                <div className="tku-qbank-media-toolbar">
+                  <label className="tku-qbank-media-btn">
                     {uploadingImageKey === 'question' ? (
-                      <Loader2 size={13} className="tku-qbank-spin" />
+                      <Loader2 size={14} className="tku-lecturer-spin-icon" />
                     ) : (
-                      <ImagePlus size={13} />
+                      <ImagePlus size={14} />
                     )}
                     <span>{modal.imageUrl ? 'Đổi ảnh đề bài' : 'Chèn ảnh thí nghiệm / đồ thị'}</span>
                     <input
@@ -658,136 +785,135 @@ export const LecturerQuestionBankPage: React.FC = () => {
                   {modal.imageUrl && (
                     <button
                       type="button"
-                      className="tku-qbank-btn tku-qbank-btn--secondary"
-                      style={{ padding: '5px 10px', fontSize: 12, color: '#dc2626' }}
-                      onClick={() => setModal({ ...modal, imageUrl: null })}
+                      className="tku-qbank-media-btn tku-qbank-media-btn--danger"
+                      onClick={() => updateModalField({ imageUrl: null })}
                     >
-                      <X size={13} />
+                      <X size={14} />
                       <span>Xóa ảnh</span>
                     </button>
                   )}
                 </div>
                 {modal.imageUrl && (
-                  <img
-                    src={modal.imageUrl}
-                    alt="Preview đề bài"
-                    style={{ marginTop: 8, maxHeight: 150, maxWidth: '100%', borderRadius: 8, border: '1px solid #cbd5e1', objectFit: 'contain' }}
-                  />
+                  <div className="tku-qbank-media-preview">
+                    <img src={modal.imageUrl} alt="Preview đề bài" />
+                  </div>
                 )}
               </div>
 
               {modal.type !== 'TEXT' && (
                 <div className="tku-qbank-field">
-                  <label>Đáp án trắc nghiệm (tích vào đáp án đúng — hỗ trợ kèm ảnh A/B/C/D)</label>
+                  <div className="tku-qbank-field__header">
+                    <label>Đáp án trắc nghiệm</label>
+                    <span className="tku-qbank-field__hint">
+                      {modal.type === 'MULTIPLE_CHOICE'
+                        ? 'Tích chọn các đáp án đúng — hỗ trợ kèm ảnh'
+                        : 'Chọn 1 đáp án đúng — hỗ trợ kèm ảnh'}
+                    </span>
+                  </div>
                   <div className="tku-qbank-opt-editor">
-                    {modal.options.map((opt, idx) => (
-                      <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <div className="tku-qbank-opt-row">
-                          <input
-                            type={modal.type === 'MULTIPLE_CHOICE' ? 'checkbox' : 'radio'}
-                            name="qbank-correct-opt"
-                            checked={opt.isCorrect}
-                            onChange={() => {
-                              const nextOpts = modal.options.map((o, oIdx) => {
-                                if (modal.type === 'MULTIPLE_CHOICE') {
-                                  return oIdx === idx ? { ...o, isCorrect: !o.isCorrect } : o;
-                                }
-                                return { ...o, isCorrect: oIdx === idx };
-                              });
-                              setModal({ ...modal, options: nextOpts });
-                            }}
-                          />
-                          <input
-                            type="text"
-                            className="tku-qbank-input"
-                            placeholder={`Đáp án ${String.fromCharCode(65 + idx)}`}
-                            value={opt.content}
-                            onChange={(e) => {
-                              const nextOpts = modal.options.map((o, oIdx) =>
-                                oIdx === idx ? { ...o, content: e.target.value } : o,
-                              );
-                              setModal({ ...modal, options: nextOpts });
-                            }}
-                          />
-                          <label
-                            title="Chèn ảnh minh họa cho đáp án này"
-                            className="tku-qbank-btn tku-qbank-btn--secondary"
-                            style={{ cursor: 'pointer', padding: '6px 9px', fontSize: 12 }}
-                          >
-                            {uploadingImageKey === `opt-${idx}` ? (
-                              <Loader2 size={13} className="tku-qbank-spin" />
-                            ) : (
-                              <ImagePlus size={13} />
-                            )}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              style={{ display: 'none' }}
-                              disabled={uploadingImageKey !== null}
-                              onChange={(e) => {
-                                void handleUploadBankImage(e.target.files?.[0], idx);
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
-                          {opt.imageUrl && (
-                            <button
-                              type="button"
-                              title="Xóa ảnh đáp án"
-                              className="tku-qbank-btn tku-qbank-btn--secondary"
-                              style={{ padding: '6px 8px', color: '#dc2626' }}
-                              onClick={() => {
-                                const nextOpts = modal.options.map((o, oIdx) =>
-                                  oIdx === idx ? { ...o, imageUrl: null } : o,
-                                );
-                                setModal({ ...modal, options: nextOpts });
-                              }}
+                    {modal.options.map((opt, idx) => {
+                      const letter = String.fromCharCode(65 + idx);
+                      return (
+                        <div
+                          key={idx}
+                          className={`tku-qbank-opt-card ${opt.isCorrect ? 'is-correct' : ''}`}
+                        >
+                          <div className="tku-qbank-opt-row">
+                            <label
+                              className="tku-qbank-opt-check"
+                              title={
+                                opt.isCorrect ? 'Đáp án đúng' : `Đánh dấu đáp án ${letter} đúng`
+                              }
                             >
-                              <X size={13} />
-                            </button>
+                              <input
+                                type={modal.type === 'MULTIPLE_CHOICE' ? 'checkbox' : 'radio'}
+                                name="qbank-correct-opt"
+                                checked={opt.isCorrect}
+                                onChange={() => toggleModalOptionCorrect(idx)}
+                              />
+                              <span className="tku-qbank-opt-letter">{letter}</span>
+                            </label>
+                            <input
+                              type="text"
+                              className="tku-qbank-opt-input"
+                              placeholder={`Nhập nội dung đáp án ${letter}...`}
+                              value={opt.content}
+                              onChange={(e) => updateModalOption(idx, { content: e.target.value })}
+                            />
+                            <label
+                              title="Chèn ảnh minh họa cho đáp án này"
+                              className="tku-qbank-opt-action-btn"
+                            >
+                              {uploadingImageKey === `opt-${idx}` ? (
+                                <Loader2 size={14} className="tku-lecturer-spin-icon" />
+                              ) : (
+                                <ImagePlus size={14} />
+                              )}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: 'none' }}
+                                disabled={uploadingImageKey !== null}
+                                onChange={(e) => {
+                                  void handleUploadBankImage(e.target.files?.[0], idx);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                            {opt.imageUrl && (
+                              <button
+                                type="button"
+                                title="Xóa ảnh đáp án"
+                                className="tku-qbank-opt-action-btn tku-qbank-opt-action-btn--danger"
+                                onClick={() => updateModalOption(idx, { imageUrl: null })}
+                              >
+                                <X size={14} />
+                              </button>
+                            )}
+                          </div>
+                          {opt.imageUrl && (
+                            <div className="tku-qbank-opt-preview">
+                              <img src={opt.imageUrl} alt={`Ảnh đáp án ${letter}`} />
+                            </div>
                           )}
                         </div>
-                        {opt.imageUrl && (
-                          <img
-                            src={opt.imageUrl}
-                            alt={`Ảnh đáp án ${String.fromCharCode(65 + idx)}`}
-                            style={{ marginLeft: 26, maxHeight: 90, maxWidth: 160, borderRadius: 6, border: '1px solid #cbd5e1', objectFit: 'contain' }}
-                          />
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
               <div className="tku-qbank-field">
-                <label>Lời giải chi tiết (tùy chọn)</label>
+                <div className="tku-qbank-field__header">
+                  <label>Lời giải chi tiết</label>
+                  <span className="tku-qbank-field__hint">Tùy chọn</span>
+                </div>
                 <textarea
                   rows={2}
                   className="tku-qbank-textarea"
-                  placeholder="Hướng dẫn giải nhanh để dùng lại khi bốc vào đề..."
+                  placeholder="Hướng dẫn giải nhanh hoặc phương trình phản ứng để dùng lại khi bốc vào đề..."
                   value={modal.solutionText}
-                  onChange={(e) => setModal({ ...modal, solutionText: e.target.value })}
+                  onChange={(e) => updateModalField({ solutionText: e.target.value })}
                 />
               </div>
 
-              <label
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '13.5px',
-                  fontWeight: 600,
-                  color: '#1e293b',
-                  cursor: 'pointer',
-                }}
-              >
+              <label className={`tku-qbank-share-card ${modal.isShared ? 'is-active' : ''}`}>
+                <div className="tku-qbank-share-card__left">
+                  <div className="tku-qbank-share-card__icon">
+                    {modal.isShared ? <Globe size={16} /> : <Lock size={16} />}
+                  </div>
+                  <div className="tku-qbank-share-card__text">
+                    <strong>Chia sẻ vào Ngân hàng dùng chung</strong>
+                    <span>
+                      Cho phép các giảng viên khác tìm kiếm và sử dụng lại câu hỏi này khi tạo đề.
+                    </span>
+                  </div>
+                </div>
                 <input
                   type="checkbox"
                   checked={modal.isShared}
-                  onChange={(e) => setModal({ ...modal, isShared: e.target.checked })}
+                  onChange={(e) => updateModalField({ isShared: e.target.checked })}
                 />
-                <span>Chia sẻ câu hỏi này vào Ngân hàng dùng chung cho các giảng viên khác</span>
               </label>
             </div>
 
@@ -806,7 +932,11 @@ export const LecturerQuestionBankPage: React.FC = () => {
                 disabled={isSaving}
                 onClick={() => void handleSaveModal()}
               >
-                {isSaving ? <Loader2 size={15} className="tku-lecturer-spin-icon" /> : null}
+                {isSaving ? (
+                  <Loader2 size={15} className="tku-lecturer-spin-icon" />
+                ) : (
+                  <CheckCircle2 size={15} />
+                )}
                 <span>{modal.mode === 'create' ? 'Lưu vào ngân hàng' : 'Cập nhật câu hỏi'}</span>
               </button>
             </div>

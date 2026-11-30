@@ -27,6 +27,7 @@ const SupportPage = lazy(() => import('./pages/support/SupportPage'));
 const CategoryCoursesPage = lazy(() => import('./pages/course/CategoryCoursesPage'));
 const CourseDetailPage = lazy(() => import('./pages/course/CourseDetailPage'));
 const CourseLearningRoomPage = lazy(() => import('./pages/course/CourseLearningRoomPage'));
+const ExamPreStartLobby = lazy(() => import('./pages/course/ExamPreStartLobby'));
 const CourseExamRoomPage = lazy(() => import('./pages/course/CourseExamRoomPage'));
 const CourseExamResultPage = lazy(() => import('./pages/course/CourseExamResultPage'));
 const WrongQuestionsPage = lazy(() => import('./pages/course/WrongQuestionsPage'));
@@ -238,6 +239,14 @@ export const App: React.FC = () => {
               />
               <Route
                 path="/courses/:courseId/exams/:assessmentId"
+                element={
+                  <ProtectedRoute allowedRoles={['STUDENT']}>
+                    <ExamPreStartLobby />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/courses/:courseId/exams/:assessmentId/take"
                 element={
                   <ProtectedRoute allowedRoles={['STUDENT']}>
                     <CourseExamRoomPage />

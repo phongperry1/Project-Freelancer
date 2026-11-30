@@ -8,12 +8,16 @@ import {
   FileQuestion,
   Clock,
   CheckCircle2,
-  ChevronDown,
+  ArrowLeft,
   Layers,
   ArrowRight,
   Save,
   Loader2,
 } from 'lucide-react';
+import {
+  CustomSelect,
+  type CustomSelectOption,
+} from '../../components/common/CustomSelect';
 import {
   lecturerService,
   type LecturerCourseItem,
@@ -153,6 +157,34 @@ export const LecturerCreateAssignmentPage: React.FC = () => {
     return courses.find((c) => c.id === courseId) || null;
   }, [courses, courseId]);
 
+  const courseSelectOptions = useMemo<CustomSelectOption[]>(() => {
+    if (isLoadingCourses) {
+      return [{ value: '', label: 'Đang tải danh sách khóa học...' }];
+    }
+    if (courses.length === 0) {
+      return [{ value: '', label: 'Chưa có khóa học nào' }];
+    }
+    return courses.map((c) => ({
+      value: c.id,
+      label: `${c.title} (${c.studentCount} học viên)`,
+    }));
+  }, [courses, isLoadingCourses]);
+
+  const lessonSelectOptions = useMemo<CustomSelectOption[]>(() => {
+    const opts: CustomSelectOption[] = [
+      { value: '', label: 'Áp dụng cho toàn bộ khóa học (Đề chung)' },
+    ];
+    for (const chap of chapters) {
+      for (const les of chap.lessons || []) {
+        opts.push({
+          value: les.id,
+          label: `${chap.title} — ${les.title}`,
+        });
+      }
+    }
+    return opts;
+  }, [chapters]);
+
   // Handle select type
   const handleSelectType = useCallback((selectedType: AssessmentType) => {
     setType(selectedType);
@@ -219,12 +251,23 @@ export const LecturerCreateAssignmentPage: React.FC = () => {
 
   return (
     <div className="tku-create-asg-page">
-      {/* 1. Header Navigation Bar */}
+      {/* 1. Header Navigation Bar (TKU Academic Hero Banner) */}
       <header className="tku-create-asg-header">
+        <div className="tku-create-asg-header__nav">
+          <Link to="/lecturer/assignments" className="tku-create-asg-back-btn">
+            <ArrowLeft size={15} />
+            <span>Quay lại danh sách</span>
+          </Link>
+          <span className="tku-create-asg-badge">
+            <Sparkles size={13} />
+            <span>Biên soạn đề kiểm tra • Bước khởi tạo</span>
+          </span>
+        </div>
+
         <div className="tku-create-asg-header__titles">
-          <h1 className="tku-create-asg-title">Khởi tạo Bài tập & Đề kiểm tra mới</h1>
+          <h1 className="tku-create-asg-title">Khởi tạo Bài tập &amp; Đề kiểm tra mới</h1>
           <p className="tku-create-asg-subtitle">
-            Cấu hình thông tin cơ bản, chọn khóa học và hình thức kiểm tra. Sau khi tạo, bạn sẽ được đưa đến quy trình biên soạn 3 bước chuyên nghiệp: <strong>1. Soạn câu hỏi → 2. Thiết lập đáp án & thang điểm → 3. Giao bài</strong>.
+            Cấu hình thông tin cơ bản, chọn khóa học và hình thức kiểm tra. Sau khi tạo, bạn sẽ được đưa đến quy trình biên soạn 3 bước chuyên nghiệp: <strong>1. Soạn câu hỏi → 2. Thiết lập đáp án &amp; thang điểm → 3. Giao bài</strong>.
           </p>
         </div>
       </header>
@@ -284,31 +327,19 @@ export const LecturerCreateAssignmentPage: React.FC = () => {
               {/* Course Selection */}
               <div className="tku-form-row">
                 <div className="tku-form-group">
-                  <label className="tku-form-label" htmlFor="asg-course-select">
+                  <label className="tku-form-label">
                     Khóa học áp dụng <span className="tku-form-required">*</span>
                   </label>
-                  <div className="tku-create-select-wrap">
-                    <select
-                      id="asg-course-select"
-                      className="tku-form-select"
-                      value={courseId}
-                      onChange={(e) => handleCourseChange(e.target.value)}
-                      disabled={isLoadingCourses}
-                    >
-                      {isLoadingCourses ? (
-                        <option value="">Đang tải danh sách khóa học...</option>
-                      ) : courses.length === 0 ? (
-                        <option value="">Chưa có khóa học nào</option>
-                      ) : (
-                        courses.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.title} ({c.studentCount} học viên)
-                          </option>
-                        ))
-                      )}
-                    </select>
-                    <ChevronDown size={14} className="tku-create-select-icon" />
-                  </div>
+                  <CustomSelect
+                    className="tku-create-asg-select"
+                    icon={<BookOpen size={15} />}
+                    ariaLabel="Khóa học áp dụng"
+                    defaultValue={courseId}
+                    value={courseId}
+                    options={courseSelectOptions}
+                    disabled={isLoadingCourses || courses.length === 0}
+                    onChange={handleCourseChange}
+                  />
                   {courses.length === 0 && !isLoadingCourses && (
                     <p className="tku-form-hint tku-text-warning">
                       Bạn chưa tạo khóa học nào. Hãy vào mục <Link to="/lecturer/courses">Khóa học của tôi</Link> để tạo trước.
@@ -318,34 +349,19 @@ export const LecturerCreateAssignmentPage: React.FC = () => {
 
                 {/* Scope: Whole course or specific lesson */}
                 <div className="tku-form-group">
-                  <label className="tku-form-label" htmlFor="asg-lesson-select">
+                  <label className="tku-form-label">
                     Phạm vi bài học (Tùy chọn)
                   </label>
-                  <div className="tku-create-select-wrap">
-                    <select
-                      id="asg-lesson-select"
-                      className="tku-form-select"
-                      value={lessonId}
-                      onChange={(e) => setLessonId(e.target.value)}
-                      disabled={isLoadingCurriculum || chapters.length === 0}
-                    >
-                      <option value="">Áp dụng cho toàn bộ khóa học (Đề chung)</option>
-                      {chapters.map((chap) => (
-                        <optgroup key={chap.id} label={`Chương: ${chap.title}`}>
-                          {chap.lessons && chap.lessons.length > 0 ? (
-                            chap.lessons.map((les) => (
-                              <option key={les.id} value={les.id}>
-                                Bài: {les.title}
-                              </option>
-                            ))
-                          ) : (
-                            <option disabled value="">(Chưa có bài học)</option>
-                          )}
-                        </optgroup>
-                      ))}
-                    </select>
-                    <ChevronDown size={14} className="tku-create-select-icon" />
-                  </div>
+                  <CustomSelect
+                    className="tku-create-asg-select"
+                    icon={<Layers size={15} />}
+                    ariaLabel="Phạm vi bài học"
+                    defaultValue=""
+                    value={lessonId}
+                    options={lessonSelectOptions}
+                    disabled={isLoadingCurriculum || chapters.length === 0}
+                    onChange={setLessonId}
+                  />
                   <p className="tku-form-hint">
                     {lessonId
                       ? 'Bài tập sẽ gắn trực tiếp sau video bài học này.'

@@ -4,11 +4,11 @@
    ========================================================================== */
 
 .tku-create-asg-page {
-  padding: 28px 36px 64px 36px;
+  padding: 28px 36px 48px 36px;
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  max-width: 1400px;
+  gap: 24px;
+  max-width: 1600px;
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
@@ -17,14 +17,35 @@
     'Segoe UI', Roboto, sans-serif;
 }
 
-/* 1. Header Navigation Bar */
+/* 1. Header Navigation Bar (Synchronized TKU Blue Academic Hero Banner) */
 .tku-create-asg-header {
+  background: linear-gradient(135deg, #1d68f2 0%, #1558d6 100%);
+  border-radius: 16px;
+  padding: 28px 32px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(29, 104, 242, 0.16);
+  position: relative;
+  overflow: hidden;
+}
+
+.tku-create-asg-header::after {
+  content: '';
+  position: absolute;
+  top: -60px;
+  right: -40px;
+  width: 240px;
+  height: 240px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, transparent 70%);
+  border-radius: 50%;
+  pointer-events: none;
 }
 
 .tku-create-asg-header__nav {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -35,23 +56,21 @@
 .tku-create-asg-back-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
+  gap: 7px;
+  padding: 7px 14px;
   border-radius: 9px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  color: #475569;
+  background-color: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;
-  transition: all 0.18s ease;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  transition: background-color 0.16s ease, transform 0.16s ease;
 }
 
 .tku-create-asg-back-btn:hover {
-  background-color: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d68f2;
+  background-color: rgba(255, 255, 255, 0.24);
+  transform: translateX(-2px);
 }
 
 .tku-create-asg-badge {
@@ -60,41 +79,48 @@
   gap: 6px;
   padding: 5px 12px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  color: #1d68f2;
+  background: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(6px);
+  color: #ffffff;
   font-size: 12px;
   font-weight: 700;
-  border: 1px solid #bfdbfe;
+  letter-spacing: 0.25px;
 }
 
 .tku-create-asg-header__titles {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
 .tku-create-asg-title {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 800;
-  color: #0f172a;
+  color: #ffffff;
   letter-spacing: -0.02em;
   margin: 0;
   line-height: 1.25;
 }
 
 .tku-create-asg-subtitle {
-  font-size: 14px;
-  color: #64748b;
+  font-size: 13.5px;
+  color: #e0e7ff;
   margin: 0;
   line-height: 1.6;
   max-width: 860px;
 }
 
+.tku-create-asg-subtitle strong {
+  color: #ffffff;
+}
+
 /* 2. Main Layout (Two Columns) */
 .tku-create-asg-layout {
   display: grid;
-  grid-template-columns: 1fr 380px;
-  gap: 28px;
+  grid-template-columns: 1fr 400px;
+  gap: 24px;
   align-items: start;
 }
 
@@ -115,7 +141,7 @@
   background-color: #ffffff;
   border: 1px solid #eef2f6;
   border-radius: 16px;
-  overflow: hidden;
+  overflow: visible;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
   transition: box-shadow 0.2s ease;
 }
@@ -127,10 +153,11 @@
 .tku-create-card__header {
   padding: 20px 24px;
   border-bottom: 1px solid #f1f5f9;
+  border-radius: 16px 16px 0 0;
   display: flex;
   align-items: center;
   gap: 14px;
-  background: #fafbfc;
+  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
 }
 
 .tku-create-card__icon {
@@ -175,10 +202,100 @@
 }
 
 /* 4. Form Elements */
+.tku-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.tku-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.tku-form-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tku-form-required {
+  color: #ef4444;
+}
+
+.tku-form-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #0f172a;
+  background-color: #ffffff;
+  font-family: inherit;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tku-form-input::placeholder {
+  color: #94a3b8;
+  font-weight: 400;
+}
+
+.tku-form-input:hover {
+  border-color: #94a3b8;
+}
+
+.tku-form-input:focus {
+  border-color: #1d68f2;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.14);
+}
+
 .tku-create-input-lg {
   height: 46px;
-  font-size: 14.5px !important;
+  font-size: 14.5px;
   font-weight: 500;
+}
+
+.tku-create-asg-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.tku-create-asg-select .tku-custom-select-trigger {
+  width: 100%;
+  height: 44px;
+  border-color: #cbd5e1;
+  border-radius: 10px;
+  background-color: #ffffff;
+  color: #0f172a;
+  font-size: 13.5px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.tku-create-asg-select .tku-custom-select-trigger:hover {
+  border-color: #94a3b8;
+}
+
+.tku-create-asg-select .tku-custom-select-trigger.is-open {
+  border-color: #1d68f2;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.14);
+}
+
+.tku-create-asg-select .tku-custom-select-dropdown {
+  width: 100%;
+  min-width: 100%;
+  max-width: 100%;
+  z-index: 120;
 }
 
 .tku-title-suggestions {
@@ -191,24 +308,25 @@
 .tku-title-suggestions__label {
   font-size: 12px;
   font-weight: 600;
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .tku-title-suggestions__list {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 8px;
 }
 
 .tku-title-suggestion-chip {
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: 999px;
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
   color: #475569;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
+  outline: none;
   transition: all 0.15s ease;
   font-family: inherit;
   text-align: left;
@@ -220,6 +338,11 @@
   color: #1d68f2;
 }
 
+.tku-title-suggestion-chip:focus-visible {
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.16);
+}
+
+/* Shared select styles for LecturerEditAssignmentPage */
 .tku-create-select-wrap {
   position: relative;
   width: 100%;
@@ -234,11 +357,33 @@
   pointer-events: none;
 }
 
-.tku-create-select-wrap select {
+.tku-form-select {
   width: 100%;
-  padding-right: 36px;
+  height: 44px;
+  padding: 0 36px 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #0f172a;
+  background-color: #ffffff;
+  font-family: inherit;
+  outline: none;
   appearance: none;
   cursor: pointer;
+  box-sizing: border-box;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tku-form-select:focus {
+  border-color: #1d68f2;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.14);
+}
+
+@media (max-width: 720px) {
+  .tku-form-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .tku-form-hint {
@@ -271,12 +416,17 @@
   border-radius: 14px;
   background-color: #ffffff;
   cursor: pointer;
+  outline: none;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   display: flex;
   flex-direction: column;
   gap: 10px;
   position: relative;
   user-select: none;
+}
+
+.tku-type-card:focus-visible {
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.2);
 }
 
 .tku-type-card:hover {
@@ -424,8 +574,13 @@
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
+  outline: none;
   transition: all 0.15s ease;
   font-family: inherit;
+}
+
+.tku-duration-preset-btn:focus-visible {
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.16);
 }
 
 .tku-duration-preset-btn:hover {
@@ -685,6 +840,18 @@
 @keyframes tku-spin-smooth {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 640px) {
+  .tku-create-asg-page {
+    padding: 18px 16px 40px;
+  }
+  .tku-create-asg-header {
+    padding: 20px;
+  }
+  .tku-create-card__body {
+    padding: 18px;
   }
 }
 

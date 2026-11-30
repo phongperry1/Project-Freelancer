@@ -254,7 +254,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
               if (refreshRes.user) {
                 setUser(refreshRes.user);
               }
-            } else {
+            } else if (!authService.hasSession()) {
               authService.clearLocalAuthState();
               setToken(null);
               setUser(null);

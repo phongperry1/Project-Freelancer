@@ -1,13 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  BookOpen,
   ExternalLink,
+  Filter,
   Loader2,
   MessageSquare,
+  MessageSquareHeart,
   Star,
   ThumbsUp,
 } from 'lucide-react';
+import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
 import {
   lecturerService,
   type LecturerCourseItem,
@@ -71,41 +75,84 @@ export const LecturerFeedbacksPage: React.FC = () => {
 
   const stats = data?.stats;
 
+  const courseOptions = useMemo<CustomSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Tất cả khóa học' },
+      ...courses.map((c) => ({ value: c.id, label: c.title })),
+    ],
+    [courses],
+  );
+
+  const understandingOptions = useMemo<CustomSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Tất cả mức độ hiểu bài' },
+      { value: 'NEED_EXPLANATION', label: 'Cần giải thích thêm' },
+      { value: 'EASY', label: 'Dễ hiểu' },
+    ],
+    [],
+  );
+
   return (
     <div className="tku-fb-page">
-      <header className="tku-fb-header">
-        <div>
-          <h1 className="tku-fb-title">Phản hồi & Đánh giá chất lượng bài giảng</h1>
-          <p className="tku-fb-subtitle">
-            Theo dõi bài giảng nào học sinh dễ hiểu hoặc đang vướng mắc để kịp thời ghim hướng dẫn.
+      <section className="tku-fb-banner">
+        <div className="tku-fb-banner__content">
+          <div className="tku-fb-banner__pill">
+            <MessageSquareHeart size={13} />
+            <span>Chất lượng giảng dạy &amp; Phản hồi</span>
+          </div>
+          <h1 className="tku-fb-banner__title">
+            Phản hồi &amp; Đánh giá chất lượng bài giảng
+          </h1>
+          <p className="tku-fb-banner__desc">
+            Theo dõi bài giảng nào học sinh dễ hiểu hoặc đang vướng mắc để kịp thời giải đáp và cải thiện giáo trình.
           </p>
         </div>
-      </header>
+      </section>
 
       <section className="tku-fb-stats">
         <div className="tku-fb-stat-card">
-          <span className="tku-fb-stat-card__label">Tổng phản hồi bài học</span>
-          <span className="tku-fb-stat-card__value">{stats?.totalFeedbacks ?? 0}</span>
+          <div className="tku-fb-stat-card__icon tku-fb-stat-card__icon--blue">
+            <MessageSquare size={22} />
+          </div>
+          <div className="tku-fb-stat-card__info">
+            <span className="tku-fb-stat-card__label">Tổng phản hồi bài học</span>
+            <span className="tku-fb-stat-card__value">{stats?.totalFeedbacks ?? 0}</span>
+          </div>
         </div>
         <div className="tku-fb-stat-card">
-          <span className="tku-fb-stat-card__label">Tỷ lệ Dễ hiểu</span>
-          <span className="tku-fb-stat-card__value" style={{ color: '#059669' }}>
-            {stats?.easyPercent ?? 0}%
-          </span>
+          <div className="tku-fb-stat-card__icon tku-fb-stat-card__icon--emerald">
+            <ThumbsUp size={22} />
+          </div>
+          <div className="tku-fb-stat-card__info">
+            <span className="tku-fb-stat-card__label">Tỷ lệ Dễ hiểu</span>
+            <span className="tku-fb-stat-card__value" style={{ color: '#059669' }}>
+              {stats?.easyPercent ?? 0}%
+            </span>
+          </div>
         </div>
         <div className="tku-fb-stat-card">
-          <span className="tku-fb-stat-card__label">Lượt cần giải thích thêm</span>
-          <span className="tku-fb-stat-card__value" style={{ color: '#d97706' }}>
-            {stats?.needExplanationCount ?? 0}
-          </span>
+          <div className="tku-fb-stat-card__icon tku-fb-stat-card__icon--amber">
+            <AlertCircle size={22} />
+          </div>
+          <div className="tku-fb-stat-card__info">
+            <span className="tku-fb-stat-card__label">Lượt cần giải thích thêm</span>
+            <span className="tku-fb-stat-card__value" style={{ color: '#d97706' }}>
+              {stats?.needExplanationCount ?? 0}
+            </span>
+          </div>
         </div>
         <div className="tku-fb-stat-card">
-          <span className="tku-fb-stat-card__label">Điểm đánh giá khóa học</span>
-          <span className="tku-fb-stat-card__value" style={{ color: '#1d68f2' }}>
-            {stats?.averageCourseRating !== null && stats?.averageCourseRating !== undefined
-              ? `${stats.averageCourseRating} / 5 (${stats.totalCourseReviews})`
-              : 'Chưa có'}
-          </span>
+          <div className="tku-fb-stat-card__icon tku-fb-stat-card__icon--indigo">
+            <Star size={22} />
+          </div>
+          <div className="tku-fb-stat-card__info">
+            <span className="tku-fb-stat-card__label">Điểm đánh giá khóa học</span>
+            <span className="tku-fb-stat-card__value" style={{ color: '#1d68f2' }}>
+              {stats?.averageCourseRating !== null && stats?.averageCourseRating !== undefined
+                ? `${stats.averageCourseRating} / 5 (${stats.totalCourseReviews})`
+                : 'Chưa có'}
+            </span>
+          </div>
         </div>
       </section>
 
@@ -135,44 +182,35 @@ export const LecturerFeedbacksPage: React.FC = () => {
         </div>
 
         <div className="tku-fb-filter-selects">
-          <select
-            className="tku-fb-select"
+          <CustomSelect
             value={courseFilter}
-            onChange={(e) => {
-              setIsLoading(true);
-              setCourseFilter(e.target.value);
-            }}
-            aria-label="Lọc theo khóa học"
-          >
-            <option value="ALL">Tất cả khóa học</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
+            onChange={setCourseFilter}
+            options={courseOptions}
+            icon={<BookOpen size={14} />}
+            ariaLabel="Lọc theo khóa học"
+            defaultValue="ALL"
+            className="tku-fb-custom-select"
+          />
 
           {activeTab !== 'REVIEWS' && (
-            <select
-              className="tku-fb-select"
+            <CustomSelect
               value={understandingFilter}
-              onChange={(e) => {
-                setIsLoading(true);
+              onChange={(val) =>
                 setUnderstandingFilter(
-                  e.target.value as 'ALL' | 'EASY' | 'NEED_EXPLANATION',
-                );
-              }}
-              aria-label="Lọc mức độ hiểu bài"
-            >
-              <option value="ALL">Tất cả mức độ hiểu bài</option>
-              <option value="NEED_EXPLANATION">Cần giải thích thêm</option>
-              <option value="EASY">Dễ hiểu</option>
-            </select>
+                  val as 'ALL' | 'EASY' | 'NEED_EXPLANATION',
+                )
+              }
+              options={understandingOptions}
+              icon={<Filter size={14} />}
+              ariaLabel="Lọc mức độ hiểu bài"
+              defaultValue="ALL"
+              className="tku-fb-custom-select"
+            />
           )}
         </div>
       </section>
 
-      {isLoading ? (
+      {isLoading && !data ? (
         <div className="tku-lecturer-loading-wrapper" style={{ minHeight: '260px' }}>
           <Loader2 size={32} className="tku-lecturer-spin-icon" />
           <span>Đang tải dữ liệu phản hồi học sinh...</span>
@@ -224,15 +262,7 @@ export const LecturerFeedbacksPage: React.FC = () => {
                       <td style={{ textAlign: 'right' }}>
                         <Link
                           to={`/lecturer/courses/${item.courseId}/curriculum`}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                            fontSize: '12.5px',
-                            fontWeight: 600,
-                            color: '#1d68f2',
-                            textDecoration: 'none',
-                          }}
+                          className="tku-fb-curriculum-link"
                         >
                           <span>Mở giáo trình</span>
                           <ExternalLink size={13} />

@@ -307,6 +307,7 @@ export const LecturerAssignPage: React.FC = () => {
         showSolution,
         maxAttempts,
         enableAntiCheat,
+        isPublished: status === 'ASSIGNED',
       };
 
       const formattedStartDate = startDate
@@ -398,7 +399,11 @@ export const LecturerAssignPage: React.FC = () => {
 
   // Save Draft
   const handleSaveDraft = useCallback(async () => {
-    const updated = buildUpdatedAssignment('DRAFT');
+    const nextStatus: 'DRAFT' | 'ASSIGNED' =
+      assignment?.status === 'ASSIGNED' || (assignment?.submittedCount ?? 0) > 0
+        ? 'ASSIGNED'
+        : 'DRAFT';
+    const updated = buildUpdatedAssignment(nextStatus);
     if (!updated) return;
     setIsSaving(true);
     try {
@@ -415,7 +420,7 @@ export const LecturerAssignPage: React.FC = () => {
     } finally {
       setIsSaving(false);
     }
-  }, [buildUpdatedAssignment]);
+  }, [assignment?.status, assignment?.submittedCount, buildUpdatedAssignment]);
 
   // Publish & Assign Now
   const handlePublishAndAssign = useCallback(async () => {

@@ -7,6 +7,15 @@ interface ChemistryReferenceModalProps {
   onClose: () => void;
 }
 
+type ElementGroup =
+  | 'alkali'
+  | 'alkaline'
+  | 'transition'
+  | 'nonmetal'
+  | 'halogen'
+  | 'noble'
+  | 'metalloid';
+
 interface ChemElement {
   z: number;
   sym: string;
@@ -14,8 +23,18 @@ interface ChemElement {
   mass: string;
   config: string;
   valence: string;
-  group: 'alkali' | 'alkaline' | 'transition' | 'nonmetal' | 'halogen' | 'noble' | 'metalloid';
+  group: ElementGroup;
 }
+
+const GROUP_LABELS: Record<ElementGroup, string> = {
+  alkali: 'Kim loại kiềm',
+  alkaline: 'Kiềm thổ',
+  transition: 'Kim loại / Chuyển tiếp',
+  metalloid: 'Á kim',
+  nonmetal: 'Phi kim',
+  halogen: 'Halogen',
+  noble: 'Khí hiếm',
+};
 
 const CHEM_ELEMENTS: ChemElement[] = [
   { z: 1, sym: 'H', name: 'Hiđro', mass: '1', config: '1s¹', valence: 'I (+1, -1)', group: 'nonmetal' },
@@ -54,7 +73,7 @@ const CHEM_ELEMENTS: ChemElement[] = [
   { z: 82, sym: 'Pb', name: 'Chì', mass: '207', config: '[Xe] 4f¹⁴5d¹⁰6s²6p²', valence: 'II, IV (+2, +4)', group: 'transition' },
 ];
 
-const ELECTROCHEMICAL_SERIES: Array<{ pair: string; highlight?: 'h2' | 'fe3' }> = [
+const ELECTROCHEMICAL_SERIES: Array<{ pair: string; highlight?: 'h2' | 'fe3'; tag?: string }> = [
   { pair: 'K⁺/K' },
   { pair: 'Ba²⁺/Ba' },
   { pair: 'Ca²⁺/Ca' },
@@ -67,9 +86,9 @@ const ELECTROCHEMICAL_SERIES: Array<{ pair: string; highlight?: 'h2' | 'fe3' }> 
   { pair: 'Ni²⁺/Ni' },
   { pair: 'Sn²⁺/Sn' },
   { pair: 'Pb²⁺/Pb' },
-  { pair: '2H⁺/H₂', highlight: 'h2' },
+  { pair: '2H⁺/H₂', highlight: 'h2', tag: 'Mốc H₂' },
   { pair: 'Cu²⁺/Cu' },
-  { pair: 'Fe³⁺/Fe²⁺', highlight: 'fe3' },
+  { pair: 'Fe³⁺/Fe²⁺', highlight: 'fe3', tag: 'Cặp Fe(III)' },
   { pair: 'Ag⁺/Ag' },
   { pair: 'Hg²⁺/Hg' },
   { pair: 'Au³⁺/Au' },
@@ -89,14 +108,18 @@ const SOL_ROWS: Array<{ cation: string; values: Array<'T' | 'K' | 'I' | '-'> }> 
 ];
 
 const PRECIPITATE_COLORS = [
-  { formula: 'AgCl / BaSO₄ / CaCO₃', color: 'Kết tủa trắng' },
-  { formula: 'AgBr', color: 'Vàng nhạt' },
-  { formula: 'AgI / Ag₃PO₄', color: 'Vàng đậm' },
-  { formula: 'Cu(OH)₂', color: 'Xanh lam' },
-  { formula: 'Fe(OH)₂', color: 'Trắng xanh → nâu đỏ' },
-  { formula: 'Fe(OH)₃', color: 'Nâu đỏ' },
-  { formula: 'Al(OH)₃ / Zn(OH)₂', color: 'Keo trắng (lưỡng tính)' },
-  { formula: 'CuS / FeS / Ag₂S / PbS', color: 'Kết tủa đen' },
+  { formula: 'AgCl / BaSO₄ / CaCO₃', color: 'Kết tủa trắng', swatch: '#ffffff' },
+  { formula: 'AgBr', color: 'Vàng nhạt', swatch: '#fef08a' },
+  { formula: 'AgI / Ag₃PO₄', color: 'Vàng đậm', swatch: '#eab308' },
+  { formula: 'Cu(OH)₂', color: 'Xanh lam', swatch: '#2563eb' },
+  {
+    formula: 'Fe(OH)₂',
+    color: 'Trắng xanh → nâu đỏ',
+    swatch: 'linear-gradient(135deg, #bbf7d0 50%, #991b1b 50%)',
+  },
+  { formula: 'Fe(OH)₃', color: 'Nâu đỏ', swatch: '#991b1b' },
+  { formula: 'Al(OH)₃ / Zn(OH)₂', color: 'Keo trắng (lưỡng tính)', swatch: '#f1f5f9' },
+  { formula: 'CuS / FeS / Ag₂S / PbS', color: 'Kết tủa đen', swatch: '#1e293b' },
 ];
 
 export const ChemistryReferenceModal: React.FC<ChemistryReferenceModalProps> = ({
@@ -131,13 +154,21 @@ export const ChemistryReferenceModal: React.FC<ChemistryReferenceModalProps> = (
 
   return (
     <div className="tku-chem-backdrop" onClick={onClose}>
-      <div className="tku-chem-modal" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="tku-chem-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sổ tay Tra cứu Hóa học nhanh"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="tku-chem-head">
           <div className="tku-chem-title">
-            <FlaskConical size={22} />
+            <span className="tku-chem-title-icon" aria-hidden="true">
+              <FlaskConical size={20} />
+            </span>
             <div>
               <h3>Sổ tay Tra cứu Hóa học nhanh</h3>
-              <p>Tra cứu tức thì ngay trong phòng học & phòng thi không cần rời tab</p>
+              <p>Tra cứu tức thì ngay trong phòng học &amp; phòng thi không cần rời tab</p>
             </div>
           </div>
           <button
@@ -153,14 +184,18 @@ export const ChemistryReferenceModal: React.FC<ChemistryReferenceModalProps> = (
         <div className="tku-chem-tabs" role="tablist">
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'periodic'}
             className={`tku-chem-tab ${activeTab === 'periodic' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('periodic')}
           >
             <Atom size={15} />
-            <span>Bảng tuần hoàn & Nguyên tử khối</span>
+            <span>Bảng tuần hoàn &amp; Nguyên tử khối</span>
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'electrochemical'}
             className={`tku-chem-tab ${activeTab === 'electrochemical' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('electrochemical')}
           >
@@ -169,11 +204,13 @@ export const ChemistryReferenceModal: React.FC<ChemistryReferenceModalProps> = (
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'solubility'}
             className={`tku-chem-tab ${activeTab === 'solubility' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('solubility')}
           >
             <Table2 size={15} />
-            <span>Bảng tính tan & Màu kết tủa</span>
+            <span>Bảng tính tan &amp; Màu kết tủa</span>
           </button>
         </div>
 
@@ -182,7 +219,7 @@ export const ChemistryReferenceModal: React.FC<ChemistryReferenceModalProps> = (
             <>
               <div className="tku-chem-search-row">
                 <div className="tku-chem-search-box">
-                  <Search size={15} />
+                  <Search size={15} className="tku-chem-search-icon" />
                   <input
                     type="text"
                     className="tku-chem-search-input"
@@ -190,112 +227,145 @@ export const ChemistryReferenceModal: React.FC<ChemistryReferenceModalProps> = (
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                   />
+                  {query && (
+                    <button
+                      type="button"
+                      className="tku-chem-search-clear"
+                      onClick={() => setQuery('')}
+                      aria-label="Xóa từ khóa tìm kiếm"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                 </div>
-                <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
-                  Bấm vào ô nguyên tố để xem cấu hình e & hóa trị chi tiết
-                </span>
+
+                <div className="tku-chem-group-legend">
+                  {(Object.keys(GROUP_LABELS) as ElementGroup[]).map((grp) => (
+                    <span key={grp} className="tku-chem-group-chip">
+                      <span className={`tku-chem-group-dot is-${grp}`} />
+                      <span>{GROUP_LABELS[grp]}</span>
+                    </span>
+                  ))}
+                </div>
               </div>
 
               {selectedElement && (
                 <div className="tku-chem-el-detail">
-                  <div>
-                    <span>Nguyên tố đang chọn</span>
-                    <strong>
-                      {selectedElement.sym} — {selectedElement.name} (Z = {selectedElement.z})
-                    </strong>
+                  <div className={`tku-chem-el-spotlight tku-chem-el-card--${selectedElement.group}`}>
+                    <span className="tku-chem-el-spotlight__z">Z = {selectedElement.z}</span>
+                    <strong className="tku-chem-el-spotlight__sym">{selectedElement.sym}</strong>
+                    <span className="tku-chem-el-spotlight__mass">M = {selectedElement.mass}</span>
                   </div>
-                  <div>
-                    <span>Nguyên tử khối (M)</span>
-                    <strong>{selectedElement.mass} đvC (g/mol)</strong>
-                  </div>
-                  <div>
-                    <span>Cấu hình electron</span>
-                    <strong>{selectedElement.config}</strong>
-                  </div>
-                  <div>
-                    <span>Hóa trị / Số oxi hóa</span>
-                    <strong>{selectedElement.valence}</strong>
+
+                  <div className="tku-chem-el-meta-grid">
+                    <div className="tku-chem-el-meta-cell">
+                      <span>Nguyên tố</span>
+                      <strong>
+                        {selectedElement.name} ({GROUP_LABELS[selectedElement.group]})
+                      </strong>
+                    </div>
+                    <div className="tku-chem-el-meta-cell">
+                      <span>Nguyên tử khối (M)</span>
+                      <strong>{selectedElement.mass} đvC (g/mol)</strong>
+                    </div>
+                    <div className="tku-chem-el-meta-cell">
+                      <span>Cấu hình electron</span>
+                      <strong>{selectedElement.config}</strong>
+                    </div>
+                    <div className="tku-chem-el-meta-cell">
+                      <span>Hóa trị / Số oxi hóa</span>
+                      <strong>{selectedElement.valence}</strong>
+                    </div>
                   </div>
                 </div>
               )}
 
-              <div className="tku-chem-elements-grid">
-                {filteredElements.map((el) => (
-                  <button
-                    key={el.z}
-                    type="button"
-                    className={`tku-chem-el-card tku-chem-el-card--${el.group} ${
-                      selectedElement.z === el.z ? 'is-selected' : ''
-                    }`}
-                    onClick={() => setSelectedElement(el)}
-                  >
-                    <div className="tku-chem-el-z">
-                      <span>{el.z}</span>
-                      <span>{el.mass}</span>
-                    </div>
-                    <div className="tku-chem-el-sym">{el.sym}</div>
-                    <div className="tku-chem-el-name">{el.name}</div>
-                  </button>
-                ))}
-              </div>
+              {filteredElements.length === 0 ? (
+                <div className="tku-chem-empty">
+                  Không tìm thấy nguyên tố khớp với &ldquo;{query.trim()}&rdquo;. Thử nhập ký hiệu (Fe, Na), tên tiếng Việt hoặc số hiệu Z.
+                </div>
+              ) : (
+                <div className="tku-chem-elements-grid">
+                  {filteredElements.map((el) => (
+                    <button
+                      key={el.z}
+                      type="button"
+                      className={`tku-chem-el-card tku-chem-el-card--${el.group} ${
+                        selectedElement.z === el.z ? 'is-selected' : ''
+                      }`}
+                      onClick={() => setSelectedElement(el)}
+                    >
+                      <div className="tku-chem-el-z">
+                        <span>{el.z}</span>
+                        <span>{el.mass}</span>
+                      </div>
+                      <div className="tku-chem-el-sym">{el.sym}</div>
+                      <div className="tku-chem-el-name">{el.name}</div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </>
           )}
 
           {activeTab === 'electrochemical' && (
             <>
-              <div
-                style={{
-                  padding: '12px 14px',
-                  borderRadius: 12,
-                  background: '#eff6ff',
-                  border: '1px solid #bfdbfe',
-                  fontSize: 13,
-                  color: '#1e3a8a',
-                  lineHeight: 1.5,
-                }}
-              >
-                <strong>Quy luật Dãy điện hóa (trái → phải):</strong> Tính oxi hóa của ion kim loại{' '}
-                <strong>tăng dần</strong> • Tính khử của kim loại <strong>giảm dần</strong>.
-                <br />
-                <strong>Quy tắc α:</strong> Chất oxi hóa mạnh hơn tác dụng với chất khử mạnh hơn sinh
-                ra cặp oxi hóa – khử yếu hơn (VD: <code>Cu + 2Fe³⁺ → Cu²⁺ + 2Fe²⁺</code>;{' '}
-                <code>Fe²⁺ + Ag⁺ → Fe³⁺ + Ag↓</code>).
+              <div className="tku-chem-ecs-rule">
+                <div>
+                  <strong>Quy luật Dãy điện hóa (trái → phải):</strong> Tính oxi hóa của ion kim loại{' '}
+                  <strong>tăng dần</strong> • Tính khử của kim loại <strong>giảm dần</strong>.
+                </div>
+                <div>
+                  <strong>Quy tắc α:</strong> Chất oxi hóa mạnh hơn tác dụng với chất khử mạnh hơn sinh
+                  ra cặp oxi hóa – khử yếu hơn (VD: <code>Cu + 2Fe³⁺ → Cu²⁺ + 2Fe²⁺</code>;{' '}
+                  <code>Fe²⁺ + Ag⁺ → Fe³⁺ + Ag↓</code>).
+                </div>
+              </div>
+
+              <div className="tku-chem-ecs-direction">
+                <span className="tku-chem-ecs-dir-left">← Tính khử kim loại mạnh dần</span>
+                <span className="tku-chem-ecs-dir-bar" aria-hidden="true" />
+                <span className="tku-chem-ecs-dir-right">Tính oxi hóa ion tăng dần →</span>
               </div>
 
               <div className="tku-chem-ecs-strip">
-                {ELECTROCHEMICAL_SERIES.map((item) => (
-                  <div
-                    key={item.pair}
-                    className={`tku-chem-ecs-pair ${
-                      item.highlight === 'h2'
-                        ? 'is-h2'
-                        : item.highlight === 'fe3'
-                          ? 'is-fe3'
-                          : ''
-                    }`}
-                  >
-                    {item.pair}
-                  </div>
+                {ELECTROCHEMICAL_SERIES.map((item, idx) => (
+                  <React.Fragment key={item.pair}>
+                    <div
+                      className={`tku-chem-ecs-pair ${
+                        item.highlight === 'h2'
+                          ? 'is-h2'
+                          : item.highlight === 'fe3'
+                            ? 'is-fe3'
+                            : ''
+                      }`}
+                    >
+                      <span>{item.pair}</span>
+                      {item.tag && <small className="tku-chem-ecs-tag">{item.tag}</small>}
+                    </div>
+                    {idx < ELECTROCHEMICAL_SERIES.length - 1 && (
+                      <span className="tku-chem-ecs-sep" aria-hidden="true">
+                        →
+                      </span>
+                    )}
+                  </React.Fragment>
                 ))}
               </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                  gap: 10,
-                  fontSize: 12.5,
-                  color: '#334155',
-                }}
-              >
-                <div style={{ padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                  <strong>• Kim loại tác dụng với H₂O (t° thường):</strong> K, Na, Ca, Ba (kiềm / kiềm thổ tan).
+              <div className="tku-chem-ecs-notes">
+                <div className="tku-chem-ecs-note is-water">
+                  <span className="tku-chem-ecs-note__title">Tác dụng với H₂O (t° thường)</span>
+                  <p>K, Na, Ca, Ba (các kim loại kiềm và kiềm thổ tan).</p>
                 </div>
-                <div style={{ padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                  <strong>• Kim loại tác dụng axit HCl / H₂SO₄ loãng:</strong> Kim loại đứng trước <code>H₂</code> (trừ Pb tạo lớp muối ít tan).
+                <div className="tku-chem-ecs-note is-acid">
+                  <span className="tku-chem-ecs-note__title">Tác dụng axit HCl / H₂SO₄ loãng</span>
+                  <p>
+                    Kim loại đứng trước <code>H₂</code> (trừ Pb tạo lớp muối khó tan bảo vệ).
+                  </p>
                 </div>
-                <div style={{ padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                  <strong>• Lưu ý thụ động hóa:</strong> Al, Fe, Cr bị thụ động trong HNO₃ đặc nguội và H₂SO₄ đặc nguội.
+                <div className="tku-chem-ecs-note is-passivate">
+                  <span className="tku-chem-ecs-note__title">Lưu ý thụ động hóa</span>
+                  <p>Al, Fe, Cr bị thụ động trong HNO₃ đặc nguội và H₂SO₄ đặc nguội.</p>
                 </div>
               </div>
             </>
@@ -303,11 +373,16 @@ export const ChemistryReferenceModal: React.FC<ChemistryReferenceModalProps> = (
 
           {activeTab === 'solubility' && (
             <>
-              <div style={{ fontSize: 12.5, color: '#475569', fontWeight: 600 }}>
-                Ký hiệu: <span className="tku-sol-T" style={{ padding: '2px 6px', borderRadius: 4 }}>T</span> Tan •{' '}
-                <span className="tku-sol-K" style={{ padding: '2px 6px', borderRadius: 4 }}>K</span> Kết tủa (Không tan) •{' '}
-                <span className="tku-sol-I" style={{ padding: '2px 6px', borderRadius: 4 }}>I</span> Ít tan •{' '}
-                <span className="tku-sol-X" style={{ padding: '2px 6px', borderRadius: 4 }}>-</span> Không tồn tại / bị thủy phân
+              <div className="tku-chem-sol-legend">
+                <span className="tku-chem-sol-legend-label">Ký hiệu:</span>
+                <span className="tku-chem-sol-badge tku-sol-T">T</span>
+                <span>Tan</span>
+                <span className="tku-chem-sol-badge tku-sol-K">K</span>
+                <span>Kết tủa (Không tan)</span>
+                <span className="tku-chem-sol-badge tku-sol-I">I</span>
+                <span>Ít tan</span>
+                <span className="tku-chem-sol-badge tku-sol-X">-</span>
+                <span>Không tồn tại / bị thủy phân</span>
               </div>
 
               <div className="tku-chem-table-wrap">
@@ -323,7 +398,7 @@ export const ChemistryReferenceModal: React.FC<ChemistryReferenceModalProps> = (
                   <tbody>
                     {SOL_ROWS.map((row) => (
                       <tr key={row.cation}>
-                        <th style={{ textAlign: 'left' }}>{row.cation}</th>
+                        <th className="tku-chem-sol-cation">{row.cation}</th>
                         {row.values.map((val, idx) => (
                           <td
                             key={idx}
@@ -346,15 +421,20 @@ export const ChemistryReferenceModal: React.FC<ChemistryReferenceModalProps> = (
                 </table>
               </div>
 
-              <div>
-                <h4 style={{ margin: '4px 0 8px', fontSize: 13.5, color: '#0f172a' }}>
-                  Màu kết tủa đặc trưng thường gặp khi làm bài tập nhận biết:
-                </h4>
+              <div className="tku-chem-precip-section">
+                <h4>Màu kết tủa đặc trưng thường gặp khi làm bài tập nhận biết</h4>
                 <div className="tku-chem-precipitates">
                   {PRECIPITATE_COLORS.map((p) => (
                     <div key={p.formula} className="tku-chem-precip-item">
-                      <strong>{p.formula}</strong>
-                      <span style={{ color: '#475569', fontSize: 12 }}>{p.color}</span>
+                      <span
+                        className="tku-chem-precip-swatch"
+                        style={{ background: p.swatch }}
+                        aria-hidden="true"
+                      />
+                      <div className="tku-chem-precip-info">
+                        <strong>{p.formula}</strong>
+                        <span>{p.color}</span>
+                      </div>
                     </div>
                   ))}
                 </div>
