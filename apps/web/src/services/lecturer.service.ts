@@ -1,8 +1,11 @@
 import { authService } from './auth.service';
+import type { TeacherEvaluationItem } from './course.service';
 import type {
   LessonAttachmentFileType,
   LessonAttachmentRecord,
 } from '../utils/lessonAttachments';
+
+export type { TeacherEvaluationItem };
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
@@ -247,6 +250,7 @@ export interface StudentProgressDetailResponse {
   chapters: ChapterProgressItem[];
   assessments: AssessmentProgressItem[];
   teacherNote?: string;
+  teacherEvaluations?: TeacherEvaluationItem[];
 }
 
 export interface StudentSubmissionAnswer {
@@ -1082,14 +1086,46 @@ class LecturerService {
     studentId: string,
     courseId: string,
     note: string,
-  ): Promise<{ success: boolean; teacherNote: string }> {
-    return this.requestLecturerJson<{ success: boolean; teacherNote: string }>(
+    noteId?: string,
+  ): Promise<{
+    success: boolean;
+    teacherNote: string;
+    teacherEvaluations: TeacherEvaluationItem[];
+  }> {
+    return this.requestLecturerJson<{
+      success: boolean;
+      teacherNote: string;
+      teacherEvaluations: TeacherEvaluationItem[];
+    }>(
       `${API_BASE_URL}/lecturer/students/${encodeURIComponent(studentId)}/progress-note`,
       {
         method: 'PATCH',
-        body: JSON.stringify({ courseId, note }),
+        body: JSON.stringify({ courseId, note, ...(noteId ? { noteId } : {}) }),
       },
       'Không thể lưu nhận xét học sinh.',
+      1,
+    );
+  }
+
+  async deleteStudentProgressNote(
+    studentId: string,
+    courseId: string,
+    noteId: string,
+  ): Promise<{
+    success: boolean;
+    teacherNote: string;
+    teacherEvaluations: TeacherEvaluationItem[];
+  }> {
+    return this.requestLecturerJson<{
+      success: boolean;
+      teacherNote: string;
+      teacherEvaluations: TeacherEvaluationItem[];
+    }>(
+      `${API_BASE_URL}/lecturer/students/${encodeURIComponent(studentId)}/progress-note/${encodeURIComponent(noteId)}?courseId=${encodeURIComponent(courseId)}`,
+      {
+        method: 'DELETE',
+      },
+      'Không thể xóa nhận xét học sinh.',
       1,
     );
   }

@@ -13,7 +13,6 @@ import {
   ShieldCheck,
   Loader2,
   Sparkles,
-  Save,
 } from 'lucide-react';
 import {
   lecturerService,
@@ -540,7 +539,7 @@ export const LecturerEditAssignmentPage: React.FC = () => {
               <button
                 type="button"
                 className="tku-btn-submit-create"
-                onClick={() => handleSave(false)}
+                onClick={() => handleSave(true)}
                 disabled={isSubmitting || !title.trim() || !courseId}
               >
                 {isSubmitting ? (
@@ -550,30 +549,10 @@ export const LecturerEditAssignmentPage: React.FC = () => {
                   </>
                 ) : (
                   <>
-                    <Save size={16} />
-                    <span>Lưu thay đổi</span>
+                    <span>Lưu &amp; Soạn câu hỏi</span>
+                    <ArrowRight size={15} />
                   </>
                 )}
-              </button>
-
-              <button
-                type="button"
-                className="tku-btn-cancel-create"
-                onClick={() => handleSave(true)}
-                disabled={isSubmitting || !title.trim() || !courseId}
-                style={{
-                  backgroundColor: '#eff6ff',
-                  borderColor: '#bfdbfe',
-                  color: '#1d68f2',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                }}
-              >
-                <span>Lưu & Soạn câu hỏi</span>
-                <ArrowRight size={15} />
               </button>
 
               <button
@@ -582,7 +561,7 @@ export const LecturerEditAssignmentPage: React.FC = () => {
                 onClick={() => navigate('/lecturer/assignments')}
                 disabled={isSubmitting}
               >
-                Hủy bỏ & Quay lại
+                Hủy bỏ &amp; Quay lại
               </button>
             </div>
 

@@ -13,7 +13,6 @@ import {
   FileCheck2,
   FileQuestion,
   FileText,
-  GraduationCap,
   HelpCircle,
   Layers,
   Lightbulb,
@@ -27,18 +26,46 @@ import {
   XCircle,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { toast } from '../../context/toastService';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
 import {
   lecturerService,
-  type AssessmentResultsSummary,
   type AssignmentItem,
-  type LecturerCourseItem,
   type StudentSubmissionDetail,
 } from '../../services/lecturer.service';
 import { downloadCsvFile } from '../../utils/csvExport';
+import { useStudentMonitoringContext } from './LecturerStudentMonitoringLayout';
 import './lecturerResults.css';
+
+const resolveInitialResultSelection = (
+  assessments: AssignmentItem[],
+  targetAssessmentId: string | null,
+  queryCourseId: string | null,
+): { initialId: string; initialCourseId: string } => {
+  if (assessments.length === 0) {
+    return { initialId: '', initialCourseId: queryCourseId || 'ALL' };
+  }
+  let initialId = assessments[0].id;
+  let initialCourseId = queryCourseId || 'ALL';
+
+  if (targetAssessmentId) {
+    const matched = assessments.find((a) => a.id === targetAssessmentId);
+    if (matched) {
+      initialId = matched.id;
+      if (!queryCourseId && matched.courseId) {
+        initialCourseId = matched.courseId;
+      }
+    }
+  } else if (queryCourseId && queryCourseId !== 'ALL') {
+    const matchedInCourse = assessments.find((a) => a.courseId === queryCourseId);
+    if (matchedInCourse) {
+      initialId = matchedInCourse.id;
+    }
+  }
+
+  return { initialId, initialCourseId };
+};
 
 const buildInitialEssayGrades = (
   sub: StudentSubmissionDetail,
@@ -356,7 +383,6 @@ StudentOverviewCard.displayName = 'StudentOverviewCard';
 export const LecturerResultsPage: React.FC = () => {
   const { id: routeAssessmentId } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
 
   // Navigation context
   const queryAssessmentId = searchParams.get('assessmentId');
@@ -365,27 +391,43 @@ export const LecturerResultsPage: React.FC = () => {
   const querySearch = searchParams.get('search');
   const targetAssessmentId = routeAssessmentId || queryAssessmentId;
 
-  // Data states
-  const [courses, setCourses] = useState<LecturerCourseItem[]>([]);
-  const [assessments, setAssessments] = useState<AssignmentItem[]>([]);
+  // Shared persistent cache from monitoring layout
+  const {
+    courses,
+    assessmentsCache,
+    setAssessmentsCache,
+    resultsCache,
+    setResultsCache,
+  } = useStudentMonitoringContext();
+
+  const assessments = useMemo(() => assessmentsCache || [], [assessmentsCache]);
+  const initialSelection = useMemo(
+    () =>
+      resolveInitialResultSelection(
+        assessmentsCache || [],
+        targetAssessmentId,
+        queryCourseId,
+      ),
+    // Computed only for initial state hydration on tab mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   const [selectedCourseId, setSelectedCourseId] = useState<string>(
-    queryCourseId || 'ALL',
+    initialSelection.initialCourseId,
   );
   const [selectedAssessmentId, setSelectedAssessmentId] = useState<string>(
-    targetAssessmentId || '',
+    targetAssessmentId || initialSelection.initialId,
   );
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
-  const [resultsCache, setResultsCache] = useState<
-    Record<string, AssessmentResultsSummary>
-  >({});
 
-  // Active results data directly from state cache
+  // Active results data directly from persistent layout cache
   const resultsData = selectedAssessmentId
     ? resultsCache[selectedAssessmentId] || null
     : null;
 
   // Loading states
-  const [isLoadingList, setIsLoadingList] = useState(true);
+  const [isLoadingList, setIsLoadingList] = useState(assessmentsCache === null);
   const [failedFetchIds, setFailedFetchIds] = useState<Set<string>>(new Set());
   const isLoadingDetail = Boolean(
     selectedAssessmentId &&
@@ -431,59 +473,33 @@ export const LecturerResultsPage: React.FC = () => {
     setPrevQuerySubmissionId(null);
   }
 
-  // Load courses and assessments only once on component mount
+  // Load assessments once (reuses shared cache across tab switches)
   useEffect(() => {
     let isMounted = true;
-    const initData = async () => {
-      try {
-        const [coursesRes, assessmentsRes] = await Promise.all([
-          lecturerService.getMyCourses(),
-          lecturerService.getAssessments(),
-        ]);
-
-        if (isMounted) {
-          const courseList = coursesRes.courses || [];
-          setCourses(courseList);
-          setAssessments(assessmentsRes);
-
-          // Determine which assessment to select initially
-          if (assessmentsRes.length > 0) {
-            let initialId = assessmentsRes[0].id;
-            let initialCourseId = queryCourseId || 'ALL';
-
-            if (targetAssessmentId) {
-              const matched = assessmentsRes.find(
-                (a) => a.id === targetAssessmentId,
-              );
-              if (matched) {
-                initialId = matched.id;
-                if (!queryCourseId && matched.courseId) {
-                  initialCourseId = matched.courseId;
-                }
-              }
-            } else if (queryCourseId && queryCourseId !== 'ALL') {
-              const matchedInCourse = assessmentsRes.find(
-                (a) => a.courseId === queryCourseId,
-              );
-              if (matchedInCourse) {
-                initialId = matchedInCourse.id;
-              }
-            }
-
-            setSelectedAssessmentId(initialId);
-            setSelectedCourseId(initialCourseId);
-          }
+    lecturerService
+      .getAssessments()
+      .then((assessmentsRes) => {
+        if (!isMounted) return;
+        setAssessmentsCache(assessmentsRes);
+        if (!selectedAssessmentId && assessmentsRes.length > 0) {
+          const { initialId, initialCourseId } = resolveInitialResultSelection(
+            assessmentsRes,
+            targetAssessmentId,
+            queryCourseId,
+          );
+          setSelectedAssessmentId(initialId);
+          setSelectedCourseId(initialCourseId);
         }
-      } catch {
-        if (isMounted) {
+      })
+      .catch(() => {
+        if (isMounted && assessmentsCache === null) {
           toast.error('Không thể tải danh sách bài tập hoặc khóa học');
         }
-      } finally {
+      })
+      .finally(() => {
         if (isMounted) setIsLoadingList(false);
-      }
-    };
+      });
 
-    initData();
     return () => {
       isMounted = false;
     };
@@ -495,8 +511,13 @@ export const LecturerResultsPage: React.FC = () => {
     let isMounted = true;
     if (!selectedAssessmentId) return;
 
-    // If already in cache, instant display without re-fetching
-    if (resultsCache[selectedAssessmentId]) return;
+    // If already cached or failed in this session, avoid duplicate fetching
+    if (
+      resultsCache[selectedAssessmentId] ||
+      failedFetchIds.has(selectedAssessmentId)
+    ) {
+      return;
+    }
 
     lecturerService
       .getAssessmentResults(selectedAssessmentId)
@@ -518,7 +539,7 @@ export const LecturerResultsPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [selectedAssessmentId, resultsCache]);
+  }, [selectedAssessmentId, resultsCache, failedFetchIds, setResultsCache]);
 
   // Handle course filter changes for the assessment selector
   const availableAssessments = useMemo(() => {
@@ -785,6 +806,7 @@ export const LecturerResultsPage: React.FC = () => {
     feedbackInput,
     essayGrades,
     selectedAssessmentId,
+    setResultsCache,
     handleCloseReview,
   ]);
 
@@ -800,66 +822,7 @@ export const LecturerResultsPage: React.FC = () => {
   }, [reviewSubmission, handleCloseReview]);
 
   return (
-    <div className="tku-results-page">
-      {/* 1. Academic Header Banner */}
-      <section className="tku-results-banner">
-        <div className="tku-results-banner__content">
-          <div className="tku-banner-pill">
-            <GraduationCap size={13} />
-            <span>Khảo thí & Đánh giá kết quả</span>
-          </div>
-          <h1 className="tku-results-banner__title">
-            Kết quả học tập & Thống kê khảo thí
-          </h1>
-          <p className="tku-results-banner__desc">
-            Theo dõi chi tiết phổ điểm, đánh giá mức độ hoàn thành bài thi và
-            kiểm tra chi tiết bài làm của học sinh trong từng lớp học phần.
-          </p>
-        </div>
-      </section>
-
-      {/* Sub Navigation Tabs */}
-      <nav
-        className="tku-results-nav-tabs"
-        aria-label="Phân hệ kết quả học tập"
-      >
-        <button
-          type="button"
-          className="tku-results-nav-tab"
-          onClick={() =>
-            navigate(
-              selectedCourseId && selectedCourseId !== 'ALL'
-                ? `/lecturer/students?courseId=${selectedCourseId}`
-                : '/lecturer/students',
-            )
-          }
-        >
-          <Users size={16} />
-          <span>Danh sách học sinh</span>
-        </button>
-        <button
-          type="button"
-          className="tku-results-nav-tab"
-          onClick={() =>
-            navigate(
-              selectedCourseId && selectedCourseId !== 'ALL'
-                ? `/lecturer/students/progress?courseId=${selectedCourseId}`
-                : '/lecturer/students/progress',
-            )
-          }
-        >
-          <TrendingUp size={16} />
-          <span>Tiến độ học tập</span>
-        </button>
-        <button
-          type="button"
-          className="tku-results-nav-tab tku-results-nav-tab--active"
-        >
-          <BarChart3 size={16} />
-          <span>Kết quả học tập</span>
-        </button>
-      </nav>
-
+    <div className="tku-monitoring-panel">
       {/* 2. Context & Filter Selector Bar */}
       <section className="tku-results-context-card">
         {/* Top: Header Title */}

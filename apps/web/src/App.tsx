@@ -59,6 +59,7 @@ const LecturerQuestionBankPage = lazy(() => import('./pages/lecturer/LecturerQue
 const LecturerFeedbacksPage = lazy(() => import('./pages/lecturer/LecturerFeedbacksPage'));
 const LecturerScoringPage = lazy(() => import('./pages/lecturer/LecturerScoringPage'));
 const LecturerAssignPage = lazy(() => import('./pages/lecturer/LecturerAssignPage'));
+const LecturerStudentMonitoringLayout = lazy(() => import('./pages/lecturer/LecturerStudentMonitoringLayout'));
 const LecturerResultsPage = lazy(() => import('./pages/lecturer/LecturerResultsPage'));
 const LecturerStudentsPage = lazy(() => import('./pages/lecturer/LecturerStudentsPage'));
 const LecturerStudentProgressPage = lazy(() => import('./pages/lecturer/LecturerStudentProgressPage'));
@@ -324,13 +325,15 @@ export const App: React.FC = () => {
                 <Route path="assignments/:id/assign" element={<LecturerAssignPage />} />
                 <Route path="question-bank" element={<LecturerQuestionBankPage />} />
                 <Route path="feedbacks" element={<LecturerFeedbacksPage />} />
-                <Route path="results" element={<LecturerResultsPage />} />
-                <Route path="results/:id" element={<LecturerResultsPage />} />
+                <Route element={<LecturerStudentMonitoringLayout />}>
+                  <Route path="results" element={<LecturerResultsPage />} />
+                  <Route path="results/:id" element={<LecturerResultsPage />} />
+                  <Route path="students" element={<LecturerStudentsPage />} />
+                  <Route path="students/progress" element={<LecturerStudentProgressPage />} />
+                  <Route path="students/:id/progress" element={<LecturerStudentProgressPage />} />
+                  <Route path="students/:id" element={<LecturerStudentsPage />} />
+                </Route>
                 <Route path="grading" element={<Navigate to="/lecturer/results" replace />} />
-                <Route path="students" element={<LecturerStudentsPage />} />
-                <Route path="students/progress" element={<LecturerStudentProgressPage />} />
-                <Route path="students/:id/progress" element={<LecturerStudentProgressPage />} />
-                <Route path="students/:id" element={<LecturerStudentsPage />} />
                 <Route path="discussions" element={<LecturerDiscussionsPage />} />
                 <Route path="notifications" element={<LecturerNotificationsPage />} />
                 <Route path="settings" element={<LecturerSettingsPage />} />

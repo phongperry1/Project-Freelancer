@@ -412,18 +412,6 @@ export const LecturerDiscussionsPage: React.FC = () => {
           defaultValue="ALL"
           className="tku-discussions-custom-select"
         />
-
-        {isFiltered && (
-          <button
-            type="button"
-            className="tku-discussions-reset-btn"
-            onClick={resetFilters}
-            title="Đặt lại bộ lọc"
-          >
-            <RotateCcw size={15} />
-            <span>Đặt lại</span>
-          </button>
-        )}
       </section>
 
       {/* 4. DISCUSSIONS LIST */}

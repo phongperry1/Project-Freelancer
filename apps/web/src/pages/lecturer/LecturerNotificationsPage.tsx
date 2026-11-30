@@ -12,7 +12,7 @@ import {
   MessageSquare,
   Sparkles,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '../../context/useToast';
 import {
@@ -136,6 +136,8 @@ export const LecturerNotificationsPage: React.FC = () => {
     };
   }, [refreshTrigger]);
 
+  const lastFocusSyncRef = useRef<number>(0);
+
   // 2. Lắng nghe sự kiện realtime từ hệ thống
   useEffect(() => {
     const handleNewNotification = () => {
@@ -157,9 +159,11 @@ export const LecturerNotificationsPage: React.FC = () => {
     };
 
     const handleFocusOrVisible = () => {
-      if (!document.hidden) {
-        setRefreshTrigger((prev) => prev + 1);
-      }
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastFocusSyncRef.current < 1500) return;
+      lastFocusSyncRef.current = now;
+      setRefreshTrigger((prev) => prev + 1);
     };
 
     window.addEventListener('tku:new-notification', handleNewNotification);

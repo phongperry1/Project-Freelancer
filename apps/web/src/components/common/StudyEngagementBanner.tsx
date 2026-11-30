@@ -91,9 +91,6 @@ export const StudyEngagementBanner: React.FC = () => {
                 </span>
                 <span>Chuỗi ngày học (Streak)</span>
               </span>
-              <span className="tku-engagement-pill-meta">
-                Kỷ lục: {summary.longestStreakDays} ngày
-              </span>
             </div>
 
             <div className="tku-engagement-streak-value">

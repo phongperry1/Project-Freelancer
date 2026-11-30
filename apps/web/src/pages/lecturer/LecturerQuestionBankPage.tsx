@@ -563,19 +563,6 @@ export const LecturerQuestionBankPage: React.FC = () => {
                   <span className="tku-qbank-badge tku-qbank-badge--neutral">
                     {QUESTION_TYPE_LABELS[item.type]}
                   </span>
-                  <span className="tku-qbank-badge tku-qbank-badge--neutral">
-                    {item.isShared ? (
-                      <>
-                        <Globe size={11} />
-                        <span>Dùng chung</span>
-                      </>
-                    ) : (
-                      <>
-                        <Lock size={11} />
-                        <span>Riêng tư</span>
-                      </>
-                    )}
-                  </span>
                 </div>
 
                 {item.isOwner && (

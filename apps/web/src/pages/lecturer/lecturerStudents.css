@@ -12,21 +12,17 @@
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
-  animation: tkuStudentsFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont,
     'Segoe UI', Roboto, sans-serif;
   color: #0f172a;
 }
 
-@keyframes tkuStudentsFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.tku-monitoring-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  min-width: 0;
 }
 
 /* 1. Academic Header Banner */

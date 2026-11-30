@@ -80,22 +80,53 @@ export const NotificationDropdown: React.FC = () => {
     }
   }, [isAuthenticated]);
 
-  // 2. Kết nối SSE real-time nhận thông báo tức thì (+ fallback polling nhẹ khi mất kết nối)
+  const userId = user?.id ?? null;
+
+  // 2. Kết nối SSE real-time nhận thông báo tức thì (+ đồng bộ lại khi focus/mất heartbeat)
   useEffect(() => {
-    if (!isAuthenticated || !user) {
+    if (!isAuthenticated || !userId) {
       return;
     }
 
     let isMounted = true;
     let sseConnected = false;
+    let lastSseActivityAt = 0;
+    let lastSyncAt = 0;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let abortController: AbortController | null = null;
     let reconnectDelayMs = 2000;
+    let stoppedForAuth = false;
 
     const notifyNewArrival = (
       count: number,
-      preview?: { title: string; content: string },
+      preview?: {
+        id?: string;
+        title: string;
+        content: string;
+        targetUrl?: string;
+        createdAt?: string;
+      },
     ) => {
+      if (preview?.id) {
+        const incomingId = preview.id;
+        setNotifications((prev) => {
+          if (prev.length === 0 || prev.some((n) => n.id === incomingId)) {
+            return prev;
+          }
+          const newItem: NotificationItem = {
+            id: incomingId,
+            title: preview.title,
+            content: preview.content,
+            targetUrl: preview.targetUrl || '',
+            isRead: false,
+            createdAt: preview.createdAt || new Date().toISOString(),
+          };
+          return [newItem, ...prev];
+        });
+      } else if (isOpenRef.current) {
+        void loadNotifications();
+      }
+
       window.dispatchEvent(
         new CustomEvent('tku:new-notification', { detail: { count } }),
       );
@@ -104,58 +135,94 @@ export const NotificationDropdown: React.FC = () => {
       } else {
         toast.info('🔔 Bạn vừa nhận được thông báo mới!');
       }
-      if (isOpenRef.current) {
-        void loadNotifications();
+    };
+
+    const fetchLatestPreviewAndNotify = async (count: number) => {
+      let preview:
+        | {
+            id?: string;
+            title: string;
+            content: string;
+            targetUrl?: string;
+            createdAt?: string;
+          }
+        | undefined;
+      try {
+        const latestData = await notificationService.getNotifications(1);
+        const newest = latestData.notifications?.[0];
+        if (newest) {
+          preview = {
+            id: newest.id,
+            title: newest.title,
+            content: newest.content,
+            targetUrl: newest.targetUrl,
+            createdAt: newest.createdAt,
+          };
+        }
+      } catch {
+        // ignore preview error
+      }
+      if (isMounted) {
+        notifyNewArrival(count, preview);
       }
     };
 
-    const syncUnreadCountFallback = async () => {
-      if (document.hidden || sseConnected) return;
+    const syncUnreadCount = async (force = false) => {
+      if (document.hidden) return;
+      const now = Date.now();
+      if (!force && now - lastSyncAt < 2000) return;
+      if (force && now - lastSyncAt < 1200) return;
+      lastSyncAt = now;
+
       try {
         const count = await notificationService.getUnreadCount();
         if (!isMounted) return;
 
-        if (prevCountRef.current !== null && count > prevCountRef.current) {
-          let preview: { title: string; content: string } | undefined;
-          try {
-            const latestData = await notificationService.getNotifications(1);
-            const newest = latestData.notifications?.[0];
-            if (newest) {
-              preview = { title: newest.title, content: newest.content };
-            }
-          } catch {
-            // ignore preview error
-          }
-          notifyNewArrival(count, preview);
-        }
-
+        const prev = prevCountRef.current;
         prevCountRef.current = count;
         setUnreadCount(count);
+
+        if (prev !== null && count > prev) {
+          void fetchLatestPreviewAndNotify(count);
+        }
       } catch {
-        // Bỏ qua lỗi fallback ngầm
+        // Bỏ qua lỗi sync ngầm
       }
     };
 
     const connectSse = async () => {
-      if (!isMounted) return;
-      abortController = new AbortController();
-      let shouldStopReconnect = false;
+      if (!isMounted || stoppedForAuth) return;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      abortController?.abort();
+      const controller = new AbortController();
+      abortController = controller;
       try {
         await notificationService.subscribeToStream(
-          abortController.signal,
+          controller.signal,
           (streamEvent) => {
-            if (!isMounted) return;
+            if (!isMounted || abortController !== controller) return;
             reconnectDelayMs = 2000;
+            lastSseActivityAt = Date.now();
 
             if (streamEvent.type === 'ping') return;
 
             if (typeof streamEvent.unreadCount === 'number') {
               const nextCount = streamEvent.unreadCount;
+              const prev = prevCountRef.current;
               prevCountRef.current = nextCount;
               setUnreadCount(nextCount);
 
               if (streamEvent.type === 'notification') {
                 notifyNewArrival(nextCount, streamEvent.notification);
+              } else if (
+                streamEvent.type === 'unread_count' &&
+                prev !== null &&
+                nextCount > prev
+              ) {
+                void fetchLatestPreviewAndNotify(nextCount);
               }
             } else if (streamEvent.type === 'notification') {
               const nextCount = (prevCountRef.current ?? 0) + 1;
@@ -165,7 +232,11 @@ export const NotificationDropdown: React.FC = () => {
             }
           },
           (connected) => {
+            if (abortController !== controller) return;
             sseConnected = connected;
+            if (connected) {
+              lastSseActivityAt = Date.now();
+            }
           },
         );
       } catch (err: unknown) {
@@ -174,11 +245,16 @@ export const NotificationDropdown: React.FC = () => {
             ? Number((err as { status?: unknown }).status)
             : undefined;
         if (status === 401 || status === 403) {
-          shouldStopReconnect = true;
+          stoppedForAuth = true;
         }
       }
 
-      if (isMounted && !shouldStopReconnect && !abortController.signal.aborted) {
+      if (
+        isMounted &&
+        !stoppedForAuth &&
+        abortController === controller &&
+        !controller.signal.aborted
+      ) {
         reconnectTimer = setTimeout(() => {
           reconnectDelayMs = Math.min(30_000, reconnectDelayMs * 2);
           void connectSse();
@@ -186,18 +262,55 @@ export const NotificationDropdown: React.FC = () => {
       }
     };
 
+    // Khởi chạy đồng bộ tức thì và mở luồng SSE
+    void syncUnreadCount(true);
     void connectSse();
-    const fallbackInterval = setInterval(() => {
-      void syncUnreadCountFallback();
-    }, 30_000);
+
+    const watchdogInterval = setInterval(() => {
+      if (document.hidden) return;
+      const heartbeatExpired =
+        sseConnected &&
+        lastSseActivityAt > 0 &&
+        Date.now() - lastSseActivityAt > 45_000;
+
+      if (heartbeatExpired) {
+        sseConnected = false;
+        abortController?.abort();
+        reconnectDelayMs = 2000;
+        void syncUnreadCount(true);
+        void connectSse();
+        return;
+      }
+
+      if (!sseConnected) {
+        void syncUnreadCount(false);
+      }
+    }, 15_000);
 
     const handleFocusOrVisible = () => {
-      if (!document.hidden && !sseConnected) {
-        void syncUnreadCountFallback();
+      if (document.hidden) return;
+      // Luôn đồng bộ lại số chưa đọc khi quay lại tab để tránh lỡ thông báo lúc SSE ngủ/nghẽn
+      void syncUnreadCount(true);
+      const stale =
+        !sseConnected ||
+        (lastSseActivityAt > 0 && Date.now() - lastSseActivityAt > 35_000);
+      if (stale && !stoppedForAuth) {
+        abortController?.abort();
+        reconnectDelayMs = 2000;
+        void connectSse();
       }
     };
     window.addEventListener('focus', handleFocusOrVisible);
     document.addEventListener('visibilitychange', handleFocusOrVisible);
+
+    const handleAuthRefreshed = () => {
+      stoppedForAuth = false;
+      reconnectDelayMs = 2000;
+      abortController?.abort();
+      void syncUnreadCount(true);
+      void connectSse();
+    };
+    window.addEventListener('tku:auth-refreshed', handleAuthRefreshed);
 
     const handleNotifRead = (e: Event) => {
       const customEvent = e as CustomEvent<{ count?: number }>;
@@ -219,12 +332,13 @@ export const NotificationDropdown: React.FC = () => {
       isMounted = false;
       abortController?.abort();
       if (reconnectTimer) clearTimeout(reconnectTimer);
-      clearInterval(fallbackInterval);
+      clearInterval(watchdogInterval);
       window.removeEventListener('focus', handleFocusOrVisible);
       document.removeEventListener('visibilitychange', handleFocusOrVisible);
+      window.removeEventListener('tku:auth-refreshed', handleAuthRefreshed);
       window.removeEventListener('tku:notification-read', handleNotifRead);
     };
-  }, [isAuthenticated, user, loadNotifications]);
+  }, [isAuthenticated, userId, loadNotifications]);
 
   const handleToggle = () => {
     if (!isAuthenticated) {
