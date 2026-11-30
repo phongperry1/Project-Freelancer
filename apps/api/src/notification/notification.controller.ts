@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Header,
   Patch,
   Param,
   Query,
@@ -51,6 +52,8 @@ export class NotificationController {
   }
 
   @Sse('stream')
+  @Header('Cache-Control', 'no-cache, no-transform')
+  @Header('X-Accel-Buffering', 'no')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Kết nối luồng thông báo real-time SSE' })
   streamNotifications(@CurrentUser('id') userId: string): Observable<MessageEvent> {

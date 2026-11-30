@@ -175,11 +175,11 @@ export class LecturerController {
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Lưu ghi chú theo dõi tiến độ cá nhân của giảng viên cho học sinh',
+    summary: 'Lưu nhận xét & đánh giá học tập của giảng viên và gửi thông báo tới học sinh',
   })
   async saveStudentProgressNote(
     @Param('studentId') studentId: string,
-    @Body() body: { courseId: string; note: string },
+    @Body() body: { courseId: string; note: string; noteId?: string },
     @CurrentUser() user: RequestUser,
   ) {
     if (!body?.courseId) {
@@ -190,6 +190,31 @@ export class LecturerController {
       studentId,
       body.courseId,
       body?.note ?? '',
+      user.role,
+      body?.noteId,
+    );
+  }
+
+  @Delete('students/:studentId/progress-note/:noteId')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Xóa một nhận xét đánh giá học sinh trong khóa học',
+  })
+  async deleteStudentProgressNote(
+    @Param('studentId') studentId: string,
+    @Param('noteId') noteId: string,
+    @Query('courseId') courseId: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    if (!courseId) {
+      throw new BadRequestException('Vui lòng cung cấp mã khóa học (courseId).');
+    }
+    return this.lecturerService.deleteStudentProgressNote(
+      user.id,
+      studentId,
+      courseId,
+      noteId,
       user.role,
     );
   }

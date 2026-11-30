@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import {
   Injectable,
   NotFoundException,
@@ -15,6 +15,12 @@ import {
 } from '../generated/prisma/enums.js';
 import { LESSON_ATTACHMENTS_QUERY } from '../common/lesson-attachment.constants.js';
 import { NotificationService } from '../notification/notification.service.js';
+import {
+  formatTeacherEvaluationsPlainText,
+  parseTeacherEvaluations,
+  serializeTeacherEvaluations,
+  type TeacherEvaluationItem,
+} from '../common/teacher-evaluations.util.js';
 
 export interface AssessmentAssignSettings {
   targetType: 'ALL' | 'CUSTOM';
@@ -267,6 +273,7 @@ export interface StudentProgressDetailResponse {
   chapters: ChapterProgressItem[];
   assessments: AssessmentProgressItem[];
   teacherNote: string;
+  teacherEvaluations: TeacherEvaluationItem[];
 }
 
 export type QuestionDifficultyLevel =
@@ -1217,6 +1224,13 @@ export class LecturerService {
             title: true,
             description: true,
             thumbnailUrl: true,
+            teacher: {
+              select: {
+                id: true,
+                fullName: true,
+                avatarUrl: true,
+              },
+            },
           },
         }),
         this.prisma.user.findUnique({
@@ -1418,7 +1432,12 @@ export class LecturerService {
       },
       chapters: chapterList,
       assessments: assessmentList,
-      teacherNote: enrollment?.teacherNote || '',
+      teacherNote: formatTeacherEvaluationsPlainText(enrollment?.teacherNote),
+      teacherEvaluations: parseTeacherEvaluations(
+        enrollment?.teacherNote,
+        course.teacher,
+        enrollment?.enrolledAt,
+      ),
     };
   }
 
@@ -1428,46 +1447,240 @@ export class LecturerService {
     courseId: string,
     note: string,
     role?: string,
-  ): Promise<{ success: boolean; teacherNote: string }> {
+    noteId?: string,
+  ): Promise<{
+    success: boolean;
+    teacherNote: string;
+    teacherEvaluations: TeacherEvaluationItem[];
+  }> {
     if (!studentId?.trim() || !courseId?.trim()) {
       throw new BadRequestException('Thiếu thông tin học sinh hoặc khóa học.');
     }
 
-    const course = await this.prisma.course.findUnique({
-      where: { id: courseId },
-      select: { id: true, teacherId: true },
-    });
+    const trimmedNote = (note || '').trim();
+    if (!trimmedNote) {
+      throw new BadRequestException('Vui lòng nhập nội dung nhận xét cho học sinh.');
+    }
+
+    const { course, actor, existingItems } =
+      await this.loadStudentEvaluationContext(
+        userId,
+        studentId,
+        courseId,
+        role,
+        'Bạn không có quyền gửi nhận xét học sinh trong khóa học này.',
+      );
+
+    const nowIso = new Date().toISOString();
+    const isEdit = Boolean(noteId && existingItems.some((item) => item.id === noteId));
+    const updatedItems =
+      isEdit && noteId
+        ? existingItems.map((item) =>
+            item.id === noteId
+              ? {
+                  ...item,
+                  content: trimmedNote,
+                  updatedAt: nowIso,
+                  teacher: actor,
+                }
+              : item,
+          )
+        : [
+            {
+              id: randomUUID(),
+              content: trimmedNote,
+              createdAt: nowIso,
+              teacher: actor,
+            },
+            ...existingItems,
+          ];
+
+    const teacherNote = await this.persistStudentEvaluations(
+      courseId,
+      studentId,
+      updatedItems,
+    );
+
+    const shortSnippet =
+      trimmedNote.length > 90
+        ? `${trimmedNote.slice(0, 90)}...`
+        : trimmedNote;
+
+    await this.notifyStudentEvaluationChange(
+      studentId,
+      courseId,
+      isEdit
+        ? 'Cập nhật nhận xét học tập từ giảng viên'
+        : 'Nhận xét học tập từ giảng viên',
+      isEdit
+        ? `Giảng viên ${actor.fullName} đã cập nhật nhận xét học tập của bạn trong khóa "${course.title}": "${shortSnippet}"`
+        : `Giảng viên ${actor.fullName} đã gửi đánh giá học tập cho bạn trong khóa "${course.title}": "${shortSnippet}"`,
+    );
+
+    return {
+      success: true,
+      teacherNote,
+      teacherEvaluations: updatedItems,
+    };
+  }
+
+  async deleteStudentProgressNote(
+    userId: string,
+    studentId: string,
+    courseId: string,
+    noteId: string,
+    role?: string,
+  ): Promise<{
+    success: boolean;
+    teacherNote: string;
+    teacherEvaluations: TeacherEvaluationItem[];
+  }> {
+    if (!studentId?.trim() || !courseId?.trim() || !noteId?.trim()) {
+      throw new BadRequestException('Thiếu thông tin nhận xét cần xóa.');
+    }
+
+    const { course, actor, existingItems } =
+      await this.loadStudentEvaluationContext(
+        userId,
+        studentId,
+        courseId,
+        role,
+        'Bạn không có quyền xóa nhận xét học sinh trong khóa học này.',
+      );
+
+    const deletedItem = existingItems.find((item) => item.id === noteId);
+    const updatedItems = existingItems.filter((item) => item.id !== noteId);
+    const teacherNote = await this.persistStudentEvaluations(
+      courseId,
+      studentId,
+      updatedItems,
+    );
+
+    if (deletedItem) {
+      const contentMessage =
+        updatedItems.length > 0
+          ? `Giảng viên ${actor.fullName} đã gỡ một nhận xét trong khóa "${course.title}". Hiện còn ${updatedItems.length} nhận xét mới nhất, bấm để cập nhật.`
+          : `Giảng viên ${actor.fullName} đã gỡ nhận xét trước đó trong khóa "${course.title}". Bấm để xem trạng thái nhận xét mới nhất.`;
+
+      await this.notifyStudentEvaluationChange(
+        studentId,
+        courseId,
+        'Cập nhật nhận xét học tập từ giảng viên',
+        contentMessage,
+      );
+    }
+
+    return {
+      success: true,
+      teacherNote,
+      teacherEvaluations: updatedItems,
+    };
+  }
+
+  private async loadStudentEvaluationContext(
+    userId: string,
+    studentId: string,
+    courseId: string,
+    role: string | undefined,
+    forbiddenMessage: string,
+  ): Promise<{
+    course: {
+      id: string;
+      title: string;
+      teacherId: string;
+      teacher: { id: string; fullName: string; avatarUrl: string | null };
+    };
+    actor: { id: string; fullName: string; avatarUrl: string | null };
+    existingItems: TeacherEvaluationItem[];
+  }> {
+    const [course, actorUser, enrollment] = await Promise.all([
+      this.prisma.course.findUnique({
+        where: { id: courseId },
+        select: {
+          id: true,
+          title: true,
+          teacherId: true,
+          teacher: {
+            select: {
+              id: true,
+              fullName: true,
+              avatarUrl: true,
+            },
+          },
+        },
+      }),
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          fullName: true,
+          avatarUrl: true,
+        },
+      }),
+      this.prisma.courseEnrollment.findUnique({
+        where: {
+          courseId_studentId: { courseId, studentId },
+        },
+        select: {
+          courseId: true,
+          teacherNote: true,
+          enrolledAt: true,
+        },
+      }),
+    ]);
+
     if (!course) {
       throw new NotFoundException('Không tìm thấy khóa học.');
     }
     if (role !== 'ADMIN' && course.teacherId !== userId) {
-      throw new ForbiddenException(
-        'Bạn không có quyền ghi chú học sinh trong khóa học này.',
-      );
+      throw new ForbiddenException(forbiddenMessage);
     }
-
-    const enrollment = await this.prisma.courseEnrollment.findUnique({
-      where: {
-        courseId_studentId: { courseId, studentId },
-      },
-      select: { courseId: true },
-    });
     if (!enrollment) {
       throw new NotFoundException('Học sinh chưa ghi danh khóa học này.');
     }
 
-    const trimmedNote = (note || '').trim();
+    return {
+      course,
+      actor: actorUser ?? course.teacher,
+      existingItems: parseTeacherEvaluations(
+        enrollment.teacherNote,
+        course.teacher,
+        enrollment.enrolledAt,
+      ),
+    };
+  }
+
+  private async persistStudentEvaluations(
+    courseId: string,
+    studentId: string,
+    items: TeacherEvaluationItem[],
+  ): Promise<string> {
+    const serialized = serializeTeacherEvaluations(items);
     await this.prisma.courseEnrollment.update({
       where: {
         courseId_studentId: { courseId, studentId },
       },
-      data: { teacherNote: trimmedNote || null },
+      data: { teacherNote: serialized },
     });
+    return formatTeacherEvaluationsPlainText(serialized);
+  }
 
-    return {
-      success: true,
-      teacherNote: trimmedNote,
-    };
+  private async notifyStudentEvaluationChange(
+    studentId: string,
+    courseId: string,
+    title: string,
+    content: string,
+  ): Promise<void> {
+    try {
+      await this.notificationService.createNotification({
+        userId: studentId,
+        title,
+        content,
+        targetUrl: `/courses/${courseId}?focus=teacher-evaluations`,
+      });
+    } catch {
+      // Bỏ qua lỗi gửi thông báo để không làm gián đoạn thao tác của giảng viên
+    }
   }
 
   private getInitials(fullName?: string | null): string {
@@ -4408,7 +4621,7 @@ export class LecturerService {
         submittedCount,
         averageScore,
         learningStatusText,
-        teacherNote: enr.teacherNote || '',
+        teacherNote: formatTeacherEvaluationsPlainText(enr.teacherNote),
         scores,
       };
     });
