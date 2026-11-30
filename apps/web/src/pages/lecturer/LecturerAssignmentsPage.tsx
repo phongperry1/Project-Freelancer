@@ -502,28 +502,18 @@ export const LecturerAssignmentsPage: React.FC = () => {
                             : 'tku-badge-status--draft'
                         }`}
                       >
-                        {asg.status === 'ASSIGNED' && 'Đang mở'}
-                        {asg.status === 'DRAFT' && 'Bản nháp'}
-                        {asg.status === 'CLOSED' && 'Đã đóng'}
+                        {asg.statusText ||
+                          (asg.status === 'ASSIGNED'
+                            ? 'Đang mở'
+                            : asg.status === 'CLOSED'
+                            ? 'Đã đóng'
+                            : 'Bản nháp')}
                       </span>
                     </td>
 
                     <td className="tku-asg-td-actions">
                       <div className="tku-asg-row-actions">
-                        {/* Xem kết quả & thống kê */}
-                        <button
-                          type="button"
-                          className="tku-row-btn tku-row-btn--results"
-                          title="Xem kết quả làm bài & thống kê phổ điểm"
-                          onClick={() =>
-                            navigate(`/lecturer/results?assessmentId=${asg.id}`)
-                          }
-                        >
-                          <BarChart3 size={14} />
-                          <span>Thống kê kết quả</span>
-                        </button>
-
-                        {/* Quy trình biên soạn & thiết lập đề thi 3 bước (chỉ hiển thị khi chưa mở / bản nháp) */}
+                        {/* Quy trình biên soạn & thiết lập đề thi 3 bước (cho bài chưa mở / bản nháp / đã đóng) */}
                         {asg.status !== 'ASSIGNED' && (
                           <button
                             type="button"
@@ -538,12 +528,13 @@ export const LecturerAssignmentsPage: React.FC = () => {
                           </button>
                         )}
 
-                        {/* Gửi thông báo / Nhắc nhở học sinh làm bài (cho bài tập đã giao) */}
+                        {/* Gửi thông báo / Nhắc nhở học sinh làm bài (cho bài tập đang mở) */}
                         {asg.status === 'ASSIGNED' && (
                           <button
                             type="button"
                             className="tku-row-btn-icon tku-row-btn-icon--notify"
                             title="Gửi thông báo / Nhắc nhở học sinh vào làm bài"
+                            aria-label="Gửi thông báo nhắc nhở học sinh"
                             onClick={() => handleNotifyStudents(asg)}
                             disabled={isNotifyingId === asg.id}
                           >
@@ -555,11 +546,25 @@ export const LecturerAssignmentsPage: React.FC = () => {
                           </button>
                         )}
 
+                        {/* Xem kết quả & thống kê */}
+                        <button
+                          type="button"
+                          className="tku-row-btn tku-row-btn--results"
+                          title="Xem kết quả làm bài & thống kê phổ điểm"
+                          onClick={() =>
+                            navigate(`/lecturer/results?assessmentId=${asg.id}`)
+                          }
+                        >
+                          <BarChart3 size={14} />
+                          <span>Thống kê kết quả</span>
+                        </button>
+
                         {/* Chỉnh sửa thông tin cơ bản: Tên, khóa học, loại đề, thời lượng */}
                         <button
                           type="button"
-                          className="tku-row-btn-icon"
+                          className="tku-row-btn-icon tku-row-btn-icon--edit"
                           title="Chỉnh sửa thông tin bài tập (Tên, Loại bài, Thời lượng...)"
+                          aria-label="Chỉnh sửa thông tin bài tập"
                           onClick={() =>
                             navigate(`/lecturer/assignments/${asg.id}/edit`)
                           }
@@ -572,6 +577,7 @@ export const LecturerAssignmentsPage: React.FC = () => {
                           type="button"
                           className="tku-row-btn-icon tku-row-btn-icon--danger"
                           title="Xóa bài tập này"
+                          aria-label="Xóa bài tập này"
                           onClick={() => setDeleteTargetId(asg.id)}
                         >
                           <Trash2 size={15} />

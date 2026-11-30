@@ -26,6 +26,7 @@ const API_BASE_URL =
   import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
 
 const SESSION_FLAG_KEY = 'tku_has_session';
+const LAST_REFRESH_AT_KEY = 'tku_auth_last_refresh_at';
 const DEVICE_ID_STORAGE_KEY = 'tku_device_id';
 const AUTH_SYNC_CHANNEL = 'tku_auth_sync';
 const LEGACY_STORAGE_KEYS = [
@@ -44,12 +45,17 @@ let memoryAccessToken: string | null = null;
 let memoryUser: User | null = null;
 let lastSyncedAt = 0;
 
+const delay = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
 const wipeLocalAuthState = (): void => {
   memoryAccessToken = null;
   memoryUser = null;
+  lastSyncedAt = 0;
 
   if (typeof window !== 'undefined') {
     localStorage.removeItem(SESSION_FLAG_KEY);
+    localStorage.removeItem(LAST_REFRESH_AT_KEY);
 
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
@@ -130,8 +136,10 @@ const handleAuthSession = (data: AuthResponse): void => {
   if (data.user) {
     memoryUser = data.user;
   }
+  lastSyncedAt = Date.now();
   if (typeof window !== 'undefined') {
     localStorage.setItem(SESSION_FLAG_KEY, '1');
+    localStorage.setItem(LAST_REFRESH_AT_KEY, String(lastSyncedAt));
 
     if (data.accessToken) {
       window.dispatchEvent(new CustomEvent('tku:auth-refreshed', { detail: data }));
@@ -404,31 +412,60 @@ export const authService = {
         };
       }
 
-      try {
-        const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          credentials: 'include',
-          body: JSON.stringify({}),
-        });
+      if (typeof window !== 'undefined') {
+        const externalRefreshAt = Number(
+          localStorage.getItem(LAST_REFRESH_AT_KEY) || '0',
+        );
+        if (externalRefreshAt >= startedAt) {
+          // Allow queued BroadcastChannel AUTH_SYNC message from the winning tab to flush
+          await delay(40);
+          if (lastSyncedAt >= startedAt && memoryAccessToken && memoryUser) {
+            return {
+              accessToken: memoryAccessToken,
+              user: memoryUser,
+            };
+          }
+        }
+      }
 
-        if (!response.ok) {
+      const maxAttempts = 3;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            credentials: 'include',
+            body: JSON.stringify({}),
+          });
+
+          if (response.ok) {
+            const data: AuthResponse = await response.json();
+            if (data.accessToken && data.user) {
+              handleAuthSession(data);
+            }
+            return data;
+          }
+
           if (response.status === 401 || response.status === 403) {
             this.clearLocalAuthState();
+            return null;
           }
-          return null;
+
+          if (response.status < 500) {
+            return null;
+          }
+        } catch {
+          // Transient network error — fall through to retry backoff
         }
 
-        const data: AuthResponse = await response.json();
-        if (data.accessToken && data.user) {
-          handleAuthSession(data);
+        if (attempt >= maxAttempts) {
+          return null;
         }
-        return data;
-      } catch {
-        return null;
+        await delay(attempt * 500);
       }
+      return null;
     }).finally(() => {
       activeRefreshPromise = null;
     });

@@ -28,6 +28,7 @@ export interface AssessmentAssignSettings {
   showSolution: 'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER';
   maxAttempts: number;
   enableAntiCheat?: boolean;
+  isPublished?: boolean;
 }
 
 export interface AssessmentOptionItem {
@@ -468,6 +469,9 @@ export class LecturerService {
       maxAttempts,
       enableAntiCheat:
         typeof obj.enableAntiCheat === 'boolean' ? obj.enableAntiCheat : false,
+      ...(typeof obj.isPublished === 'boolean'
+        ? { isPublished: obj.isPublished }
+        : {}),
     };
   }
 
@@ -1466,33 +1470,196 @@ export class LecturerService {
     };
   }
 
+  private getInitials(fullName?: string | null): string {
+    const parts = (fullName || '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    if (parts.length === 0) return 'HS';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+
   async getDashboardData(userId: string, role?: string) {
     const assigned = await this.getAssignedCourses(userId, role);
+    const courseIds = assigned.courses.map((c) => c.id);
+    const symbolPalette = ['blue', 'purple', 'teal'] as const;
+
+    if (courseIds.length === 0) {
+      return {
+        stats: {
+          totalCourses: 0,
+          publishedCourses: 0,
+          draftCourses: 0,
+          totalStudents: 0,
+          newStudentsThisMonth: 0,
+          pendingGrading: 0,
+          essayCount: 0,
+          quizCount: 0,
+          averageProgress: 0,
+          progressChange: 0,
+        },
+        courses: [],
+        activities: [],
+        submissions: [],
+        tasks: [],
+      };
+    }
+
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const [enrollments, completedLessonRows, ungradedSubmissions] =
+      await Promise.all([
+        this.prisma.courseEnrollment.findMany({
+          where: { courseId: { in: courseIds } },
+          select: {
+            courseId: true,
+            studentId: true,
+            progressPercent: true,
+            enrolledAt: true,
+          },
+        }),
+        this.prisma.lessonProgress.findMany({
+          where: {
+            isCompleted: true,
+            lesson: {
+              chapter: { courseId: { in: courseIds } },
+            },
+          },
+          select: {
+            studentId: true,
+            lesson: {
+              select: {
+                chapter: { select: { courseId: true } },
+              },
+            },
+          },
+        }),
+        this.prisma.assessmentSubmission.findMany({
+          where: {
+            submittedAt: { not: null },
+            score: null,
+            assessment: {
+              courseId: { in: courseIds },
+            },
+          },
+          select: {
+            id: true,
+            submittedAt: true,
+            student: { select: { fullName: true } },
+            assessment: {
+              select: {
+                title: true,
+                questions: { select: { type: true } },
+              },
+            },
+          },
+          orderBy: { submittedAt: 'desc' },
+        }),
+      ]);
+
+    const lessonCountByCourse = new Map<string, number>();
+    for (const c of assigned.courses) {
+      lessonCountByCourse.set(c.id, c.lessonCount || 0);
+    }
+
+    const completedByStudentCourse = new Map<string, number>();
+    for (const row of completedLessonRows) {
+      const cId = row.lesson?.chapter?.courseId;
+      if (!cId) continue;
+      const key = `${row.studentId}:${cId}`;
+      completedByStudentCourse.set(key, (completedByStudentCourse.get(key) || 0) + 1);
+    }
+
+    const progressSumByCourse = new Map<string, number>();
+    const progressCountByCourse = new Map<string, number>();
+    let totalProgressSum = 0;
+    const newStudentsThisMonthSet = new Set<string>();
+
+    for (const enr of enrollments) {
+      const totalLessons = lessonCountByCourse.get(enr.courseId) || 0;
+      const completedCount =
+        completedByStudentCourse.get(`${enr.studentId}:${enr.courseId}`) || 0;
+      const computedProgress =
+        totalLessons > 0
+          ? Math.min(100, Math.round((completedCount / totalLessons) * 100))
+          : 0;
+      const effectiveProgress = Math.min(
+        100,
+        Math.max(0, Math.max(computedProgress, enr.progressPercent || 0)),
+      );
+
+      totalProgressSum += effectiveProgress;
+      progressSumByCourse.set(
+        enr.courseId,
+        (progressSumByCourse.get(enr.courseId) || 0) + effectiveProgress,
+      );
+      progressCountByCourse.set(
+        enr.courseId,
+        (progressCountByCourse.get(enr.courseId) || 0) + 1,
+      );
+
+      if (enr.enrolledAt >= startOfMonth) {
+        newStudentsThisMonthSet.add(enr.studentId);
+      }
+    }
+
+    const averageProgress =
+      enrollments.length > 0
+        ? Math.round(totalProgressSum / enrollments.length)
+        : 0;
+
+    let essayCount = 0;
+    let quizCount = 0;
+    for (const sub of ungradedSubmissions) {
+      const hasEssay = sub.assessment.questions.some(
+        (q) => q.type === QuestionType.TEXT,
+      );
+      if (hasEssay) {
+        essayCount += 1;
+      } else {
+        quizCount += 1;
+      }
+    }
+
     return {
       stats: {
         totalCourses: assigned.stats.totalCourses,
         publishedCourses: assigned.stats.activeCourses,
         draftCourses: assigned.stats.hiddenCourses,
         totalStudents: assigned.stats.totalStudents,
-        newStudentsThisMonth: 0,
-        pendingGrading: 0,
-        essayCount: 0,
-        quizCount: 0,
-        averageProgress: 0,
+        newStudentsThisMonth: newStudentsThisMonthSet.size,
+        pendingGrading: ungradedSubmissions.length,
+        essayCount,
+        quizCount,
+        averageProgress,
         progressChange: 0,
       },
-      courses: assigned.courses.slice(0, 5).map((c) => ({
-        id: c.id,
-        title: c.title,
-        symbol: c.title.charAt(0).toUpperCase() || '∑',
-        symbolType: 'blue' as const,
-        studentsCount: c.studentCount,
-        chaptersCount: c.chapterCount,
-        updatedAt: c.updatedAt,
-        progressPercent: 0,
-      })),
+      courses: assigned.courses.slice(0, 5).map((c, idx) => {
+        const count = progressCountByCourse.get(c.id) || 0;
+        const sum = progressSumByCourse.get(c.id) || 0;
+        return {
+          id: c.id,
+          title: c.title,
+          symbol: c.title.charAt(0).toUpperCase() || '∑',
+          symbolType: symbolPalette[idx % symbolPalette.length],
+          studentsCount: c.studentCount,
+          chaptersCount: c.chapterCount,
+          updatedAt: c.updatedAt,
+          progressPercent: count > 0 ? Math.round(sum / count) : 0,
+        };
+      }),
       activities: [],
-      submissions: [],
+      submissions: ungradedSubmissions.slice(0, 5).map((sub) => ({
+        id: sub.id,
+        studentName: sub.student.fullName || 'Học viên',
+        studentInitials: this.getInitials(sub.student.fullName),
+        examTitle: sub.assessment.title,
+        submittedAt: sub.submittedAt ? this.formatDate(sub.submittedAt) : '',
+        status: 'pending' as const,
+        statusText: 'Chờ chấm điểm',
+      })),
       tasks: [],
     };
   }
@@ -1714,12 +1881,43 @@ export class LecturerService {
   // ASSESSMENTS & ASSIGNMENTS METHODS (DATABASE BACKED)
   // ============================================================
 
-  private computeAssessmentStatus(
-    startDate?: Date | null,
-    dueDate?: Date | null,
-  ): { status: 'DRAFT' | 'ASSIGNED' | 'CLOSED'; statusText: string } {
+  private isAssessmentPublished(
+    startDate?: Date | string | null,
+    dueDate?: Date | string | null,
+    rawSettings?: unknown,
+  ): boolean {
+    const settings = this.normalizeAssignSettings(rawSettings);
+    if (settings?.isPublished === false) {
+      return false;
+    }
+    return Boolean(dueDate || startDate || settings);
+  }
+
+  private computeAssessmentStatus(params: {
+    startDate?: Date | null;
+    dueDate?: Date | null;
+    assignSettings?: AssessmentAssignSettings | null;
+    submittedCount?: number;
+    attemptDraftsCount?: number;
+  }): { status: 'DRAFT' | 'ASSIGNED' | 'CLOSED'; statusText: string } {
+    const {
+      startDate,
+      dueDate,
+      assignSettings,
+      submittedCount = 0,
+      attemptDraftsCount = 0,
+    } = params;
     const now = new Date();
-    if (!startDate && !dueDate) {
+    const hasStudentActivity = submittedCount > 0 || attemptDraftsCount > 0;
+    const hasSchedule = Boolean(startDate || dueDate);
+    const isExplicitlyPublished = assignSettings?.isPublished === true;
+    const isExplicitlyDraft = assignSettings?.isPublished === false;
+
+    // Chỉ coi là bản nháp khi chưa công bố và chưa có học sinh nào nộp/làm bài
+    if (
+      !hasStudentActivity &&
+      (isExplicitlyDraft || (!hasSchedule && !isExplicitlyPublished))
+    ) {
       return { status: 'DRAFT', statusText: 'Bản nháp' };
     }
     if (dueDate && now > dueDate) {
@@ -1769,23 +1967,25 @@ export class LecturerService {
           select: { id: true, score: true },
         },
         _count: {
-          select: { submissions: true },
+          select: { submissions: true, attemptDrafts: true },
         },
       },
       orderBy: { updatedAt: 'desc' },
     });
 
     return assessments.map((a) => {
-      const { status, statusText } = this.computeAssessmentStatus(
-        a.startDate,
-        a.dueDate,
-      );
+      const assignSettings = this.normalizeAssignSettings(a.assignSettings);
+      const { status, statusText } = this.computeAssessmentStatus({
+        startDate: a.startDate,
+        dueDate: a.dueDate,
+        assignSettings,
+        submittedCount: a._count.submissions,
+        attemptDraftsCount: a._count.attemptDrafts,
+      });
       const totalScore =
         Math.round(
           a.questions.reduce((sum, q) => sum + (q.score || 0), 0) * 100,
         ) / 100;
-
-      const assignSettings = this.normalizeAssignSettings(a.assignSettings);
 
       return {
         id: a.id,
@@ -1847,7 +2047,7 @@ export class LecturerService {
           },
         },
         _count: {
-          select: { submissions: true },
+          select: { submissions: true, attemptDrafts: true },
         },
       },
     });
@@ -1860,16 +2060,18 @@ export class LecturerService {
       throw new ForbiddenException('Bạn không có quyền xem bài tập này.');
     }
 
-    const { status, statusText } = this.computeAssessmentStatus(
-      a.startDate,
-      a.dueDate,
-    );
+    const assignSettings = this.normalizeAssignSettings(a.assignSettings);
+    const { status, statusText } = this.computeAssessmentStatus({
+      startDate: a.startDate,
+      dueDate: a.dueDate,
+      assignSettings,
+      submittedCount: a._count.submissions,
+      attemptDraftsCount: a._count.attemptDrafts,
+    });
     const totalScore =
       Math.round(
         a.questions.reduce((sum, q) => sum + (q.score || 0), 0) * 100,
       ) / 100;
-
-    const assignSettings = this.normalizeAssignSettings(a.assignSettings);
 
     return {
       id: a.id,
@@ -1988,6 +2190,9 @@ export class LecturerService {
           },
           orderBy: { submittedAt: 'desc' },
         },
+        _count: {
+          select: { attemptDrafts: true },
+        },
       },
     });
 
@@ -1999,11 +2204,14 @@ export class LecturerService {
       throw new ForbiddenException('Bạn không có quyền xem bài tập này.');
     }
 
-    const { status, statusText } = this.computeAssessmentStatus(
-      a.startDate,
-      a.dueDate,
-    );
     const assignSettings = this.normalizeAssignSettings(a.assignSettings);
+    const { status, statusText } = this.computeAssessmentStatus({
+      startDate: a.startDate,
+      dueDate: a.dueDate,
+      assignSettings,
+      submittedCount: a.submissions.length,
+      attemptDraftsCount: a._count.attemptDrafts,
+    });
     const rawTotalScore =
       Math.round(
         a.questions.reduce((sum, q) => sum + (q.score > 0 ? q.score : 1), 0) * 100,
@@ -2485,8 +2693,10 @@ export class LecturerService {
       },
     });
 
-    const hasPublishSchedule = Boolean(
-      data.dueDate || data.startDate || data.assignSettings,
+    const hasPublishSchedule = this.isAssessmentPublished(
+      data.startDate,
+      data.dueDate,
+      data.assignSettings,
     );
     const shouldNotify =
       data.notifyStudents === true ||
@@ -2722,8 +2932,10 @@ export class LecturerService {
       }
     });
 
-    const wasPublished = Boolean(
-      existing.dueDate || existing.startDate || existing.assignSettings,
+    const wasPublished = this.isAssessmentPublished(
+      existing.startDate,
+      existing.dueDate,
+      existing.assignSettings,
     );
     const nextStartDate =
       data.startDate !== undefined ? data.startDate : existing.startDate;
@@ -2733,8 +2945,10 @@ export class LecturerService {
       data.assignSettings !== undefined
         ? data.assignSettings
         : existing.assignSettings;
-    const isNowPublished = Boolean(
-      nextStartDate || nextDueDate || nextAssignSettings,
+    const isNowPublished = this.isAssessmentPublished(
+      nextStartDate,
+      nextDueDate,
+      nextAssignSettings,
     );
     const shouldNotify =
       data.notifyStudents === true ||

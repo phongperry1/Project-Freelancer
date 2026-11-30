@@ -1,44 +1,153 @@
 .tku-fb-page {
+  padding: 28px 36px 48px 36px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
+  max-width: 1600px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, sans-serif;
+  animation: tkuFbFadeIn 0.2s ease-out;
 }
 
-.tku-fb-header {
+@keyframes tkuFbFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tku-fb-banner {
+  background: linear-gradient(135deg, #1d68f2 0%, #1558d6 100%);
+  border-radius: 16px;
+  padding: 28px 32px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(29, 104, 242, 0.16);
+  position: relative;
+  overflow: hidden;
+  gap: 24px;
 }
 
-.tku-fb-title {
+.tku-fb-banner::after {
+  content: '';
+  position: absolute;
+  top: -60px;
+  right: -40px;
+  width: 240px;
+  height: 240px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, transparent 70%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.tku-fb-banner__content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 820px;
+  position: relative;
+  z-index: 1;
+}
+
+.tku-fb-banner__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  width: fit-content;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.tku-fb-banner__title {
   margin: 0;
   font-size: 24px;
   font-weight: 800;
-  color: #0f172a;
+  letter-spacing: -0.02em;
+  color: #ffffff;
 }
 
-.tku-fb-subtitle {
-  margin: 6px 0 0;
+.tku-fb-banner__desc {
+  margin: 0;
   font-size: 14px;
-  color: #64748b;
+  color: #e0e7ff;
+  line-height: 1.55;
+  font-weight: 500;
 }
 
 .tku-fb-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 18px;
 }
 
 .tku-fb-stat-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #eef2f6;
   border-radius: 14px;
-  padding: 16px;
+  padding: 20px 22px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tku-fb-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.05);
+}
+
+.tku-fb-stat-card__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-fb-stat-card__icon--blue {
+  background: #eff6ff;
+  color: #1d68f2;
+}
+
+.tku-fb-stat-card__icon--emerald {
+  background: #ecfdf5;
+  color: #10b981;
+}
+
+.tku-fb-stat-card__icon--amber {
+  background: #fffbeb;
+  color: #f59e0b;
+}
+
+.tku-fb-stat-card__icon--indigo {
+  background: #f5f3ff;
+  color: #6366f1;
+}
+
+.tku-fb-stat-card__info {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
+  min-width: 0;
 }
 
 .tku-fb-stat-card__label {
@@ -51,41 +160,55 @@
   font-size: 24px;
   font-weight: 800;
   color: #0f172a;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .tku-fb-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 12px 16px;
 }
 
 .tku-fb-tabs {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
+  background: #f1f5f9;
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
 }
 
 .tku-fb-tab {
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #475569;
+  border: none;
+  background: transparent;
+  color: #64748b;
   font-size: 13px;
   font-weight: 600;
-  padding: 7px 14px;
-  border-radius: 10px;
+  padding: 8px 15px;
+  border-radius: 9px;
   cursor: pointer;
+  outline: none;
+  transition: color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tku-fb-tab:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.tku-fb-tab:hover {
+  color: #0f172a;
 }
 
 .tku-fb-tab.is-active {
-  background: #1d68f2;
-  color: #ffffff;
-  border-color: #1d68f2;
+  background: #ffffff;
+  color: #1d68f2;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.07);
 }
 
 .tku-fb-filter-selects {
@@ -94,20 +217,32 @@
   flex-wrap: wrap;
 }
 
-.tku-fb-select {
-  border: 1px solid #cbd5e1;
-  border-radius: 9px;
-  padding: 8px 12px;
-  font-size: 13px;
-  color: #0f172a;
+.tku-fb-custom-select {
+  min-width: 210px;
+}
+
+.tku-fb-custom-select .tku-custom-select-trigger {
+  width: 100%;
+  height: 42px;
   background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  box-shadow: none;
+}
+
+.tku-fb-custom-select .tku-custom-select-trigger:hover {
+  border-color: #cbd5e1;
 }
 
 .tku-fb-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border: 1px solid #eef2f6;
+  border-radius: 16px;
   overflow: hidden;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
 }
 
 .tku-fb-table-wrap {
@@ -125,17 +260,52 @@
   font-size: 12px;
   font-weight: 700;
   color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
   background: #f8fafc;
-  padding: 12px 16px;
+  padding: 13px 18px;
   border-bottom: 1px solid #e2e8f0;
 }
 
 .tku-fb-table td {
-  padding: 13px 16px;
+  padding: 15px 18px;
   border-bottom: 1px solid #f1f5f9;
   font-size: 13.5px;
   color: #1e293b;
   vertical-align: middle;
+}
+
+.tku-fb-table tbody tr {
+  transition: background-color 0.14s ease;
+}
+
+.tku-fb-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.tku-fb-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tku-fb-curriculum-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1d68f2;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.tku-fb-curriculum-link:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1e40af;
 }
 
 .tku-fb-pill {
@@ -213,5 +383,18 @@
 @media (max-width: 960px) {
   .tku-fb-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .tku-fb-page {
+    padding: 18px 16px 36px;
+    gap: 18px;
+  }
+  .tku-fb-banner {
+    padding: 22px 20px;
+  }
+  .tku-fb-stats {
+    grid-template-columns: 1fr;
   }
 }

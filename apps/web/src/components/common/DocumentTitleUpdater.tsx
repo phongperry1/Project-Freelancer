@@ -78,7 +78,8 @@ const DYNAMIC_ROUTE_TITLE_RULES: RouteTitleRule[] = [
   { pattern: '/courses/:courseId/learn', title: 'Phòng học trực tuyến | TKU E-Learning' },
   { pattern: '/courses/:courseId/learn/:lessonId', title: 'Phòng học trực tuyến | TKU E-Learning' },
   { pattern: '/courses/:courseId/lessons/:lessonId', title: 'Phòng học trực tuyến | TKU E-Learning' },
-  { pattern: '/courses/:courseId/exams/:assessmentId', title: 'Làm bài kiểm tra | TKU E-Learning' },
+  { pattern: '/courses/:courseId/exams/:assessmentId', title: 'Chuẩn bị làm bài | TKU E-Learning' },
+  { pattern: '/courses/:courseId/exams/:assessmentId/take', title: 'Làm bài kiểm tra | TKU E-Learning' },
   {
     pattern: '/courses/:courseId/exams/:assessmentId/results/:submissionId',
     title: 'Kết quả bài thi | TKU E-Learning',

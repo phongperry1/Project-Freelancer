@@ -29,16 +29,86 @@ const ATTACHMENT_TYPE_RULES: ReadonlyArray<{
   },
   {
     type: 'doc',
-    keywords: ['.doc', '.docx', 'docs.google.com', 'drive.google.com', 'spreadsheets'],
+    keywords: [
+      '.doc',
+      '.docx',
+      '.xls',
+      '.xlsx',
+      '.csv',
+      '.txt',
+      'docs.google.com',
+      'drive.google.com',
+      'spreadsheets',
+    ],
   },
   { type: 'archive', keywords: ['.zip', '.rar', '.7z', '.tar', '.gz'] },
 ];
 
 const MEDIA_OR_VIDEO_EXT_RE = /\.(png|jpe?g|gif|webp|svg|mp4|webm|mov)($|\?)/i;
 const VIDEO_HOST_RE = /youtube\.com|youtu\.be|vimeo\.com/i;
+const WEB_PAGE_HOST_RE = /(?:docs|drive)\.google\.com|slideshare\.net|canva\.com|youtube\.com|youtu\.be|vimeo\.com/i;
 const MARKDOWN_LINK_RE = /\[([^\]]+)\]\(((?:https?:\/\/|\/)[^\s)]+)\)/g;
-const DIRECT_FILE_URL_RE = /(https?:\/\/[^\s<>"'()]+\.(?:pdf|pptx?|docx?|zip|rar)(?:\?[^\s<>"'()]*)?)/gi;
+const DIRECT_FILE_URL_RE = /(https?:\/\/[^\s<>"'()]+\.(?:pdf|pptx?|docx?|xlsx?|csv|txt|zip|rar|7z)(?:\?[^\s<>"'()]*)?)/gi;
 const GOOGLE_DRIVE_URL_RE = /(https?:\/\/(?:docs|drive)\.google\.com\/[^\s<>"'()]+)/gi;
+
+const MIME_TO_EXTENSION: Record<string, string> = {
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'text/csv': 'csv',
+  'text/plain': 'txt',
+  'application/zip': 'zip',
+  'application/x-zip-compressed': 'zip',
+  'application/x-rar-compressed': 'rar',
+  'application/vnd.rar': 'rar',
+  'application/x-7z-compressed': '7z',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+const extractExtension = (raw: string): string | null => {
+  const withoutQuery = raw.split('#')[0].split('?')[0].trim();
+  const lastSegment = withoutQuery.split('/').pop() || '';
+  const match = lastSegment.match(/\.([a-z0-9]{1,8})$/i);
+  return match ? match[1].toLowerCase() : null;
+};
+
+export const getAttachmentExtension = (url: string, title?: string): string | null => {
+  return extractExtension(url) || (title ? extractExtension(title) : null);
+};
+
+export const isWebPageAttachmentUrl = (url: string, type?: LessonAttachmentFileType): boolean => {
+  if (WEB_PAGE_HOST_RE.test(url)) return true;
+  if (type === 'link' && !extractExtension(url)) return true;
+  return false;
+};
+
+export const resolveAttachmentDownloadName = (
+  title: string,
+  url: string,
+  contentType?: string | null,
+): string => {
+  const sanitizedBase = (title || 'tai_lieu_bai_hoc').trim().replace(/[\\/:*?"<>|]/g, '_') || 'tai_lieu_bai_hoc';
+  const urlExt = extractExtension(url);
+  const titleExt = extractExtension(sanitizedBase);
+  const cleanMime = (contentType || '').split(';')[0].trim().toLowerCase();
+  const mimeExt = MIME_TO_EXTENSION[cleanMime] || null;
+  const targetExt = urlExt || titleExt || mimeExt;
+
+  if (!targetExt) {
+    return sanitizedBase;
+  }
+  if (sanitizedBase.toLowerCase().endsWith(`.${targetExt}`)) {
+    return sanitizedBase;
+  }
+  return `${sanitizedBase}.${targetExt}`;
+};
 
 export const inferAttachmentType = (
   url: string,

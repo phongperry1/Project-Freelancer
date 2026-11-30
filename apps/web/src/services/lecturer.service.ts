@@ -77,6 +77,7 @@ export interface AssignSettings {
   showSolution: 'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER';
   maxAttempts: number;
   enableAntiCheat?: boolean;
+  isPublished?: boolean;
 }
 
 export interface AssignmentItem {

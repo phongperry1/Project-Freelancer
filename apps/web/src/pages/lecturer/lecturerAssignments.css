@@ -482,11 +482,10 @@
   white-space: nowrap;
 }
 
-.tku-asg-th-actions,
+.tku-assignments-table th.tku-asg-th-actions,
 .tku-asg-td-actions {
-  min-width: 160px;
-  width: 160px;
-  text-align: center;
+  min-width: 240px;
+  text-align: right;
   white-space: nowrap;
 }
 
@@ -830,82 +829,112 @@
 .tku-asg-row-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
 .tku-row-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background-color: #f8fafc;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #475569;
+  color: #334155;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   white-space: nowrap;
+  box-sizing: border-box;
 }
 
 .tku-row-btn:hover {
-  background-color: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d68f2;
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
 }
 
 .tku-row-btn--primary {
   background-color: #eff6ff;
   border-color: #bfdbfe;
   color: #1d68f2;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .tku-row-btn--primary:hover {
   background-color: #1d68f2;
   color: #ffffff;
   border-color: #1d68f2;
+  box-shadow: 0 4px 10px rgba(29, 104, 242, 0.22);
 }
 
 .tku-row-btn--results {
-  background-color: #f0fdf4;
-  border-color: #bbf7d0;
-  color: #15803d;
-  font-weight: 700;
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+  color: #1e293b;
+}
+
+.tku-row-btn--results svg {
+  color: #059669;
+  transition: color 0.18s ease;
 }
 
 .tku-row-btn--results:hover {
-  background-color: #16a34a;
-  color: #ffffff;
-  border-color: #16a34a;
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.12);
+}
+
+.tku-row-btn--results:hover svg {
+  color: #047857;
 }
 
 .tku-row-btn-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   border: 1px solid #e2e8f0;
   background-color: #ffffff;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   color: #64748b;
   cursor: pointer;
-  transition: all 0.15s ease;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tku-row-btn-icon:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.tku-row-btn-icon--edit:hover {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d68f2;
+  box-shadow: 0 2px 6px rgba(29, 104, 242, 0.14);
 }
 
 .tku-row-btn-icon--danger:hover {
   background-color: #fef2f2;
   border-color: #fecaca;
   color: #ef4444;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.14);
 }
 
 .tku-row-btn-icon--notify:hover:not(:disabled) {
-  background-color: #fef3c7;
+  background-color: #fffbeb;
   border-color: #fde68a;
   color: #d97706;
+  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.14);
 }
 
 /* 6. Modals */
