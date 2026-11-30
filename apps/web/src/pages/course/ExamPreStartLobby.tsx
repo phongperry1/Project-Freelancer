@@ -272,7 +272,7 @@ export const ExamPreStartLobby: React.FC = () => {
                     <span className="tku-hub-glass-card__lbl">
                       {settings.maxAttempts && settings.maxAttempts < 999
                         ? `Lượt tiếp: Lần ${studentState.nextAttemptNumber}`
-                        : `Đã làm • Tiếp: Lần ${studentState.nextAttemptNumber}`}
+                        : `Đã làm: ${studentState.nextAttemptNumber} Lần`}
                     </span>
                   </div>
                 </div>

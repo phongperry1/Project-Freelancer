@@ -10,6 +10,10 @@ import { Prisma } from '../generated/prisma/client.js';
 import { LessonUnderstanding, QuestionDifficulty } from '../generated/prisma/enums.js';
 import { LESSON_ATTACHMENTS_QUERY } from '../common/lesson-attachment.constants.js';
 import { NotificationService } from '../notification/notification.service.js';
+import {
+  parseTeacherEvaluations,
+  type TeacherEvaluationItem,
+} from '../common/teacher-evaluations.util.js';
 
 export interface PublicCourseDto {
   id: string;
@@ -747,9 +751,16 @@ export class CourseService {
     enrolledAt?: Date | null;
     isOwner?: boolean;
     role?: string | null;
+    teacherEvaluations?: TeacherEvaluationItem[];
   }> {
     if (!studentId || !UUID_REGEX.test(courseId)) {
-      return { isEnrolled: false, enrolledAt: null, isOwner: false, role: null };
+      return {
+        isEnrolled: false,
+        enrolledAt: null,
+        isOwner: false,
+        role: null,
+        teacherEvaluations: [],
+      };
     }
 
     if (userRole === 'ADMIN') {
@@ -758,6 +769,7 @@ export class CourseService {
         enrolledAt: null,
         isOwner: false,
         role: 'ADMIN',
+        teacherEvaluations: [],
       };
     }
 
@@ -772,6 +784,7 @@ export class CourseService {
         enrolledAt: null,
         isOwner,
         role: 'TEACHER',
+        teacherEvaluations: [],
       };
     }
 
@@ -782,13 +795,37 @@ export class CourseService {
           studentId,
         },
       },
+      select: {
+        enrolledAt: true,
+        teacherNote: true,
+        course: {
+          select: {
+            teacher: {
+              select: {
+                id: true,
+                fullName: true,
+                avatarUrl: true,
+              },
+            },
+          },
+        },
+      },
     });
+
+    const teacherEvaluations = enrollment
+      ? parseTeacherEvaluations(
+          enrollment.teacherNote,
+          enrollment.course.teacher,
+          enrollment.enrolledAt,
+        )
+      : [];
 
     return {
       isEnrolled: !!enrollment,
       enrolledAt: enrollment?.enrolledAt ?? null,
       isOwner: false,
       role: 'STUDENT',
+      teacherEvaluations,
     };
   }
 
@@ -2995,15 +3032,51 @@ export class CourseService {
     userId: string,
     userRole: string,
   ) {
-    // Chạy song song truy vấn khóa học và bình luận
-    const [course, comment] = await Promise.all([
+    // Chạy song song truy vấn khóa học, người thao tác và bình luận
+    const [course, actorUser, comment] = await Promise.all([
       this.prisma.course.findUnique({
         where: { id: courseId },
-        select: { teacherId: true },
+        select: {
+          title: true,
+          teacherId: true,
+          teacher: {
+            select: {
+              fullName: true,
+            },
+          },
+        },
+      }),
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { fullName: true, role: true },
       }),
       this.prisma.comment.findFirst({
         where: { id: commentId, lessonId },
-        select: { id: true, isPinned: true },
+        select: {
+          id: true,
+          isPinned: true,
+          userId: true,
+          content: true,
+          videoTimestamp: true,
+          lesson: {
+            select: {
+              title: true,
+              chapter: {
+                select: {
+                  title: true,
+                },
+              },
+            },
+          },
+          parent: {
+            select: {
+              id: true,
+              userId: true,
+              content: true,
+              videoTimestamp: true,
+            },
+          },
+        },
       }),
     ]);
 
@@ -3040,6 +3113,72 @@ export class CourseService {
         },
       },
     });
+
+    // Tự động gửi thông báo tới học sinh khi giảng viên ghim câu trả lời / câu hỏi
+    if (updated.isPinned) {
+      try {
+        const recipientIds = new Set<string>();
+        if (comment.parent?.userId && comment.parent.userId !== userId) {
+          recipientIds.add(comment.parent.userId);
+        }
+        if (comment.userId !== userId) {
+          recipientIds.add(comment.userId);
+        }
+
+        if (recipientIds.size > 0) {
+          const actorName =
+            actorUser?.fullName || course.teacher?.fullName || 'Giảng viên';
+          const actorTitle =
+            actorUser?.role === 'ADMIN' || userRole === 'ADMIN'
+              ? `Quản trị viên ${actorName}`
+              : `Giảng viên ${actorName}`;
+
+          const truncate = (raw: string, maxLen: number) => {
+            const clean = raw.trim().replace(/\s+/g, ' ');
+            return clean.length > maxLen ? `${clean.slice(0, maxLen)}...` : clean;
+          };
+
+          const shortPinned = truncate(comment.content, 70);
+          const chapterTitle = comment.lesson?.chapter?.title;
+          const lessonTitle = comment.lesson?.title || 'Bài học';
+          const timestampSec =
+            comment.videoTimestamp ?? comment.parent?.videoTimestamp ?? null;
+          const timestampSuffix =
+            typeof timestampSec === 'number' && !isNaN(timestampSec) && timestampSec >= 0
+              ? ` (Mốc [${Math.floor(timestampSec / 60)
+                  .toString()
+                  .padStart(2, '0')}:${Math.floor(timestampSec % 60)
+                  .toString()
+                  .padStart(2, '0')}])`
+              : '';
+
+          const locationText = chapterTitle
+            ? `bài "${lessonTitle}"${timestampSuffix} (${chapterTitle}) — khóa "${course.title}"`
+            : `bài "${lessonTitle}"${timestampSuffix} — khóa "${course.title}"`;
+
+          const isReplyPinned = Boolean(comment.parent);
+          const notifTitle = isReplyPinned
+            ? 'Giảng viên đã ghim lời giải chuẩn xác'
+            : 'Giảng viên đã ghim câu hỏi thảo luận';
+          const notifContent = isReplyPinned
+            ? `${actorTitle} đã ghim câu trả lời "${shortPinned}" cho câu hỏi "${truncate(comment.parent!.content, 45)}" tại ${locationText}.`
+            : `${actorTitle} đã ghim câu hỏi "${shortPinned}" tại ${locationText}.`;
+
+          const targetUrl = `/courses/${courseId}/learn/${lessonId}?tab=discussion&commentId=${updated.id}`;
+
+          await this.notificationService.createNotifications(
+            Array.from(recipientIds).map((recipientId) => ({
+              userId: recipientId,
+              title: notifTitle,
+              content: notifContent,
+              targetUrl,
+            })),
+          );
+        }
+      } catch {
+        // Bỏ qua lỗi gửi thông báo để không làm gián đoạn thao tác ghim
+      }
+    }
 
     return updated;
   }

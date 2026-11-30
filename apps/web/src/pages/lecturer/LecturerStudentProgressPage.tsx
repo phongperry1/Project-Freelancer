@@ -12,26 +12,51 @@ import {
   ChevronDown,
   Loader2,
   Mail,
-  GraduationCap,
   FileCheck2,
   PlayCircle,
-  Send,
+  Save,
+  ShieldCheck,
+  Sparkles,
   MessageSquare,
   HelpCircle,
   FileText,
   Phone,
+  RotateCcw,
   ArrowLeft,
-  BarChart3,
+  X,
 } from 'lucide-react';
 import {
   lecturerService,
-  type LecturerCourseItem,
-  type MonitoredStudentItem,
-  type StudentProgressDetailResponse,
+  type TeacherEvaluationItem,
 } from '../../services/lecturer.service';
 import { toast } from '../../context/toastService';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
+import { TeacherEvaluationFeed } from '../../components/common/TeacherEvaluationFeed';
+import { useStudentMonitoringContext } from './LecturerStudentMonitoringLayout';
 import './lecturerStudentProgress.css';
+
+const QUICK_NOTE_TEMPLATES = [
+  {
+    id: 'good-progress',
+    label: 'Tiếp thu tốt',
+    text: 'Tiếp thu bài giảng rất tốt, tích cực hoàn thành bài tập đúng hạn.',
+  },
+  {
+    id: 'pace-reminder',
+    label: 'Nhắc nhở tiến độ',
+    text: 'Cần tăng tốc độ hoàn thành các bài học còn lại trước ngày thi học phần.',
+  },
+  {
+    id: 'practice-needed',
+    label: 'Cần cải thiện thực hành',
+    text: 'Điểm bài tập lý thuyết đạt khá, cần luyện tập thêm phần thực hành.',
+  },
+  {
+    id: 'completed-praise',
+    label: 'Khen ngợi hoàn thành',
+    text: 'Đã hoàn thành toàn bộ chương trình môn học xuất sắc.',
+  },
+] as const;
 
 export const LecturerStudentProgressPage: React.FC = () => {
   const { id: paramStudentId } = useParams<{ id?: string }>();
@@ -40,11 +65,47 @@ export const LecturerStudentProgressPage: React.FC = () => {
 
   const queryCourseId = searchParams.get('courseId') || '';
 
-  // Data states
-  const [courses, setCourses] = useState<LecturerCourseItem[]>([]);
-  const [students, setStudents] = useState<MonitoredStudentItem[]>([]);
-  const [isLoadingCourses, setIsLoadingCourses] = useState<boolean>(true);
+  const {
+    courses,
+    isLoadingCourses,
+    studentsCache,
+    setStudentsCache,
+    progressCache,
+    setProgressCache,
+  } = useStudentMonitoringContext();
+  const [failedStudentsCourses, setFailedStudentsCourses] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [failedProgressKeys, setFailedProgressKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
 
+  // Sync first course into URL once courses arrive
+  useEffect(() => {
+    if (isLoadingCourses || courses.length === 0) return;
+    if (!queryCourseId || queryCourseId === 'ALL') {
+      setSearchParams(
+        (prev) => {
+          const updated = new URLSearchParams(prev);
+          updated.set('courseId', courses[0].id);
+          return updated;
+        },
+        { replace: true },
+      );
+    }
+  }, [courses, isLoadingCourses, queryCourseId, setSearchParams]);
+
+  // Active course ID
+  const activeCourseId = useMemo(() => {
+    if (queryCourseId && queryCourseId !== 'ALL') return queryCourseId;
+    return courses.length > 0 ? courses[0].id : '';
+  }, [queryCourseId, courses]);
+
+  const cachedStudentsEntry = activeCourseId ? studentsCache[activeCourseId] : undefined;
+  const students = useMemo(
+    () => cachedStudentsEntry?.students || [],
+    [cachedStudentsEntry],
+  );
 
   // Options for custom selects
   const courseOptions = useMemo<CustomSelectOption[]>(() => {
@@ -64,15 +125,6 @@ export const LecturerStudentProgressPage: React.FC = () => {
     }));
   }, [students]);
 
-  // Fast in-memory cache to allow instantaneous switching between students and prevent reload delays
-  const [progressCache, setProgressCache] = useState<
-    Record<string, StudentProgressDetailResponse>
-  >({});
-
-  // Loaded keys to derive loading states cleanly
-  const [loadedStudentsCourseId, setLoadedStudentsCourseId] =
-    useState<string>('');
-
   // Tab & Accordion states
   const [activeTab, setActiveTab] = useState<
     'CURRICULUM' | 'ASSESSMENTS' | 'NOTES'
@@ -82,52 +134,23 @@ export const LecturerStudentProgressPage: React.FC = () => {
   >({});
 
   // Note state
+  const currentSelectionKey = `${paramStudentId || ''}_${activeCourseId}`;
+  const [prevSelectionKey, setPrevSelectionKey] = useState<string>(currentSelectionKey);
   const [studentNote, setStudentNote] = useState<string>('');
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
   const [isSavingNote, setIsSavingNote] = useState<boolean>(false);
 
-  // 1. Load lecturer courses on mount
-  useEffect(() => {
-    let isMounted = true;
-    lecturerService
-      .getMyCourses()
-      .then((res) => {
-        if (!isMounted) return;
-        const fetchedCourses = res.courses || [];
-        setCourses(fetchedCourses);
-        setIsLoadingCourses(false);
+  if (currentSelectionKey !== prevSelectionKey) {
+    setPrevSelectionKey(currentSelectionKey);
+    setStudentNote('');
+    setEditingNoteId(null);
+  }
 
-        // If no courseId in URL and courses exist, set the first course in URL
-        setSearchParams(
-          (prev) => {
-            if (prev.get('courseId') || fetchedCourses.length === 0) return prev;
-            const updated = new URLSearchParams(prev);
-            updated.set('courseId', fetchedCourses[0].id);
-            return updated;
-          },
-          { replace: true },
-        );
-      })
-      .catch(() => {
-        if (!isMounted) return;
-        setIsLoadingCourses(false);
-        toast.error('Không thể tải danh sách khóa học');
-      });
-
-    return () => {
-      isMounted = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Active course ID
-  const activeCourseId = useMemo(() => {
-    if (queryCourseId && queryCourseId !== 'ALL') return queryCourseId;
-    return courses.length > 0 ? courses[0].id : '';
-  }, [queryCourseId, courses]);
-
-  // Derived loading states without cascading effect updates
   const isLoadingStudents = Boolean(
-    activeCourseId && loadedStudentsCourseId !== activeCourseId,
+    activeCourseId &&
+      !cachedStudentsEntry &&
+      !failedStudentsCourses.has(activeCourseId),
   );
 
   const currentProgressKey =
@@ -135,23 +158,21 @@ export const LecturerStudentProgressPage: React.FC = () => {
       ? `${paramStudentId}_${activeCourseId}`
       : '';
 
-  // Directly derive progressData from progressCache (single source of truth)
+  // Directly derive progressData from persistent layout cache
   const progressData = currentProgressKey
     ? progressCache[currentProgressKey] || null
     : null;
 
   const isLoadingProgress = Boolean(
-    paramStudentId && activeCourseId && !progressCache[currentProgressKey],
+    paramStudentId &&
+      activeCourseId &&
+      !progressCache[currentProgressKey] &&
+      !failedProgressKeys.has(currentProgressKey),
   );
 
-  // If no student is selected in route yet, we are in the process of
-  // either fetching the course's students or auto-redirecting to the first student
   const isWaitingAutoSelectStudent =
     !paramStudentId &&
-    (isLoadingCourses ||
-      isLoadingStudents ||
-      students.length > 0 ||
-      !loadedStudentsCourseId);
+    (isLoadingCourses || isLoadingStudents || students.length > 0);
 
   const isPageLoading =
     isLoadingCourses ||
@@ -159,37 +180,49 @@ export const LecturerStudentProgressPage: React.FC = () => {
     isLoadingProgress ||
     isWaitingAutoSelectStudent;
 
-  // 2. Load students list when activeCourseId changes
+  // Auto-select first student cleanly if none selected yet (instant when students already cached!)
   useEffect(() => {
-    if (!activeCourseId) return;
+    if (!paramStudentId && activeCourseId && students.length > 0) {
+      navigate(
+        `/lecturer/students/${students[0].id}/progress?courseId=${activeCourseId}`,
+        { replace: true },
+      );
+    }
+  }, [paramStudentId, activeCourseId, students, navigate]);
+
+  // 2. Load students list when activeCourseId changes and not cached yet
+  useEffect(() => {
+    if (
+      !activeCourseId ||
+      studentsCache[activeCourseId] ||
+      failedStudentsCourses.has(activeCourseId)
+    ) {
+      return;
+    }
     let isMounted = true;
 
     lecturerService
       .getMonitoredStudents(activeCourseId)
       .then((res) => {
         if (!isMounted) return;
-        const list = res.students || [];
-        setStudents(list);
-        setLoadedStudentsCourseId(activeCourseId);
-
-        // If no student is selected in route, and students exist, pick the first
-        if (!paramStudentId && list.length > 0) {
-          navigate(
-            `/lecturer/students/${list[0].id}/progress?courseId=${activeCourseId}`,
-            { replace: true },
-          );
-        }
+        setStudentsCache((prev) => ({
+          ...prev,
+          [activeCourseId]: {
+            summary: res.summary,
+            students: res.students || [],
+          },
+        }));
       })
       .catch(() => {
         if (!isMounted) return;
-        setLoadedStudentsCourseId(activeCourseId);
+        setFailedStudentsCourses((prev) => new Set(prev).add(activeCourseId));
         toast.error('Không thể tải danh sách học sinh của khóa học');
       });
 
     return () => {
       isMounted = false;
     };
-  }, [activeCourseId, paramStudentId, navigate]);
+  }, [activeCourseId, studentsCache, failedStudentsCourses, setStudentsCache]);
 
   // 3. Load progress detail when paramStudentId and activeCourseId are available
   useEffect(() => {
@@ -197,8 +230,8 @@ export const LecturerStudentProgressPage: React.FC = () => {
     let isMounted = true;
     const cacheKey = `${paramStudentId}_${activeCourseId}`;
 
-    // If already in cache, do not re-fetch!
-    if (progressCache[cacheKey]) return;
+    // If already cached or failed in this session, avoid duplicate fetch
+    if (progressCache[cacheKey] || failedProgressKeys.has(cacheKey)) return;
 
     lecturerService
       .getStudentProgress(paramStudentId, activeCourseId)
@@ -216,23 +249,17 @@ export const LecturerStudentProgressPage: React.FC = () => {
           });
           setExpandedChapters(map);
         }
-
-        // Load saved notes from database (fallback to legacy localStorage if not yet synced)
-        const legacyLocal =
-          localStorage.getItem(
-            `tku_progress_note_${paramStudentId}_${activeCourseId}`,
-          ) || '';
-        setStudentNote(data?.teacherNote || legacyLocal);
       })
       .catch((err) => {
         if (!isMounted) return;
+        setFailedProgressKeys((prev) => new Set(prev).add(cacheKey));
         toast.error(err.message || 'Không thể tải tiến độ học tập của học sinh');
       });
 
     return () => {
       isMounted = false;
     };
-  }, [paramStudentId, activeCourseId, progressCache]);
+  }, [paramStudentId, activeCourseId, progressCache, failedProgressKeys, setProgressCache]);
 
   const handleSelectCourse = useCallback(
     (newCourseId: string) => {
@@ -269,32 +296,40 @@ export const LecturerStudentProgressPage: React.FC = () => {
 
   const handleSaveNote = useCallback(async () => {
     if (!paramStudentId || !activeCourseId) return;
+    if (!studentNote.trim()) {
+      toast.warning('Vui lòng nhập nội dung nhận xét cho học sinh.');
+      return;
+    }
+
     setIsSavingNote(true);
     const cacheKey = `${paramStudentId}_${activeCourseId}`;
+    const isEditing = Boolean(editingNoteId);
     try {
       const res = await lecturerService.saveStudentProgressNote(
         paramStudentId,
         activeCourseId,
         studentNote,
+        editingNoteId || undefined,
       );
-      setStudentNote(res.teacherNote);
+      setStudentNote('');
+      setEditingNoteId(null);
       setProgressCache((prev) => {
         const existing = prev[cacheKey];
         if (!existing) return prev;
         return {
           ...prev,
-          [cacheKey]: { ...existing, teacherNote: res.teacherNote },
+          [cacheKey]: {
+            ...existing,
+            teacherNote: res.teacherNote,
+            teacherEvaluations: res.teacherEvaluations,
+          },
         };
       });
-      try {
-        localStorage.setItem(
-          `tku_progress_note_${paramStudentId}_${activeCourseId}`,
-          res.teacherNote,
-        );
-      } catch {
-        // ignore storage quota errors
-      }
-      toast.success('Đã lưu nhận xét học sinh lên hệ thống!');
+      toast.success(
+        isEditing
+          ? 'Đã cập nhật nhận xét và thông báo cho học sinh!'
+          : 'Đã lưu nhận xét và gửi thông báo tới học sinh!',
+      );
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : 'Không thể lưu nhận xét học sinh.',
@@ -302,12 +337,99 @@ export const LecturerStudentProgressPage: React.FC = () => {
     } finally {
       setIsSavingNote(false);
     }
-  }, [paramStudentId, activeCourseId, studentNote]);
+  }, [paramStudentId, activeCourseId, studentNote, editingNoteId, setProgressCache]);
 
-  const handleApplyTemplate = useCallback((templateText: string) => {
-    setStudentNote((prev) =>
-      prev ? `${prev}\n- ${templateText}` : `- ${templateText}`,
+  const handleEditEvaluation = useCallback((item: TeacherEvaluationItem) => {
+    setEditingNoteId(item.id);
+    setStudentNote(item.content);
+  }, []);
+
+  const handleCancelEditEvaluation = useCallback(() => {
+    setEditingNoteId(null);
+    setStudentNote('');
+  }, []);
+
+  const handleDeleteEvaluation = useCallback(
+    async (noteId: string) => {
+      if (!paramStudentId || !activeCourseId) return;
+      setDeletingNoteId(noteId);
+      const cacheKey = `${paramStudentId}_${activeCourseId}`;
+      try {
+        const res = await lecturerService.deleteStudentProgressNote(
+          paramStudentId,
+          activeCourseId,
+          noteId,
+        );
+        if (editingNoteId === noteId) {
+          setEditingNoteId(null);
+          setStudentNote('');
+        }
+        setProgressCache((prev) => {
+          const existing = prev[cacheKey];
+          if (!existing) return prev;
+          return {
+            ...prev,
+            [cacheKey]: {
+              ...existing,
+              teacherNote: res.teacherNote,
+              teacherEvaluations: res.teacherEvaluations,
+            },
+          };
+        });
+        toast.success('Đã xóa nhận xét.');
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : 'Không thể xóa nhận xét.',
+        );
+      } finally {
+        setDeletingNoteId(null);
+      }
+    },
+    [paramStudentId, activeCourseId, editingNoteId, setProgressCache],
+  );
+
+  const evaluations = useMemo(
+    () => progressData?.teacherEvaluations ?? [],
+    [progressData],
+  );
+
+  const appliedTemplateIds = useMemo(() => {
+    const lineSet = new Set(
+      studentNote
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
     );
+    return new Set(
+      QUICK_NOTE_TEMPLATES.filter(
+        (tpl) => lineSet.has(tpl.text) || lineSet.has(`- ${tpl.text}`),
+      ).map((tpl) => tpl.id),
+    );
+  }, [studentNote]);
+
+  const handleToggleTemplate = useCallback((templateText: string) => {
+    setStudentNote((prev) => {
+      const lines = prev.split('\n');
+      const hasTemplate = lines.some(
+        (line) =>
+          line.trim() === templateText || line.trim() === `- ${templateText}`,
+      );
+      if (hasTemplate) {
+        return lines
+          .filter(
+            (line) =>
+              line.trim() !== templateText &&
+              line.trim() !== `- ${templateText}`,
+          )
+          .join('\n')
+          .trim();
+      }
+      return prev.trim() ? `${prev.trimEnd()}\n${templateText}` : templateText;
+    });
+  }, []);
+
+  const handleClearNoteDraft = useCallback(() => {
+    setStudentNote('');
   }, []);
 
   // Compute initials for student avatar
@@ -323,66 +445,7 @@ export const LecturerStudentProgressPage: React.FC = () => {
   }, [progressData?.student.fullName]);
 
   return (
-    <div className="tku-progress-page">
-      {/* 1. Academic Header Banner */}
-      <section className="tku-progress-banner">
-        <div className="tku-progress-banner__content">
-          <div className="tku-progress-banner__pill">
-            <GraduationCap size={13} />
-            <span>Học vụ & Giám sát tiến độ</span>
-          </div>
-          <h1 className="tku-progress-banner__title">
-            Tiến độ học tập của học sinh
-          </h1>
-          <p className="tku-progress-banner__desc">
-            Theo dõi chi tiết mức độ hoàn thành từng chương, bài học, lịch sử
-            làm bài và điểm số các bài kiểm tra để hỗ trợ học sinh kịp thời.
-          </p>
-        </div>
-      </section>
-
-      {/* Sub Navigation Tabs */}
-      <nav
-        className="tku-progress-nav-tabs"
-        aria-label="Phân hệ theo dõi học sinh"
-      >
-        <button
-          type="button"
-          className="tku-progress-nav-tab"
-          onClick={() =>
-            navigate(
-              activeCourseId
-                ? `/lecturer/students?courseId=${activeCourseId}`
-                : '/lecturer/students',
-            )
-          }
-        >
-          <Users size={16} />
-          <span>Danh sách học sinh</span>
-        </button>
-        <button
-          type="button"
-          className="tku-progress-nav-tab tku-progress-nav-tab--active"
-        >
-          <TrendingUp size={16} />
-          <span>Tiến độ học tập</span>
-        </button>
-        <button
-          type="button"
-          className="tku-progress-nav-tab"
-          onClick={() =>
-            navigate(
-              activeCourseId
-                ? `/lecturer/results?courseId=${activeCourseId}`
-                : '/lecturer/results',
-            )
-          }
-        >
-          <BarChart3 size={16} />
-          <span>Kết quả học tập</span>
-        </button>
-      </nav>
-
+    <div className="tku-monitoring-panel">
       {/* 2. Course & Student Dual Selector Card */}
       <section className="tku-progress-selector-card">
         <div className="tku-progress-selector-header">
@@ -679,7 +742,12 @@ export const LecturerStudentProgressPage: React.FC = () => {
               onClick={() => setActiveTab('NOTES')}
             >
               <MessageSquare size={16} />
-              <span>Sổ tay nhận xét giảng viên</span>
+              <span>Nhận xét &amp; Đánh giá</span>
+              {evaluations.length > 0 && (
+                <span className="tku-progress-tab-badge">
+                  {evaluations.length}
+                </span>
+              )}
             </button>
           </div>
 
@@ -1008,121 +1076,161 @@ export const LecturerStudentProgressPage: React.FC = () => {
             </div>
           )}
 
-          {/* Tab 3: Lecturer Observations & Notebook */}
+          {/* Tab 3: Lecturer Evaluations & Student Notification */}
           {activeTab === 'NOTES' && (
-            <div className="tku-progress-notes-card">
-              <div className="tku-progress-notes-title">
-                <MessageSquare size={16} style={{ color: '#1d68f2' }} />
-                <span>Sổ tay theo dõi & Đánh giá cá nhân của giảng viên</span>
-              </div>
+            <div className="tku-progress-notes-stack">
+              <div className="tku-progress-notes-card">
+                <div className="tku-progress-notes-header">
+                  <div className="tku-progress-notes-title-group">
+                    <div className="tku-progress-notes-icon">
+                      <MessageSquare size={18} />
+                    </div>
+                    <div>
+                      <h3 className="tku-progress-notes-title">
+                        {editingNoteId
+                          ? 'Chỉnh sửa nhận xét đã gửi cho học sinh'
+                          : 'Nhận xét & Đánh giá gửi tới học sinh'}
+                      </h3>
+                      <p className="tku-progress-notes-subtitle">
+                        Nhận xét tiến độ học tập, điểm mạnh hoặc lộ trình ôn tập —{' '}
+                        <strong>{progressData.student.fullName}</strong> sẽ xem
+                        được đánh giá này trên khóa học và nhận thông báo chuông.
+                      </p>
+                    </div>
+                  </div>
 
-              <div className="tku-progress-templates-bar">
-                <span
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    color: '#64748b',
-                  }}
-                >
-                  Gợi ý nhanh:
-                </span>
-                <button
-                  type="button"
-                  className="tku-progress-template-btn"
-                  onClick={() =>
-                    handleApplyTemplate(
-                      'Tiếp thu bài giảng rất tốt, tích cực hoàn thành bài tập đúng hạn.',
-                    )
-                  }
-                >
-                  + Tiếp thu tốt
-                </button>
-                <button
-                  type="button"
-                  className="tku-progress-template-btn"
-                  onClick={() =>
-                    handleApplyTemplate(
-                      'Cần tăng tốc độ hoàn thành các bài học còn lại trước ngày thi học phần.',
-                    )
-                  }
-                >
-                  + Nhắc nhở tiến độ
-                </button>
-                <button
-                  type="button"
-                  className="tku-progress-template-btn"
-                  onClick={() =>
-                    handleApplyTemplate(
-                      'Điểm bài tập lý thuyết đạt khá, cần luyện tập thêm phần thực hành.',
-                    )
-                  }
-                >
-                  + Cần cải thiện thực hành
-                </button>
-                <button
-                  type="button"
-                  className="tku-progress-template-btn"
-                  onClick={() =>
-                    handleApplyTemplate(
-                      'Đã hoàn thành toàn bộ chương trình môn học xuất sắc.',
-                    )
-                  }
-                >
-                  + Khen ngợi hoàn thành
-                </button>
-              </div>
-
-              <textarea
-                className="tku-progress-notes-textarea"
-                placeholder="Nhập ghi chú theo dõi tiến độ, nhận xét ưu/khuyết điểm hoặc kế hoạch ôn tập cho học sinh..."
-                value={studentNote}
-                onChange={(e) => setStudentNote(e.target.value)}
-              />
-
-              <div className="tku-progress-notes-footer">
-                <span style={{ fontSize: '12px', color: '#94a3b8' }}>
-                  Ghi chú được lưu trữ an toàn trong hồ sơ học vụ giảng dạy của
-                  bạn.
-                </span>
-
-                <div
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-                >
-                  <a
-                    href={`mailto:${
-                      progressData.student.email
-                    }?subject=${encodeURIComponent(
-                      `[TKU LMS] Nhận xét học tập môn ${progressData.course.title}`,
-                    )}&body=${encodeURIComponent(
-                      `Chào ${progressData.student.fullName},\n\nGiảng viên gửi nhận xét về quá trình học tập của bạn:\n${studentNote}\n\nChúc bạn học tập tốt!`,
-                    )}`}
-                    className="tku-hero-btn tku-hero-btn--secondary"
-                    title="Gửi nhận xét này qua email cho học sinh"
-                    style={{ textDecoration: 'none' }}
-                  >
-                    <Mail size={14} />
-                    <span>Gửi nội dung này qua Email</span>
-                  </a>
-
-                  <button
-                    type="button"
-                    className="tku-hero-btn tku-hero-btn--primary"
-                    onClick={handleSaveNote}
-                    disabled={isSavingNote}
-                  >
-                    {isSavingNote ? (
-                      <>
-                        <Loader2 size={14} className="tku-lecturer-spin-icon" />
-                        <span>Đang lưu...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Send size={14} />
-                        <span>Lưu nhận xét</span>
-                      </>
-                    )}
-                  </button>
+                  <span className="tku-progress-notes-meta-badge">
+                    {evaluations.length > 0
+                      ? `${evaluations.length} nhận xét đã gửi`
+                      : 'Chưa có nhận xét'}
+                  </span>
                 </div>
+
+                <div className="tku-progress-templates-bar">
+                  <span className="tku-progress-templates-label">
+                    <Sparkles size={13} style={{ color: '#1d68f2' }} />
+                    <span>Gợi ý nhanh:</span>
+                  </span>
+
+                  <div className="tku-progress-templates-list">
+                    {QUICK_NOTE_TEMPLATES.map((tpl) => {
+                      const isApplied = appliedTemplateIds.has(tpl.id);
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          className={`tku-progress-template-btn ${
+                            isApplied ? 'tku-progress-template-btn--active' : ''
+                          }`}
+                          onClick={() => handleToggleTemplate(tpl.text)}
+                          title={
+                            isApplied
+                              ? 'Bấm lại để gỡ nhanh gợi ý này khỏi khung nhận xét'
+                              : 'Bấm để chèn nhanh nhận xét mẫu'
+                          }
+                        >
+                          <span>{isApplied ? tpl.label : `+ ${tpl.label}`}</span>
+                          {isApplied && <X size={12} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {studentNote.trim().length > 0 && (
+                    <button
+                      type="button"
+                      className="tku-progress-template-clear-btn"
+                      onClick={handleClearNoteDraft}
+                      title="Xóa toàn bộ nội dung đang soạn để viết lại"
+                    >
+                      <RotateCcw size={12} />
+                      <span>Xóa nhanh</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="tku-progress-notes-textarea-wrap">
+                  <textarea
+                    className="tku-progress-notes-textarea"
+                    placeholder={`Nhập nhận xét, đánh giá hoặc lộ trình ôn tập gửi cho ${progressData.student.fullName}...`}
+                    value={studentNote}
+                    onChange={(e) => setStudentNote(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                        e.preventDefault();
+                        if (studentNote.trim() && !isSavingNote) {
+                          void handleSaveNote();
+                        }
+                      }
+                    }}
+                  />
+                </div>
+
+                <div className="tku-progress-notes-footer">
+                  <span className="tku-progress-notes-privacy">
+                    <ShieldCheck size={15} style={{ color: '#10b981', flexShrink: 0 }} />
+                    <span>
+                      Nhận xét sau khi lưu sẽ hiển thị bên dưới và gửi thông báo
+                      trực tiếp tới học sinh.
+                    </span>
+                  </span>
+
+                  <div className="tku-progress-notes-actions">
+                    {editingNoteId && (
+                      <button
+                        type="button"
+                        className="tku-hero-btn tku-hero-btn--ghost"
+                        onClick={handleCancelEditEvaluation}
+                        disabled={isSavingNote}
+                      >
+                        Hủy sửa
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="tku-hero-btn tku-hero-btn--primary"
+                      onClick={handleSaveNote}
+                      disabled={isSavingNote || !studentNote.trim()}
+                    >
+                      {isSavingNote ? (
+                        <>
+                          <Loader2 size={15} className="tku-lecturer-spin-icon" />
+                          <span>Đang lưu...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Save size={15} />
+                          <span>
+                            {editingNoteId ? 'Cập nhật nhận xét' : 'Lưu nhận xét'}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="tku-progress-notes-history-wrap">
+                <div className="tku-progress-notes-history-header">
+                  <MessageSquare size={16} style={{ color: '#1d68f2' }} />
+                  <span>
+                    Lịch sử nhận xét &amp; đánh giá đã gửi ({evaluations.length})
+                  </span>
+                </div>
+
+                <TeacherEvaluationFeed
+                  evaluations={evaluations}
+                  courseTitle={progressData.course.title}
+                  studentName={progressData.student.fullName}
+                  statusLabel="Đã gửi tới học sinh"
+                  emptyTitle="Chưa có nhận xét nào gửi cho học sinh này"
+                  emptyDescription="Hãy soạn nhận xét ở khung phía trên rồi nhấn Lưu nhận xét để hiển thị thành thẻ thảo luận và thông báo đến học sinh."
+                  editingNoteId={editingNoteId}
+                  deletingNoteId={deletingNoteId}
+                  onEdit={handleEditEvaluation}
+                  onDelete={handleDeleteEvaluation}
+                />
               </div>
             </div>
           )}

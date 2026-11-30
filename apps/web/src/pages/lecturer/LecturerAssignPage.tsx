@@ -11,6 +11,7 @@ import {
   Search,
   UserCheck,
   UserX,
+  AlertCircle,
 } from 'lucide-react';
 import {
   lecturerService,
@@ -65,6 +66,7 @@ export const LecturerAssignPage: React.FC = () => {
   const [maxAttempts, setMaxAttempts] = useState<number>(1);
   const [enableAntiCheat, setEnableAntiCheat] = useState<boolean>(false);
   const [notifyOnPublish, setNotifyOnPublish] = useState<boolean>(true);
+  const [expiredOriginalDueDate, setExpiredOriginalDueDate] = useState<string | null>(null);
 
   // Custom Students state
   const [courseStudents, setCourseStudents] = useState<CourseStudentItem[]>([]);
@@ -104,11 +106,31 @@ export const LecturerAssignPage: React.FC = () => {
           assignmentRef.current = item;
           isDirtyRef.current = false;
           setSelectedCourseId(item.courseId || cList[0]?.id || '');
-          if (item.startDate) {
-            setStartDate(toLocalDatetimeInputValue(item.startDate));
-          }
-          if (item.dueDate) {
-            setDueDate(toLocalDatetimeInputValue(item.dueDate));
+          const nowMs = Date.now();
+          const itemDueMs = item.dueDate ? new Date(item.dueDate).getTime() : NaN;
+          const isAlreadyExpired =
+            item.status === 'CLOSED' ||
+            (Number.isFinite(itemDueMs) && itemDueMs <= nowMs);
+
+          if (isAlreadyExpired && item.dueDate) {
+            setExpiredOriginalDueDate(item.dueDate);
+            const itemStartMs = item.startDate ? new Date(item.startDate).getTime() : NaN;
+            if (!item.startDate || (Number.isFinite(itemStartMs) && itemStartMs <= nowMs)) {
+              setStartDate(toLocalDatetimeInputValue(new Date(nowMs)));
+            } else {
+              setStartDate(toLocalDatetimeInputValue(item.startDate));
+            }
+            setDueDate(toLocalDatetimeInputValue(new Date(nowMs + 7 * 24 * 60 * 60 * 1000)));
+          } else {
+            setExpiredOriginalDueDate(null);
+            if (item.startDate) {
+              setStartDate(toLocalDatetimeInputValue(item.startDate));
+            }
+            if (item.dueDate) {
+              setDueDate(toLocalDatetimeInputValue(item.dueDate));
+            } else if (item.status === 'ASSIGNED') {
+              setDueDate('');
+            }
           }
           if (item.durationMinutes) {
             setDurationMinutes(item.durationMinutes);
@@ -248,6 +270,24 @@ export const LecturerAssignPage: React.FC = () => {
     setDueDate(val);
   }, []);
 
+  const handleApplyDueDatePreset = useCallback(
+    (days: number | null) => {
+      isDirtyRef.current = true;
+      if (days === null) {
+        setDueDate('');
+        return;
+      }
+      const nowMs = Date.now();
+      const targetDueMs = nowMs + days * 24 * 60 * 60 * 1000;
+      const currentStartMs = startDate ? new Date(startDate).getTime() : NaN;
+      if (!startDate || !Number.isFinite(currentStartMs) || currentStartMs >= targetDueMs) {
+        setStartDate(toLocalDatetimeInputValue(new Date(nowMs)));
+      }
+      setDueDate(toLocalDatetimeInputValue(new Date(targetDueMs)));
+    },
+    [startDate],
+  );
+
   const handleDurationChange = useCallback((val: number) => {
     isDirtyRef.current = true;
     setDurationMinutes(val);
@@ -354,16 +394,18 @@ export const LecturerAssignPage: React.FC = () => {
 
   useEffect(() => {
     assignmentRef.current = assignment;
-    if (assignment && assignment.status !== 'ASSIGNED' && !isSubmittedRef.current) {
+    if (assignment && assignment.status === 'DRAFT' && !isSubmittedRef.current) {
       latestDraftRef.current = buildUpdatedAssignment('DRAFT');
+    } else {
+      latestDraftRef.current = null;
     }
   }, [assignment, buildUpdatedAssignment]);
 
   useEffect(() => {
     return () => {
-      // Chỉ lưu đè nháp khi có thay đổi (isDirty), chưa bấm giao bài và bài tập chưa ASSIGNED
+      // Chỉ lưu đè nháp khi bài tập đang ở trạng thái DRAFT và có thay đổi
       if (isSubmittedRef.current) return;
-      if (assignmentRef.current?.status === 'ASSIGNED') return;
+      if (assignmentRef.current?.status !== 'DRAFT') return;
       if (isDirtyRef.current && latestDraftRef.current) {
         lecturerService
           .saveAssessment(latestDraftRef.current, {
@@ -381,7 +423,7 @@ export const LecturerAssignPage: React.FC = () => {
       if (
         isDirtyRef.current &&
         !isSubmittedRef.current &&
-        assignmentRef.current?.status !== 'ASSIGNED' &&
+        assignmentRef.current?.status === 'DRAFT' &&
         latestDraftRef.current
       ) {
         lecturerService
@@ -400,7 +442,9 @@ export const LecturerAssignPage: React.FC = () => {
   // Save Draft
   const handleSaveDraft = useCallback(async () => {
     const nextStatus: 'DRAFT' | 'ASSIGNED' =
-      assignment?.status === 'ASSIGNED' || (assignment?.submittedCount ?? 0) > 0
+      assignment?.status === 'ASSIGNED' ||
+      assignment?.status === 'CLOSED' ||
+      (assignment?.submittedCount ?? 0) > 0
         ? 'ASSIGNED'
         : 'DRAFT';
     const updated = buildUpdatedAssignment(nextStatus);
@@ -428,9 +472,14 @@ export const LecturerAssignPage: React.FC = () => {
       toast.warning('Vui lòng chọn khóa học để giao bài');
       return;
     }
-    if (!dueDate) {
-      toast.warning('Vui lòng chọn hạn chót nộp bài');
-      return;
+    if (dueDate) {
+      const dueMs = new Date(dueDate).getTime();
+      if (Number.isNaN(dueMs) || dueMs <= Date.now()) {
+        toast.warning(
+          'Hạn chót nộp bài phải sau thời điểm hiện tại để bài kiểm tra chuyển sang trạng thái Đang mở',
+        );
+        return;
+      }
     }
     if (startDate && dueDate && new Date(dueDate) <= new Date(startDate)) {
       toast.warning('Hạn chót nộp bài phải sau thời gian mở đề');
@@ -728,6 +777,26 @@ export const LecturerAssignPage: React.FC = () => {
               </div>
 
               <div className="tku-assign-card__content">
+                {expiredOriginalDueDate && (
+                  <div className="tku-assign-reopen-notice">
+                    <AlertCircle size={16} />
+                    <span>
+                      Hạn chót cũ (
+                      <strong>
+                        {new Date(expiredOriginalDueDate).toLocaleString('vi-VN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: 'numeric',
+                        })}
+                      </strong>
+                      ) đã quá hạn. Hệ thống đã tự động đề xuất gia hạn thêm 7 ngày kể từ hiện tại để
+                      khi giao bài lại sẽ chuyển ngay sang trạng thái <strong>Đang mở</strong>.
+                    </span>
+                  </div>
+                )}
+
                 <div className="tku-form-row">
                   <div className="tku-form-group">
                     <label className="tku-form-label" htmlFor="start-date">
@@ -744,7 +813,7 @@ export const LecturerAssignPage: React.FC = () => {
 
                   <div className="tku-form-group">
                     <label className="tku-form-label" htmlFor="due-date">
-                      Hạn chót nộp bài <span className="tku-form-required">*</span>
+                      Hạn chót nộp bài
                     </label>
                     <input
                       id="due-date"
@@ -753,6 +822,36 @@ export const LecturerAssignPage: React.FC = () => {
                       value={dueDate}
                       onChange={(e) => handleDueDateChange(e.target.value)}
                     />
+                    <div className="tku-assign-date-presets">
+                      <button
+                        type="button"
+                        className="tku-assign-preset-btn"
+                        onClick={() => handleApplyDueDatePreset(3)}
+                      >
+                        +3 ngày
+                      </button>
+                      <button
+                        type="button"
+                        className="tku-assign-preset-btn"
+                        onClick={() => handleApplyDueDatePreset(7)}
+                      >
+                        +7 ngày
+                      </button>
+                      <button
+                        type="button"
+                        className="tku-assign-preset-btn"
+                        onClick={() => handleApplyDueDatePreset(14)}
+                      >
+                        +14 ngày
+                      </button>
+                      <button
+                        type="button"
+                        className={`tku-assign-preset-btn ${dueDate === '' ? 'is-active' : ''}`}
+                        onClick={() => handleApplyDueDatePreset(null)}
+                      >
+                        Không thời hạn
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1025,7 +1124,13 @@ export const LecturerAssignPage: React.FC = () => {
                   ) : (
                     <>
                       <Send size={16} />
-                      <span>Xuất bản & Giao bài ngay</span>
+                      <span>
+                        {assignment.status === 'CLOSED'
+                          ? 'Mở lại & Giao bài ngay'
+                          : assignment.status === 'ASSIGNED'
+                          ? 'Cập nhật lịch giao bài'
+                          : 'Xuất bản & Giao bài ngay'}
+                      </span>
                     </>
                   )}
                 </button>

@@ -11,7 +11,7 @@ import {
   MessageSquare,
   Sparkles,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from '../../context/useToast';
 import {
@@ -98,31 +98,66 @@ export const StudentNotificationsPage: React.FC = () => {
     window.scrollTo(0, 0);
   }, []);
 
-  useEffect(() => {
-    let isMounted = true;
-    notificationService
-      .getNotifications(50)
-      .then((res) => {
-        if (!isMounted) return;
-        setNotifications(res.notifications || []);
-        setUnreadCount(res.unreadCount || 0);
-      })
-      .catch((err: unknown) => {
-        if (!isMounted) return;
-        const message =
-          err instanceof Error ? err.message : 'Không thể tải thông báo học tập';
-        toast.error(message);
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      });
+  const isMountedRef = useRef<boolean>(true);
+  const lastRefreshAtRef = useRef<number>(0);
 
+  useEffect(() => {
+    isMountedRef.current = true;
     return () => {
-      isMounted = false;
+      isMountedRef.current = false;
     };
   }, []);
+
+  const fetchNotifications = useCallback(
+    (isInitialLoad: boolean) => {
+      const now = Date.now();
+      if (!isInitialLoad && now - lastRefreshAtRef.current < 1500) {
+        return Promise.resolve();
+      }
+      lastRefreshAtRef.current = now;
+      return notificationService
+        .getNotifications(50)
+        .then((res) => {
+          if (!isMountedRef.current) return;
+          setNotifications(res.notifications || []);
+          setUnreadCount(res.unreadCount || 0);
+        })
+        .catch((err: unknown) => {
+          if (isInitialLoad && isMountedRef.current) {
+            const message =
+              err instanceof Error ? err.message : 'Không thể tải thông báo học tập';
+            toast.error(message);
+          }
+        })
+        .finally(() => {
+          if (isInitialLoad && isMountedRef.current) {
+            setIsLoading(false);
+          }
+        });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    void fetchNotifications(true);
+  }, [fetchNotifications]);
+
+  // Đồng bộ tự động danh sách khi nhận thông báo mới hoặc quay lại tab
+  useEffect(() => {
+    const handleLiveRefresh = () => {
+      if (!document.hidden) {
+        void fetchNotifications(false);
+      }
+    };
+    window.addEventListener('tku:new-notification', handleLiveRefresh);
+    window.addEventListener('focus', handleLiveRefresh);
+    document.addEventListener('visibilitychange', handleLiveRefresh);
+    return () => {
+      window.removeEventListener('tku:new-notification', handleLiveRefresh);
+      window.removeEventListener('focus', handleLiveRefresh);
+      document.removeEventListener('visibilitychange', handleLiveRefresh);
+    };
+  }, [fetchNotifications]);
 
   const handleMarkAllAsRead = async () => {
     if (unreadCount === 0 || isMarkingAll) return;
@@ -405,6 +440,9 @@ export const StudentNotificationsPage: React.FC = () => {
             <div className="tku-notif-list">
               {filteredNotifications.map((item) => {
                 const category = getNotificationCategory(item);
+                const isTeacherEvaluation = (item.targetUrl || '')
+                  .toLowerCase()
+                  .includes('focus=teacher-evaluations');
                 return (
                   <article
                     key={item.id}
@@ -434,6 +472,8 @@ export const StudentNotificationsPage: React.FC = () => {
                               ? 'Bài kiểm tra'
                               : category === 'QA'
                               ? 'Hỏi đáp & Thảo luận'
+                              : isTeacherEvaluation
+                              ? 'Đánh giá giảng viên'
                               : 'Tin học vụ'}
                           </span>
                           {!item.isRead && (
@@ -463,7 +503,11 @@ export const StudentNotificationsPage: React.FC = () => {
                           {category === 'EXAM'
                             ? 'Vào làm bài kiểm tra'
                             : category === 'QA'
-                            ? 'Xem phản hồi thảo luận'
+                            ? (item.title || '').toLowerCase().includes('ghim')
+                              ? 'Xem lời giải được ghim'
+                              : 'Xem phản hồi thảo luận'
+                            : isTeacherEvaluation
+                            ? 'Xem nhận xét từ giảng viên'
                             : 'Xem chi tiết'}
                         </span>
                         <ArrowRight size={14} className="tku-notif-card__arrow" />

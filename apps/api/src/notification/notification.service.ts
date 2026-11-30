@@ -68,7 +68,7 @@ export class NotificationService {
       ),
     );
 
-    const heartbeat$ = interval(25_000).pipe(
+    const heartbeat$ = interval(20_000).pipe(
       map(
         () =>
           ({
@@ -132,7 +132,7 @@ export class NotificationService {
   async createNotifications(inputs: CreateNotificationInput[]): Promise<void> {
     if (inputs.length === 0) return;
 
-    await this.prisma.notification.createMany({
+    const createdRows = await this.prisma.notification.createManyAndReturn({
       data: inputs.map((item) => ({
         userId: item.userId,
         title: item.title,
@@ -140,16 +140,22 @@ export class NotificationService {
         targetUrl: item.targetUrl,
         isRead: false,
       })),
+      select: {
+        id: true,
+        userId: true,
+        title: true,
+        content: true,
+        targetUrl: true,
+        createdAt: true,
+      },
     });
 
-    const firstByUser = new Map<string, CreateNotificationInput>();
-    for (const item of inputs) {
-      if (!firstByUser.has(item.userId)) {
-        firstByUser.set(item.userId, item);
-      }
+    const latestByUser = new Map<string, (typeof createdRows)[number]>();
+    for (const row of createdRows) {
+      latestByUser.set(row.userId, row);
     }
 
-    const userIds = Array.from(firstByUser.keys());
+    const userIds = Array.from(latestByUser.keys());
     const unreadGrouped = await this.prisma.notification.groupBy({
       by: ['userId'],
       where: { userId: { in: userIds }, isRead: false },
@@ -159,16 +165,16 @@ export class NotificationService {
       unreadGrouped.map((row) => [row.userId, row._count._all]),
     );
 
-    const nowIso = new Date().toISOString();
-    for (const [userId, sample] of firstByUser.entries()) {
+    for (const [userId, row] of latestByUser.entries()) {
       this.emitToUser(userId, {
         type: 'notification',
         unreadCount: unreadMap.get(userId) ?? 1,
         notification: {
-          title: sample.title,
-          content: sample.content,
-          targetUrl: sample.targetUrl,
-          createdAt: nowIso,
+          id: row.id,
+          title: row.title,
+          content: row.content,
+          targetUrl: row.targetUrl,
+          createdAt: row.createdAt.toISOString(),
         },
       });
     }

@@ -808,6 +808,18 @@ async function requestCourseJson<T>(
   return payload as T;
 }
 
+export interface TeacherEvaluationItem {
+  id: string;
+  content: string;
+  createdAt: string;
+  updatedAt?: string;
+  teacher: {
+    id: string;
+    fullName: string;
+    avatarUrl: string | null;
+  };
+}
+
 export const courseService = {
   peekPublicCourses(params?: {
     grade?: string;
@@ -862,9 +874,11 @@ export const courseService = {
     });
   },
 
-  async checkMyEnrollment(
-    courseId: string,
-  ): Promise<{ isEnrolled: boolean; enrolledAt?: string | null }> {
+  async checkMyEnrollment(courseId: string): Promise<{
+    isEnrolled: boolean;
+    enrolledAt?: string | null;
+    teacherEvaluations?: TeacherEvaluationItem[];
+  }> {
     const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/my-enrollment`;
     const response = await authService.fetchWithAuth(
       url,
@@ -876,12 +890,13 @@ export const courseService = {
     );
 
     if (!response.ok) {
-      return { isEnrolled: false, enrolledAt: null };
+      return { isEnrolled: false, enrolledAt: null, teacherEvaluations: [] };
     }
 
     return (await response.json()) as {
       isEnrolled: boolean;
       enrolledAt?: string | null;
+      teacherEvaluations?: TeacherEvaluationItem[];
     };
   },
 

@@ -16,6 +16,7 @@ import {
   KeyRound,
   Layers,
   Lock,
+  MessageSquare,
   PlayCircle,
   RefreshCw,
   Share2,
@@ -31,12 +32,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { EmptyState } from '../../components/common/EmptyState';
+import { TeacherEvaluationFeed } from '../../components/common/TeacherEvaluationFeed';
 import { useAuth } from '../../context/useAuth';
 import { toast } from '../../context/useToast';
 import {
   courseService,
   type CourseReviewsResponse,
   type PublicCourseDetailResponse,
+  type TeacherEvaluationItem,
 } from '../../services/course.service';
 
 import './courseDetail.css';
@@ -99,6 +102,13 @@ function getCourseDefaultSubtitle(
       return 'Các khóa học chuyên biệt về phương pháp giải bài tập định lượng, thí nghiệm hóa học mô phỏng và kỹ năng bồi dưỡng học sinh giỏi.';
   }
 }
+
+const clearActivateQueryParam = (): void => {
+  const cleanParams = new URLSearchParams(window.location.search);
+  cleanParams.delete('activate');
+  const cleanQuery = cleanParams.toString() ? `?${cleanParams.toString()}` : '';
+  window.history.replaceState({}, '', `${window.location.pathname}${cleanQuery}`);
+};
 
 /* =========================================================================
  * 2. SUB-COMPONENTS (MEMOIZED FOR ZERO-UNNECESSARY-RERENDER)
@@ -463,6 +473,7 @@ export const CourseDetailPage: React.FC = () => {
   const { isAuthenticated, user } = useAuth();
 
   const shouldActivate = searchParams.get('activate') === '1' || searchParams.get('activate') === 'true';
+  const focusTarget = searchParams.get('focus');
   const hasHandledActivateRef = useRef<boolean>(false);
 
   const [course, setCourse] = useState<PublicCourseDetailResponse | null>(null);
@@ -511,6 +522,33 @@ export const CourseDetailPage: React.FC = () => {
   const [reviewComment, setReviewComment] = useState<string>('');
   const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
 
+  // Nhận xét & đánh giá từ giảng viên dành riêng cho học sinh
+  const [teacherEvaluations, setTeacherEvaluations] = useState<TeacherEvaluationItem[]>([]);
+  const [isEvaluationsHighlighted, setIsEvaluationsHighlighted] = useState<boolean>(false);
+
+  // Tự động đồng bộ lại danh sách nhận xét nếu học sinh đang mở trang và có thông báo mới
+  useEffect(() => {
+    if (!id || !isAuthenticated || isStaff) return;
+    let isMounted = true;
+    const handleNewNotification = () => {
+      courseService
+        .checkMyEnrollment(id)
+        .then((res) => {
+          if (isMounted) {
+            setTeacherEvaluations(res.teacherEvaluations ?? []);
+          }
+        })
+        .catch(() => {
+          // ignore background refresh error
+        });
+    };
+    window.addEventListener('tku:new-notification', handleNewNotification);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('tku:new-notification', handleNewNotification);
+    };
+  }, [id, isAuthenticated, isStaff]);
+
   useEffect(() => {
     if (!id) return;
     let mounted = true;
@@ -532,11 +570,36 @@ export const CourseDetailPage: React.FC = () => {
     };
   }, [id]);
 
-  // Cuộn lên đầu trang và reset cờ kích hoạt khi chuyển khóa học
+  // Cuộn lên đầu trang (nếu không điều hướng tới mục cụ thể) và reset cờ kích hoạt khi chuyển khóa học
   useEffect(() => {
-    window.scrollTo(0, 0);
+    if (focusTarget !== 'teacher-evaluations') {
+      window.scrollTo(0, 0);
+    }
     hasHandledActivateRef.current = false;
-  }, [id]);
+  }, [id, focusTarget]);
+
+  // Cuộn mượt tới mục Nhận xét của giảng viên khi học sinh click từ chuông thông báo
+  useEffect(() => {
+    if (focusTarget !== 'teacher-evaluations') return;
+    if (isLoadingState || !isEnrolled || isCourseOwner) return;
+
+    const scrollTimer = window.setTimeout(() => {
+      const el = document.getElementById('teacher-evaluations');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setIsEvaluationsHighlighted(true);
+      }
+    }, 150);
+
+    const highlightTimer = window.setTimeout(() => {
+      setIsEvaluationsHighlighted(false);
+    }, 3200);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(highlightTimer);
+    };
+  }, [focusTarget, isLoadingState, isEnrolled, isCourseOwner, teacherEvaluations.length]);
 
   // Tải dữ liệu chi tiết khóa học thật từ Backend API
   useEffect(() => {
@@ -590,10 +653,7 @@ export const CourseDetailPage: React.FC = () => {
     // Nếu là Giảng viên / Quản trị viên thì CHẶN tính năng kích hoạt mã Key của học sinh
     if (shouldActivate && isAuthenticated && isStaff) {
       toast.warning('Tài khoản Giảng viên / Quản trị viên không áp dụng kích hoạt bằng mã Key học sinh.');
-      const cleanParams = new URLSearchParams(window.location.search);
-      cleanParams.delete('activate');
-      const cleanQuery = cleanParams.toString() ? `?${cleanParams.toString()}` : '';
-      window.history.replaceState({}, '', `${window.location.pathname}${cleanQuery}`);
+      clearActivateQueryParam();
 
       if (isCourseOwner) {
         if (course && course.lessonCount > 0) {
@@ -622,6 +682,7 @@ export const CourseDetailPage: React.FC = () => {
       .then((res) => {
         if (isMounted) {
           setEnrolledMap((prev) => ({ ...prev, [id]: res.isEnrolled }));
+          setTeacherEvaluations(res.teacherEvaluations ?? []);
           if (res.isEnrolled) {
             if (user?.id) localStorage.setItem(`tku_enrolled_${user.id}_${id}`, 'true');
             localStorage.setItem(`tku_enrolled_${id}`, 'true');
@@ -635,10 +696,7 @@ export const CourseDetailPage: React.FC = () => {
             hasHandledActivateRef.current = true;
             if (isStaff) {
               toast.warning('Tài khoản Giảng viên / Quản trị viên không áp dụng kích hoạt bằng mã Key học sinh.');
-              const cleanParams = new URLSearchParams(window.location.search);
-              cleanParams.delete('activate');
-              const cleanQuery = cleanParams.toString() ? `?${cleanParams.toString()}` : '';
-              window.history.replaceState({}, '', `${window.location.pathname}${cleanQuery}`);
+              clearActivateQueryParam();
               return;
             }
             if (res.isEnrolled) {
@@ -647,10 +705,7 @@ export const CourseDetailPage: React.FC = () => {
             } else {
               // 2. Tài khoản chưa vào khóa học -> Hiển thị pop up kích hoạt và dọn URL
               setIsKeyModalOpen(true);
-              const cleanParams = new URLSearchParams(window.location.search);
-              cleanParams.delete('activate');
-              const cleanQuery = cleanParams.toString() ? `?${cleanParams.toString()}` : '';
-              window.history.replaceState({}, '', `${window.location.pathname}${cleanQuery}`);
+              clearActivateQueryParam();
             }
           }
         }
@@ -661,20 +716,14 @@ export const CourseDetailPage: React.FC = () => {
           hasHandledActivateRef.current = true;
           if (isStaff) {
             toast.warning('Tài khoản Giảng viên / Quản trị viên không áp dụng kích hoạt bằng mã Key học sinh.');
-            const cleanParams = new URLSearchParams(window.location.search);
-            cleanParams.delete('activate');
-            const cleanQuery = cleanParams.toString() ? `?${cleanParams.toString()}` : '';
-            window.history.replaceState({}, '', `${window.location.pathname}${cleanQuery}`);
+            clearActivateQueryParam();
             return;
           }
           if (hasEnrolledKey) {
             navigate(`/courses/${id}/learn`, { replace: true });
           } else {
             setIsKeyModalOpen(true);
-            const cleanParams = new URLSearchParams(window.location.search);
-            cleanParams.delete('activate');
-            const cleanQuery = cleanParams.toString() ? `?${cleanParams.toString()}` : '';
-            window.history.replaceState({}, '', `${window.location.pathname}${cleanQuery}`);
+            clearActivateQueryParam();
           }
         }
       });
@@ -682,7 +731,16 @@ export const CourseDetailPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [id, isAuthenticated, user, shouldActivate, hasEnrolledKey, canAccessContent, isStaff, navigate]);
+  }, [
+    id,
+    isAuthenticated,
+    user,
+    shouldActivate,
+    hasEnrolledKey,
+    canAccessContent,
+    isStaff,
+    navigate,
+  ]);
 
   const handleRetry = useCallback(() => {
     setIsLoadingState(true);
@@ -1251,11 +1309,30 @@ export const CourseDetailPage: React.FC = () => {
                           {/* Banner chào mừng học sinh */}
                           <div className="tku-cd-enrolled-banner">
                             <CheckCircle2 size={20} />
-                            <div>
+                            <div style={{ flex: 1 }}>
                               <strong>Bạn đã kích hoạt khóa học này!</strong> Toàn
                               bộ bài giảng đã được mở khóa. Hãy chọn một bài học
                               bên dưới để bắt đầu.
                             </div>
+                            {teacherEvaluations.length > 0 && (
+                              <button
+                                type="button"
+                                className="tku-cd-eval-jump-btn"
+                                onClick={() => {
+                                  document
+                                    .getElementById('teacher-evaluations')
+                                    ?.scrollIntoView({
+                                      behavior: 'smooth',
+                                      block: 'center',
+                                    });
+                                }}
+                              >
+                                <MessageSquare size={14} />
+                                <span>
+                                  {teacherEvaluations.length} nhận xét từ giảng viên
+                                </span>
+                              </button>
+                            )}
                           </div>
 
                           <div className="tku-cd-card__header tku-cd-curriculum-header">
@@ -1503,6 +1580,47 @@ export const CourseDetailPage: React.FC = () => {
                         </div>
                       </div>
                     </section>
+
+                    {/* 3.5 Nhận xét & Đánh giá từ Giảng viên dành riêng cho học sinh */}
+                    {isEnrolled && !isCourseOwner && (
+                      <section
+                        id="teacher-evaluations"
+                        className={`tku-cd-card ${
+                          isEvaluationsHighlighted ? 'tku-cd-card--highlighted' : ''
+                        }`}
+                        aria-labelledby="teacher-evaluations-heading"
+                      >
+                        <div className="tku-cd-card__header">
+                          <div
+                            className="tku-cd-card__icon-box"
+                            style={{ background: '#eff6ff', color: '#1d68f2' }}
+                          >
+                            <MessageSquare size={20} />
+                          </div>
+                          <div className="tku-cd-card__header-info">
+                            <h2
+                              id="teacher-evaluations-heading"
+                              className="tku-cd-card__title"
+                            >
+                              Nhận xét &amp; Đánh giá từ Giảng viên
+                            </h2>
+                            <span className="tku-cd-card__subtitle">
+                              {teacherEvaluations.length > 0
+                                ? `Thầy/Cô ${course.teacher.fullName} đã gửi ${teacherEvaluations.length} nhận xét về quá trình học tập của bạn`
+                                : `Theo dõi nhận xét và định hướng ôn tập riêng từ Thầy/Cô ${course.teacher.fullName}`}
+                            </span>
+                          </div>
+                        </div>
+
+                        <TeacherEvaluationFeed
+                          evaluations={teacherEvaluations}
+                          courseTitle={course.title}
+                          statusLabel="Đánh giá từ giảng viên"
+                          emptyTitle="Chưa có nhận xét nào từ giảng viên"
+                          emptyDescription="Khi giảng viên gửi nhận xét về tiến độ hoặc kế hoạch ôn tập cho bạn trong khóa học này, nội dung sẽ hiển thị tại đây."
+                        />
+                      </section>
+                    )}
 
                     {/* 4. Đánh giá khóa học từ học viên */}
                     <section

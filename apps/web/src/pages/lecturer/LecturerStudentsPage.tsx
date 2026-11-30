@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Users,
@@ -14,7 +14,6 @@ import {
   Filter,
   ArrowUpDown,
   Loader2,
-  GraduationCap,
   MessageSquare,
   Send,
   BarChart3,
@@ -25,7 +24,6 @@ import {
 } from 'lucide-react';
 import {
   lecturerService,
-  type LecturerCourseItem,
   type MonitoredStudentItem,
   type MonitoredStudentsSummary,
   type MonitoredStudentsResponse,
@@ -33,7 +31,16 @@ import {
 import { downloadCsvFile } from '../../utils/csvExport';
 import { toast } from '../../context/toastService';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
+import { useStudentMonitoringContext } from './LecturerStudentMonitoringLayout';
 import './lecturerStudents.css';
+
+const DEFAULT_SUMMARY: MonitoredStudentsSummary = {
+  totalStudents: 0,
+  activeStudents: 0,
+  completedStudents: 0,
+  atRiskStudents: 0,
+  averageProgress: 0,
+};
 
 interface StudentAvatarProps {
   name: string;
@@ -105,8 +112,9 @@ export const LecturerStudentsPage: React.FC = () => {
   // Selected course derived directly from URL (single source of truth)
   const selectedCourseId = searchParams.get('courseId') || 'ALL';
 
-  // Data states
-  const [courses, setCourses] = useState<LecturerCourseItem[]>([]);
+  const { courses, studentsCache, setStudentsCache } = useStudentMonitoringContext();
+  const [failedCourses, setFailedCourses] = useState<Set<string>>(() => new Set());
+
   // Options for course selection dropdown
   const courseOptions = useMemo<CustomSelectOption[]>(() => {
     const list: CustomSelectOption[] = [
@@ -121,20 +129,12 @@ export const LecturerStudentsPage: React.FC = () => {
     return list;
   }, [courses]);
 
-  const [students, setStudents] = useState<MonitoredStudentItem[]>([]);
-  const [summary, setSummary] = useState<MonitoredStudentsSummary>({
-    totalStudents: 0,
-    activeStudents: 0,
-    completedStudents: 0,
-    atRiskStudents: 0,
-    averageProgress: 0,
-  });
-
-  // Fast in-memory cache to allow instantaneous switching between courses
-  const studentsCacheRef = useRef<Record<string, MonitoredStudentsResponse>>({});
+  const cachedEntry = studentsCache[selectedCourseId];
+  const students = useMemo(() => cachedEntry?.students || [], [cachedEntry]);
+  const summary = cachedEntry?.summary || DEFAULT_SUMMARY;
+  const isLoading = !cachedEntry && !failedCourses.has(selectedCourseId);
 
   // UI & Filter states
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<string>('ENROLLED_DESC');
@@ -154,30 +154,12 @@ export const LecturerStudentsPage: React.FC = () => {
   const [gradebookAllMonths, setGradebookAllMonths] = useState(false);
   const [isExportingGradebook, setIsExportingGradebook] = useState(false);
 
-  // Load courses once on mount
+  // Fetch monitored students whenever selectedCourseId changes (uses persistent cache for instant tab/course switch)
   useEffect(() => {
     let isMounted = true;
-    lecturerService
-      .getMyCourses()
-      .then((res) => {
-        if (isMounted) {
-          setCourses(res.courses || []);
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          toast.error('Không thể tải danh sách khóa học');
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // Fetch monitored students whenever selectedCourseId changes (instant display with cache)
-  useEffect(() => {
-    let isMounted = true;
+    if (studentsCache[selectedCourseId] || failedCourses.has(selectedCourseId)) {
+      return;
+    }
 
     lecturerService
       .getMonitoredStudents(selectedCourseId)
@@ -187,40 +169,27 @@ export const LecturerStudentsPage: React.FC = () => {
             summary: res.summary,
             students: res.students || [],
           };
-          studentsCacheRef.current[selectedCourseId] = freshData;
-          setStudents(freshData.students);
-          setSummary(freshData.summary);
+          setStudentsCache((prev) => ({
+            ...prev,
+            [selectedCourseId]: freshData,
+          }));
         }
       })
       .catch(() => {
-        const cached = studentsCacheRef.current[selectedCourseId];
-        if (isMounted && !cached) {
-          toast.error('Không thể tải danh sách học sinh tham gia khóa học');
-        }
-      })
-      .finally(() => {
         if (isMounted) {
-          setIsLoading(false);
+          setFailedCourses((prev) => new Set(prev).add(selectedCourseId));
+          toast.error('Không thể tải danh sách học sinh tham gia khóa học');
         }
       });
 
     return () => {
       isMounted = false;
     };
-  }, [selectedCourseId]);
+  }, [selectedCourseId, studentsCache, failedCourses, setStudentsCache]);
 
   // Handle course switch
   const handleCourseChange = useCallback(
     (courseId: string) => {
-      const cached = studentsCacheRef.current[courseId];
-      if (cached) {
-        setStudents(cached.students || []);
-        setSummary(cached.summary);
-        setIsLoading(false);
-      } else {
-        setIsLoading(true);
-      }
-
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
         if (courseId === 'ALL') {
@@ -316,62 +285,7 @@ export const LecturerStudentsPage: React.FC = () => {
   }, [students, searchTerm, statusFilter, sortBy]);
 
   return (
-    <div className="tku-students-page">
-      {/* 1. Academic Header Banner */}
-      <section className="tku-students-banner">
-        <div className="tku-students-banner__content">
-          <div className="tku-banner-pill">
-            <GraduationCap size={13} />
-            <span>Học vụ & Giám sát đào tạo</span>
-          </div>
-          <h1 className="tku-students-banner__title">
-            Theo dõi học sinh tham gia khóa học
-          </h1>
-          <p className="tku-students-banner__desc">
-            Quản lý danh sách học sinh theo từng lớp học phần, theo dõi sát sao tiến độ hoàn thành bài giảng, tỷ lệ nộp bài tập và đánh giá năng lực học tập.
-          </p>
-        </div>
-      </section>
-
-      {/* Sub Navigation Tabs */}
-      <nav className="tku-students-nav-tabs" aria-label="Phân hệ theo dõi học sinh">
-        <button
-          type="button"
-          className="tku-students-nav-tab tku-students-nav-tab--active"
-        >
-          <Users size={16} />
-          <span>Danh sách học sinh</span>
-        </button>
-        <button
-          type="button"
-          className="tku-students-nav-tab"
-          onClick={() =>
-            navigate(
-              selectedCourseId && selectedCourseId !== 'ALL'
-                ? `/lecturer/students/progress?courseId=${selectedCourseId}`
-                : '/lecturer/students/progress',
-            )
-          }
-        >
-          <TrendingUp size={16} />
-          <span>Tiến độ học tập</span>
-        </button>
-        <button
-          type="button"
-          className="tku-students-nav-tab"
-          onClick={() =>
-            navigate(
-              selectedCourseId && selectedCourseId !== 'ALL'
-                ? `/lecturer/results?courseId=${selectedCourseId}`
-                : '/lecturer/results',
-            )
-          }
-        >
-          <BarChart3 size={16} />
-          <span>Kết quả học tập</span>
-        </button>
-      </nav>
-
+    <div className="tku-monitoring-panel">
       {/* 2. KPI Metrics Grid */}
       <section className="tku-students-kpi-grid">
         <div className="tku-students-kpi-card">
