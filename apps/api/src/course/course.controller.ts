@@ -459,6 +459,22 @@ export class CourseController {
   }
 
   @Roles('STUDENT')
+  @Get(':id/assessments/:assessmentId/overview')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Lấy thông tin tổng quan & quy định trước khi vào phòng thi' })
+  @ApiParam({ name: 'id', description: 'Mã UUID của khóa học' })
+  @ApiParam({ name: 'assessmentId', description: 'Mã UUID của đề thi' })
+  @ApiResponse({ status: 200, description: 'Thông tin tổng quan bài kiểm tra' })
+  @ApiResponse({ status: 401, description: 'Chưa đăng nhập' })
+  async getAssessmentOverview(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
+    @CurrentUser('id') studentId: string,
+  ) {
+    return this.courseService.getAssessmentOverview(id, assessmentId, studentId);
+  }
+
+  @Roles('STUDENT')
   @Get(':id/assessments/:assessmentId/take')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy dữ liệu đề thi để học sinh làm bài trực tuyến (bảo mật)' })
@@ -753,16 +769,16 @@ export class CourseController {
     return this.courseService.deleteLessonNote(noteId, studentId);
   }
 
-  @Roles('STUDENT')
+  @Roles('STUDENT', 'TEACHER', 'ADMIN')
   @Get(':id/lessons/:lessonId/feedback')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Lấy phản hồi mức độ hiểu bài của học sinh trên bài học' })
+  @ApiOperation({ summary: 'Lấy danh sách và trạng thái phản hồi mức độ hiểu bài trên bài học' })
   async getLessonFeedback(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
-    @CurrentUser('id') studentId: string,
+    @CurrentUser() user: RequestUser,
   ) {
-    return this.courseService.getLessonFeedback(id, lessonId, studentId);
+    return this.courseService.getLessonFeedback(id, lessonId, user.id, user.role);
   }
 
   @Roles('STUDENT')
@@ -773,10 +789,29 @@ export class CourseController {
   async upsertLessonFeedback(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
-    @Body() body: { understanding: 'EASY' | 'NEED_EXPLANATION'; comment?: string },
+    @Body() body: { understanding: 'EASY' | 'NEED_EXPLANATION'; comment?: string; rating?: number },
     @CurrentUser('id') studentId: string,
   ) {
     return this.courseService.upsertLessonFeedback(id, lessonId, studentId, body || {});
+  }
+
+  @Roles('STUDENT', 'TEACHER', 'ADMIN')
+  @Delete(':id/lessons/:lessonId/feedback/:feedbackId')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Xóa góp ý bài giảng đã gửi' })
+  async deleteLessonFeedback(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
+    @Param('feedbackId', ParseUUIDPipe) feedbackId: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.courseService.deleteLessonFeedback(
+      id,
+      lessonId,
+      feedbackId,
+      user.id,
+      user.role,
+    );
   }
 
   @OptionalAuth()

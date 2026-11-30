@@ -332,6 +332,7 @@ export class AuthService {
       role: user.role,
       fullName: user.fullName,
       sessionId,
+      jti: randomUUID(),
     };
     const accessToken = await this.jwtService.signAsync(tokenPayload, {
       expiresIn: '15m',
@@ -344,6 +345,7 @@ export class AuthService {
         sub: user.id,
         sessionId,
         type: 'refresh',
+        jti: randomUUID(),
       },
       {
         secret: refreshSecret,

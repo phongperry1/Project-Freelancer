@@ -1303,7 +1303,7 @@ export class CourseService {
           select: { id: true, title: true, sortOrder: true },
         },
         _count: {
-          select: { questions: true },
+          select: { questions: true, submissions: true, attemptDrafts: true },
         },
         submissions: {
           where: { studentId },
@@ -1318,54 +1318,92 @@ export class CourseService {
       },
     });
 
-    return assessments
-      .filter((a) => {
-        const settings = this.parseAssignSettings(a.assignSettings);
-        if (
-          settings?.targetType === 'CUSTOM' &&
-          a.submissions.length === 0 &&
-          !settings.selectedStudentIds.includes(studentId)
-        ) {
-          return false;
-        }
-        return true;
-      })
-      .map((a) => {
-        const settings = this.parseAssignSettings(a.assignSettings);
-        const submissions = a.submissions || [];
-        const canShowScore =
-          !settings ||
-          settings.showScoreImmediately ||
-          (a.dueDate ? new Date() >= a.dueDate : false);
-        const bestScore = canShowScore
-          ? submissions.reduce<number | null>((max, s) => {
-              if (s.score === null) return max;
-              return max === null ? s.score : Math.max(max, s.score);
-            }, null)
-          : null;
+    const now = new Date();
+    const visibleItems: Array<{
+      raw: (typeof assessments)[number];
+      settings: ReturnType<CourseService['parseAssignSettings']>;
+    }> = [];
 
-        return {
-          id: a.id,
-          courseId: a.courseId,
-          lessonId: a.lessonId,
-          lessonTitle: a.lesson?.title || null,
-          title: a.title,
-          type: a.type,
-          durationMinutes: a.durationMinutes,
+    for (const a of assessments) {
+      const settings = this.parseAssignSettings(a.assignSettings);
+      const hasStudentActivity =
+        a.submissions.length > 0 ||
+        a._count.submissions > 0 ||
+        a._count.attemptDrafts > 0;
+
+      if (
+        this.isUnpublishedDraft({
           startDate: a.startDate,
           dueDate: a.dueDate,
-          totalQuestions: a._count.questions,
-          submissionsCount: submissions.length,
-          maxAttempts: settings?.maxAttempts ?? null,
-          bestScore,
-          latestSubmission: submissions[0]
-            ? {
-                ...submissions[0],
-                score: canShowScore ? submissions[0].score : null,
-              }
-            : null,
-        };
-      });
+          settings,
+          hasStudentActivity,
+        })
+      ) {
+        continue;
+      }
+      if (
+        settings?.targetType === 'CUSTOM' &&
+        a.submissions.length === 0 &&
+        !settings.selectedStudentIds.includes(studentId)
+      ) {
+        continue;
+      }
+      visibleItems.push({ raw: a, settings });
+    }
+
+    return visibleItems.map(({ raw: a, settings }) => {
+      const submissions = a.submissions || [];
+      const canShowScore = this.resolveCanShowScore(settings, a.dueDate, now);
+      const bestScore = canShowScore
+        ? submissions.reduce<number | null>((max, s) => {
+            if (s.score === null) return max;
+            return max === null ? s.score : Math.max(max, s.score);
+          }, null)
+        : null;
+
+      return {
+        id: a.id,
+        courseId: a.courseId,
+        lessonId: a.lessonId,
+        lessonTitle: a.lesson?.title || null,
+        title: a.title,
+        type: a.type,
+        durationMinutes: a.durationMinutes,
+        startDate: a.startDate,
+        dueDate: a.dueDate,
+        totalQuestions: a._count.questions,
+        submissionsCount: submissions.length,
+        maxAttempts: settings?.maxAttempts ?? null,
+        bestScore,
+        latestSubmission: submissions[0]
+          ? {
+              ...submissions[0],
+              score: canShowScore ? submissions[0].score : null,
+            }
+          : null,
+      };
+    });
+  }
+
+  private isUnpublishedDraft(params: {
+    startDate: Date | null;
+    dueDate: Date | null;
+    settings: { isPublished?: boolean } | null;
+    hasStudentActivity: boolean;
+  }): boolean {
+    if (params.hasStudentActivity) return false;
+    const hasSchedule = Boolean(params.startDate || params.dueDate);
+    if (params.settings?.isPublished === false) return true;
+    return !hasSchedule && params.settings?.isPublished !== true;
+  }
+
+  private resolveCanShowScore(
+    settings: { showScoreImmediately: boolean } | null,
+    dueDate: Date | null,
+    now = new Date(),
+  ): boolean {
+    if (!settings || settings.showScoreImmediately) return true;
+    return dueDate ? now >= dueDate : false;
   }
 
   private parseAssignSettings(raw: unknown): {
@@ -1377,6 +1415,7 @@ export class CourseService {
     showSolution: 'IMMEDIATELY' | 'AFTER_DEADLINE' | 'NEVER';
     maxAttempts: number | null;
     enableAntiCheat: boolean;
+    isPublished?: boolean;
   } | null {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return null;
@@ -1408,6 +1447,9 @@ export class CourseService {
       maxAttempts,
       enableAntiCheat:
         typeof obj.enableAntiCheat === 'boolean' ? obj.enableAntiCheat : false,
+      ...(typeof obj.isPublished === 'boolean'
+        ? { isPublished: obj.isPublished }
+        : {}),
     };
   }
 
@@ -1584,6 +1626,176 @@ export class CourseService {
         `Bài kiểm tra đã quá hạn làm bài (hạn chót ${dueDate.toLocaleString('vi-VN')}).`,
       );
     }
+  }
+
+  /**
+   * 1b. Lấy thông tin tổng quan & quy định bài thi cho màn hình chờ chuẩn bị (không tạo nháp hay tính giờ)
+   */
+  async getAssessmentOverview(courseId: string, assessmentId: string, studentId: string) {
+    if (!UUID_REGEX.test(courseId) || !UUID_REGEX.test(assessmentId)) {
+      throw new BadRequestException('Mã ID không hợp lệ.');
+    }
+    await this.ensureStudentEnrolled(courseId, studentId);
+
+    const [assessment, submissions, existingDraft] = await Promise.all([
+      this.prisma.assessment.findFirst({
+        where: { id: assessmentId, courseId },
+        include: {
+          lesson: {
+            select: { id: true, title: true },
+          },
+          course: {
+            select: {
+              id: true,
+              title: true,
+              grade: true,
+              teacher: {
+                select: { id: true, fullName: true },
+              },
+            },
+          },
+          questions: {
+            select: { id: true, type: true, score: true },
+          },
+          _count: {
+            select: { submissions: true, attemptDrafts: true },
+          },
+        },
+      }),
+      this.prisma.assessmentSubmission.findMany({
+        where: { assessmentId, studentId },
+        orderBy: { attemptNumber: 'desc' },
+        select: {
+          id: true,
+          attemptNumber: true,
+          score: true,
+          submittedAt: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.assessmentAttemptDraft.findUnique({
+        where: { assessmentId_studentId: { assessmentId, studentId } },
+        select: {
+          attemptNumber: true,
+          startedAt: true,
+          updatedAt: true,
+        },
+      }),
+    ]);
+
+    if (!assessment) {
+      throw new NotFoundException('Đề thi hoặc bài kiểm tra không tồn tại.');
+    }
+
+    const assignSettings = this.parseAssignSettings(assessment.assignSettings);
+    const hasGlobalActivity =
+      submissions.length > 0 ||
+      Boolean(existingDraft) ||
+      assessment._count.submissions > 0 ||
+      assessment._count.attemptDrafts > 0;
+    const isDraft = this.isUnpublishedDraft({
+      startDate: assessment.startDate,
+      dueDate: assessment.dueDate,
+      settings: assignSettings,
+      hasStudentActivity: hasGlobalActivity,
+    });
+
+    const now = new Date();
+    const isNotStartedYet = Boolean(assessment.startDate && now < assessment.startDate);
+    const isPastDue = Boolean(assessment.dueDate && now > assessment.dueDate);
+    const notTargeted = Boolean(
+      assignSettings?.targetType === 'CUSTOM' &&
+        !assignSettings.selectedStudentIds.includes(studentId),
+    );
+    const maxAttempts = assignSettings?.maxAttempts ?? null;
+    const isOutOfAttempts = Boolean(maxAttempts && submissions.length >= maxAttempts);
+    const hasQuestions = assessment.questions.length > 0;
+
+    let blockedReason: string | null = null;
+    if (isDraft) {
+      blockedReason = 'Bài kiểm tra hiện đang ở trạng thái bản nháp, chưa được giảng viên công bố.';
+    } else if (notTargeted) {
+      blockedReason = 'Bạn không nằm trong danh sách học sinh được giao bài kiểm tra này.';
+    } else if (!hasQuestions) {
+      blockedReason = 'Đề thi hiện chưa có câu hỏi nào. Vui lòng quay lại sau.';
+    } else if (isNotStartedYet && assessment.startDate) {
+      blockedReason = `Bài kiểm tra chưa đến thời gian mở (mở lúc ${assessment.startDate.toLocaleString('vi-VN')}).`;
+    } else if (isPastDue && assessment.dueDate) {
+      blockedReason = `Bài kiểm tra đã quá hạn nộp bài (hạn chót ${assessment.dueDate.toLocaleString('vi-VN')}).`;
+    } else if (isOutOfAttempts && maxAttempts) {
+      blockedReason = `Bạn đã sử dụng hết ${maxAttempts} lượt làm bài cho bài kiểm tra này.`;
+    }
+
+    const nextAttemptNumber = submissions.length + 1;
+    const hasActiveDraft = Boolean(
+      !blockedReason &&
+        existingDraft &&
+        existingDraft.attemptNumber === nextAttemptNumber,
+    );
+
+    const canShowScore = this.resolveCanShowScore(
+      assignSettings,
+      assessment.dueDate,
+      now,
+    );
+
+    let scoreSum = 0;
+    let multipleChoiceCount = 0;
+    let essayCount = 0;
+    for (const q of assessment.questions) {
+      scoreSum += q.score || 0;
+      if (q.type === 'TEXT') {
+        essayCount += 1;
+      } else {
+        multipleChoiceCount += 1;
+      }
+    }
+    const rawScoreSum = Math.round(scoreSum * 100) / 100;
+
+    return {
+      assessment: {
+        id: assessment.id,
+        title: assessment.title,
+        type: assessment.type,
+        durationMinutes: assessment.durationMinutes,
+        startDate: assessment.startDate,
+        dueDate: assessment.dueDate,
+        totalQuestions: assessment.questions.length,
+        multipleChoiceCount,
+        essayCount,
+        totalScore: rawScoreSum > 0 ? rawScoreSum : assessment.questions.length,
+      },
+      course: {
+        id: assessment.course.id,
+        title: assessment.course.title,
+        grade: assessment.course.grade,
+        teacherName: assessment.course.teacher?.fullName || null,
+      },
+      lesson: assessment.lesson,
+      settings: {
+        maxAttempts,
+        shuffleQuestions: assignSettings?.shuffleQuestions ?? false,
+        shuffleOptions: assignSettings?.shuffleOptions ?? false,
+        showScoreImmediately: assignSettings?.showScoreImmediately ?? true,
+        showSolution: assignSettings?.showSolution ?? 'IMMEDIATELY',
+        enableAntiCheat: assignSettings?.enableAntiCheat ?? false,
+      },
+      studentState: {
+        submissionsCount: submissions.length,
+        nextAttemptNumber,
+        hasActiveDraft,
+        activeDraftStartedAt: hasActiveDraft ? existingDraft?.startedAt ?? null : null,
+        canTake: !blockedReason,
+        blockedReason,
+        canShowScore,
+        submissions: submissions.map((s) => ({
+          id: s.id,
+          attemptNumber: s.attemptNumber,
+          score: canShowScore ? s.score : null,
+          submittedAt: s.submittedAt || s.createdAt,
+        })),
+      },
+    };
   }
 
   /**
@@ -3726,109 +3938,253 @@ export class CourseService {
   private async ensureLessonAndEnrollment(
     courseId: string,
     lessonId: string,
-    studentId: string,
+    userId: string,
+    userRole?: string,
   ) {
     const [enrollment, lesson] = await Promise.all([
-      this.prisma.courseEnrollment.findUnique({
-        where: { courseId_studentId: { courseId, studentId } },
-      }),
+      userRole === 'ADMIN'
+        ? Promise.resolve(null)
+        : this.prisma.courseEnrollment.findUnique({
+            where: { courseId_studentId: { courseId, studentId: userId } },
+          }),
       this.prisma.lesson.findFirst({
         where: { id: lessonId, chapter: { courseId } },
-        select: { id: true, title: true },
+        select: {
+          id: true,
+          title: true,
+          chapter: {
+            select: {
+              course: {
+                select: {
+                  id: true,
+                  title: true,
+                  teacherId: true,
+                },
+              },
+            },
+          },
+        },
       }),
     ]);
 
-    if (!enrollment) {
-      throw new ForbiddenException('Bạn cần tham gia khóa học để gửi phản hồi bài giảng.');
-    }
     if (!lesson) {
       throw new NotFoundException('Không tìm thấy bài học trong khóa học này.');
     }
+
+    const isModerator =
+      userRole === 'ADMIN' ||
+      (userRole === 'TEACHER' && lesson.chapter?.course?.teacherId === userId);
+    if (!enrollment && !isModerator) {
+      throw new ForbiddenException('Bạn cần tham gia khóa học để xem hoặc gửi phản hồi bài giảng.');
+    }
+
     return lesson;
   }
 
-  private async buildLessonFeedbackSummary(lessonId: string) {
-    const grouped = await this.prisma.lessonFeedback.groupBy({
-      by: ['understanding'],
-      where: { lessonId },
-      _count: { _all: true },
-    });
-    let easyCount = 0;
-    let needExplanationCount = 0;
-    for (const row of grouped) {
-      if (row.understanding === LessonUnderstanding.EASY) {
-        easyCount = row._count._all;
-      } else if (row.understanding === LessonUnderstanding.NEED_EXPLANATION) {
-        needExplanationCount = row._count._all;
-      }
-    }
-    return {
-      totalCount: easyCount + needExplanationCount,
-      easyCount,
-      needExplanationCount,
-    };
-  }
-
-  async getLessonFeedback(courseId: string, lessonId: string, studentId: string) {
-    await this.ensureLessonAndEnrollment(courseId, lessonId, studentId);
-
-    const [mine, summary] = await Promise.all([
-      this.prisma.lessonFeedback.findUnique({
-        where: { lessonId_studentId: { lessonId, studentId } },
+  private async buildLessonFeedbackPayload(lessonId: string, userId: string) {
+    const [mine, commentRows] = await Promise.all([
+      this.prisma.lessonFeedback.findFirst({
+        where: { lessonId, studentId: userId },
+        orderBy: { updatedAt: 'desc' },
+        select: {
+          understanding: true,
+          rating: true,
+          comment: true,
+          updatedAt: true,
+        },
       }),
-      this.buildLessonFeedbackSummary(lessonId),
+      this.prisma.lessonFeedback.findMany({
+        where: { lessonId, comment: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        take: 60,
+        select: {
+          id: true,
+          studentId: true,
+          understanding: true,
+          rating: true,
+          comment: true,
+          createdAt: true,
+          updatedAt: true,
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              avatarUrl: true,
+              role: true,
+            },
+          },
+        },
+      }),
     ]);
 
     return {
       myFeedback: mine
         ? {
             understanding: mine.understanding,
+            rating: mine.rating,
             comment: mine.comment,
             updatedAt: mine.updatedAt.toISOString(),
           }
         : null,
-      summary,
+      feedbacks: commentRows
+        .filter((row) => Boolean(row.comment?.trim()))
+        .map((row) => ({
+          id: row.id,
+          studentId: row.studentId,
+          understanding: row.understanding,
+          rating: row.rating,
+          comment: row.comment as string,
+          createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
+          student: {
+            id: row.student.id,
+            fullName: row.student.fullName,
+            avatarUrl: row.student.avatarUrl,
+            role: row.student.role,
+          },
+        })),
     };
+  }
+
+  async getLessonFeedback(
+    courseId: string,
+    lessonId: string,
+    userId: string,
+    userRole?: string,
+  ) {
+    await this.ensureLessonAndEnrollment(courseId, lessonId, userId, userRole);
+    return this.buildLessonFeedbackPayload(lessonId, userId);
   }
 
   async upsertLessonFeedback(
     courseId: string,
     lessonId: string,
     studentId: string,
-    payload: { understanding?: string; comment?: string },
+    payload: { understanding?: string; comment?: string; rating?: number },
   ) {
-    await this.ensureLessonAndEnrollment(courseId, lessonId, studentId);
+    const lesson = await this.ensureLessonAndEnrollment(
+      courseId,
+      lessonId,
+      studentId,
+    );
 
     const understanding =
       payload?.understanding === 'NEED_EXPLANATION'
         ? LessonUnderstanding.NEED_EXPLANATION
         : LessonUnderstanding.EASY;
     const comment = payload?.comment?.trim() || null;
+    const parsedRating = Number(payload?.rating);
+    const rating =
+      Number.isFinite(parsedRating) && parsedRating >= 1 && parsedRating <= 5
+        ? Math.round(parsedRating)
+        : null;
 
-    const saved = await this.prisma.lessonFeedback.upsert({
-      where: { lessonId_studentId: { lessonId, studentId } },
-      create: {
-        lessonId,
-        studentId,
-        understanding,
-        comment,
-      },
-      update: {
-        understanding,
-        comment,
-      },
+    let shouldNotifyTeacher = true;
+    let studentNameFromFeedback: string | null = null;
+
+    const existingVote = !comment
+      ? await this.prisma.lessonFeedback.findFirst({
+          where: { lessonId, studentId, comment: null },
+          orderBy: { updatedAt: 'desc' },
+          select: { id: true },
+        })
+      : null;
+
+    if (existingVote) {
+      shouldNotifyTeacher = false;
+      await this.prisma.lessonFeedback.update({
+        where: { id: existingVote.id },
+        data: {
+          understanding,
+          ...(rating !== null ? { rating } : {}),
+        },
+      });
+    } else {
+      const created = await this.prisma.lessonFeedback.create({
+        data: {
+          lessonId,
+          studentId,
+          understanding,
+          rating,
+          comment,
+        },
+        select: {
+          student: { select: { fullName: true } },
+        },
+      });
+      studentNameFromFeedback = created.student?.fullName ?? null;
+    }
+
+    // Tự động đẩy thông báo real-time tới giảng viên khi học viên gửi góp ý mới
+    try {
+      const teacherId = lesson.chapter?.course?.teacherId;
+      if (shouldNotifyTeacher && teacherId && teacherId !== studentId) {
+        const studentName = studentNameFromFeedback || 'Học sinh';
+        const courseTitle = lesson.chapter?.course?.title || 'Khóa học';
+        const isNeedExplanation =
+          understanding === LessonUnderstanding.NEED_EXPLANATION;
+        const statusLabel = isNeedExplanation
+          ? 'Cần giải thích thêm'
+          : 'Dễ hiểu';
+        const ratingLabel = rating !== null ? ` • ${rating}/5 sao` : '';
+        const shortComment =
+          comment && comment.length > 90
+            ? `${comment.slice(0, 90)}...`
+            : comment;
+
+        await this.notificationService.createNotification({
+          userId: teacherId,
+          title: isNeedExplanation
+            ? 'Phản hồi bài giảng: Cần giải thích thêm'
+            : 'Phản hồi bài giảng mới',
+          content: `Học sinh ${studentName} đã góp ý bài "${lesson.title}" (${courseTitle}) • ${statusLabel}${ratingLabel}${
+            shortComment ? `: "${shortComment}"` : '.'
+          }`,
+          targetUrl: '/lecturer/feedbacks',
+        });
+      }
+    } catch {
+      // Bỏ qua lỗi gửi notification để không làm gián đoạn việc lưu góp ý
+    }
+
+    return this.buildLessonFeedbackPayload(lessonId, studentId);
+  }
+
+  async deleteLessonFeedback(
+    courseId: string,
+    lessonId: string,
+    feedbackId: string,
+    requesterId: string,
+    requesterRole?: string,
+  ) {
+    const lesson = await this.ensureLessonAndEnrollment(
+      courseId,
+      lessonId,
+      requesterId,
+      requesterRole,
+    );
+
+    const target = await this.prisma.lessonFeedback.findFirst({
+      where: { id: feedbackId, lessonId },
+      select: { id: true, studentId: true },
+    });
+    if (!target) {
+      throw new NotFoundException('Không tìm thấy góp ý bài giảng cần xóa.');
+    }
+
+    const isModerator =
+      requesterRole === 'ADMIN' ||
+      (requesterRole === 'TEACHER' &&
+        lesson.chapter?.course?.teacherId === requesterId);
+    if (target.studentId !== requesterId && !isModerator) {
+      throw new ForbiddenException('Bạn không có quyền xóa góp ý của người khác.');
+    }
+
+    await this.prisma.lessonFeedback.delete({
+      where: { id: feedbackId },
     });
 
-    const summary = await this.buildLessonFeedbackSummary(lessonId);
-
-    return {
-      myFeedback: {
-        understanding: saved.understanding,
-        comment: saved.comment,
-        updatedAt: saved.updatedAt.toISOString(),
-      },
-      summary,
-    };
+    return this.buildLessonFeedbackPayload(lessonId, requesterId);
   }
 
   async getCourseReviews(courseId: string, studentId?: string | null) {
