@@ -9,8 +9,21 @@ export interface CreateNotificationInput {
   targetUrl: string;
 }
 
+export interface ActivationKeyUsedEventPayload {
+  keyId: string;
+  key: string;
+  courseId: string;
+  courseTitle: string;
+  usedBy: {
+    id: string;
+    fullName: string;
+    email: string;
+    avatarUrl: string | null;
+  };
+}
+
 export interface NotificationSsePayload {
-  type: 'notification' | 'unread_count' | 'ping';
+  type: 'notification' | 'unread_count' | 'ping' | 'activation_key_used';
   unreadCount?: number;
   notification?: {
     id?: string;
@@ -19,6 +32,7 @@ export interface NotificationSsePayload {
     targetUrl: string;
     createdAt?: string;
   };
+  activationKey?: ActivationKeyUsedEventPayload;
 }
 
 @Injectable()
@@ -32,6 +46,32 @@ export class NotificationService {
     if (!channels) return;
     for (const channel of channels) {
       channel.next(payload);
+    }
+  }
+
+  /**
+   * Đẩy sự kiện real-time tới các Admin đang kết nối khi học viên kích hoạt mã khóa học
+   */
+  async emitActivationKeyUsed(
+    payload: ActivationKeyUsedEventPayload,
+  ): Promise<void> {
+    const connectedUserIds = Array.from(this.userChannels.keys());
+    if (connectedUserIds.length === 0) return;
+
+    const connectedAdmins = await this.prisma.user.findMany({
+      where: {
+        id: { in: connectedUserIds },
+        role: 'ADMIN',
+        status: 'ACTIVE',
+      },
+      select: { id: true },
+    });
+
+    for (const admin of connectedAdmins) {
+      this.emitToUser(admin.id, {
+        type: 'activation_key_used',
+        activationKey: payload,
+      });
     }
   }
 
