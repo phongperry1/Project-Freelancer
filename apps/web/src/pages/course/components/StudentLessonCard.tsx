@@ -12,6 +12,12 @@ import {
   Bookmark,
 } from 'lucide-react';
 import type { StudentLessonItem } from '../../../services/course.service';
+import {
+  formatChapterDisplayTitle,
+  getCourseGradeLabel,
+  hasLessonOrderPrefix,
+  normalizeCourseGrade,
+} from '../../../utils/courseDisplay';
 
 export interface StudentLessonCardProps {
   lesson: StudentLessonItem;
@@ -19,18 +25,11 @@ export interface StudentLessonCardProps {
 }
 
 function getGradeBadgeInfo(grade: StudentLessonItem['courseGrade']) {
-  switch (grade) {
-    case '10':
-      return { label: 'Lớp 10', className: 'tku-lesson-grade--10' };
-    case '11':
-      return { label: 'Lớp 11', className: 'tku-lesson-grade--11' };
-    case '12':
-      return { label: 'Lớp 12', className: 'tku-lesson-grade--12' };
-    case 'exam':
-      return { label: 'Luyện thi THPT', className: 'tku-lesson-grade--exam' };
-    default:
-      return { label: 'Chuyên đề', className: 'tku-lesson-grade--other' };
-  }
+  const normalized = normalizeCourseGrade(grade);
+  return {
+    label: getCourseGradeLabel(normalized, 'short'),
+    className: `tku-lesson-grade--${normalized}`,
+  };
 }
 
 export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
@@ -69,10 +68,13 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
     const isCompleted = lesson.isCompleted;
     const inProgress = !isCompleted && lesson.progressPercent > 0;
 
-    // Tránh trùng lặp nếu tiêu đề đã có sẵn tiền tố "Bài 1: ..."
-    const hasExistingPrefix =
-      lesson.sortOrder > 0 &&
-      new RegExp(`^bài\\s*${lesson.sortOrder}\\s*[:.-]?\\s*`, 'i').test(lesson.title.trim());
+    // Tránh trùng lặp tiền tố "Bài X:" hoặc "Chương Y:" nếu dữ liệu đã có sẵn số thứ tự
+    const trimmedTitle = lesson.title.trim();
+    const hasExistingPrefix = hasLessonOrderPrefix(trimmedTitle);
+    const formattedChapterTitle = formatChapterDisplayTitle(
+      lesson.chapterTitle,
+      lesson.chapterOrder,
+    );
 
     const renderActionBtn = () => {
       if (isEnrolled) {
@@ -177,16 +179,16 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
                 <span>{lesson.courseTitle}</span>
               </span>
               <span className="tku-lesson-meta-sep">•</span>
-              <span className="tku-lesson-meta-chapter" title={lesson.chapterTitle}>
-                Chương {lesson.chapterOrder}: {lesson.chapterTitle}
+              <span className="tku-lesson-meta-chapter" title={formattedChapterTitle}>
+                {formattedChapterTitle}
               </span>
             </div>
 
-            <h3 className="tku-lesson-list__title" title={lesson.title}>
+            <h3 className="tku-lesson-list__title" title={trimmedTitle}>
               {lesson.sortOrder > 0 && !hasExistingPrefix && (
                 <span className="tku-lesson-order-prefix">Bài {lesson.sortOrder}: </span>
               )}
-              {lesson.title}
+              {trimmedTitle}
             </h3>
 
             <div className="tku-lesson-list__meta-bottom">
@@ -350,30 +352,35 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
           </div>
         </div>
 
-        {/* Nội dung chính: Tên bài & Khóa học */}
+        {/* Nội dung chính: Khóa học, Chương & Tên bài học */}
         <div className="tku-student-lesson-card__body">
-          <div className="tku-lesson-meta-row">
-            <span className="tku-lesson-meta-course" title={lesson.courseTitle}>
-              <BookOpen size={13} className="tku-meta-inline-icon" />
+          <div className="tku-lesson-grid-context">
+            <div className="tku-lesson-grid-course" title={lesson.courseTitle}>
+              <BookOpen size={12} className="tku-meta-inline-icon" aria-hidden="true" />
               <span>{lesson.courseTitle}</span>
-            </span>
-            <span className="tku-lesson-meta-sep">•</span>
-            <span className="tku-lesson-meta-chapter" title={lesson.chapterTitle}>
-              Chương {lesson.chapterOrder}: {lesson.chapterTitle}
-            </span>
+            </div>
+            <div className="tku-lesson-grid-chapter" title={formattedChapterTitle}>
+              {formattedChapterTitle}
+            </div>
           </div>
 
-          <h3 className="tku-student-lesson-card__title" title={lesson.title}>
+          <h3 className="tku-student-lesson-card__title" title={trimmedTitle}>
             {lesson.sortOrder > 0 && !hasExistingPrefix && (
               <span className="tku-lesson-order-prefix">Bài {lesson.sortOrder}: </span>
             )}
-            {lesson.title}
+            {trimmedTitle}
           </h3>
         </div>
 
         {/* Thanh tiến độ bài học trực quan (Chỉ hiện khi đã ghi danh) */}
         {isEnrolled && (
           <div className="tku-student-lesson-card__progress-wrap">
+            <div className="tku-lesson-progress-meta">
+              <span className="tku-lesson-progress-label">Tiến độ bài học</span>
+              <span className="tku-lesson-progress-value">
+                {isCompleted ? '100% Hoàn thành' : `${lesson.progressPercent}%`}
+              </span>
+            </div>
             <div className="tku-lesson-progress-bar">
               <div
                 className={`tku-lesson-progress-fill ${
@@ -381,12 +388,6 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
                 }`}
                 style={{ width: `${Math.min(100, Math.max(0, lesson.progressPercent))}%` }}
               />
-            </div>
-            <div className="tku-lesson-progress-meta">
-              <span className="tku-lesson-progress-label">Tiến độ bài học</span>
-              <span className="tku-lesson-progress-value">
-                {isCompleted ? '100% Hoàn thành' : `${lesson.progressPercent}%`}
-              </span>
             </div>
           </div>
         )}

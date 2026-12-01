@@ -83,6 +83,9 @@ export const getAttachmentExtension = (url: string, title?: string): string | nu
   return extractExtension(url) || (title ? extractExtension(title) : null);
 };
 
+export const isDatabaseAttachmentId = (id?: string | null): boolean =>
+  Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
+
 export const isWebPageAttachmentUrl = (url: string, type?: LessonAttachmentFileType): boolean => {
   if (WEB_PAGE_HOST_RE.test(url)) return true;
   if (type === 'link' && !extractExtension(url)) return true;

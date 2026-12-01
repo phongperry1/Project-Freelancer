@@ -20,6 +20,7 @@ import { courseService, type PublicCourseItem } from '../../services/course.serv
 import { AcademicCourseCard } from './components/AcademicCourseCard';
 import { useAuth } from '../../context/useAuth';
 import type { GradeLevel } from '../../types/course.types';
+import { isStudentCourseEnrolled } from '../../utils/courseDisplay';
 import './coursesPage.css';
 
 const FILTER_TABS: Array<{ key: GradeLevel; label: string }> = [
@@ -165,23 +166,31 @@ export const CoursesPage: React.FC = () => {
     };
   }, [refreshTrigger]);
 
-  // Đếm số lượng khóa học theo từng khối lớp
-  const tabCounts = useMemo(() => {
-    return {
-      all: courses.length,
-      '10': courses.filter((c) => c.grade === '10').length,
-      '11': courses.filter((c) => c.grade === '11').length,
-      '12': courses.filter((c) => c.grade === '12').length,
-      exam: courses.filter((c) => c.grade === 'exam').length,
-      other: courses.filter((c) => c.grade === 'other').length,
-    };
-  }, [courses]);
+  const isStaff = user?.role === 'TEACHER' || user?.role === 'ADMIN';
 
   // Danh sách các khóa học học sinh đã đăng ký / tham gia (từ database thực tế)
   const enrolledCourses = useMemo(() => {
-    if (!isAuthenticated || !user) return [];
+    if (!isAuthenticated || !user || isStaff) return [];
     return courses.filter((c) => Boolean(c.isEnrolled));
-  }, [courses, isAuthenticated, user]);
+  }, [courses, isAuthenticated, user, isStaff]);
+
+  // Các khóa học chưa đăng ký để hiển thị ở danh mục khám phá (tránh trùng lặp với "Khóa học của tôi")
+  const discoverableCourses = useMemo(() => {
+    if (!isAuthenticated || !user || isStaff) return courses;
+    return courses.filter((c) => !c.isEnrolled);
+  }, [courses, isAuthenticated, user, isStaff]);
+
+  // Đếm số lượng khóa học theo từng tab
+  const tabCounts = useMemo(() => {
+    return {
+      all: courses.length,
+      '10': discoverableCourses.filter((c) => c.grade === '10').length,
+      '11': discoverableCourses.filter((c) => c.grade === '11').length,
+      '12': discoverableCourses.filter((c) => c.grade === '12').length,
+      exam: discoverableCourses.filter((c) => c.grade === 'exam').length,
+      other: discoverableCourses.filter((c) => c.grade === 'other').length,
+    };
+  }, [courses.length, discoverableCourses]);
 
   // Thống kê toàn hệ thống từ cơ sở dữ liệu thật
   const totalCourses = courses.length;
@@ -201,8 +210,9 @@ export const CoursesPage: React.FC = () => {
   // Bộ lọc khóa học khi tìm kiếm hoặc xem một tab cụ thể
   const filteredCourses = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    const sourceList = activeTab === 'all' ? courses : discoverableCourses;
 
-    return courses.filter((course) => {
+    return sourceList.filter((course) => {
       // Lọc theo Tab khối lớp
       const matchesTab = activeTab === 'all' || course.grade === activeTab;
       if (!matchesTab) return false;
@@ -216,20 +226,17 @@ export const CoursesPage: React.FC = () => {
         course.teacher.fullName.toLowerCase().includes(query)
       );
     });
-  }, [courses, activeTab, searchQuery]);
+  }, [courses, discoverableCourses, activeTab, searchQuery]);
 
   const handleSelectCourse = useCallback(
     (courseId: string) => {
       const selected = courses.find((c) => c.id === courseId);
-      const isEnrolled =
-        isAuthenticated &&
-        Boolean(
-          selected?.isEnrolled ||
-            (user?.id &&
-              typeof window !== 'undefined' &&
-              (localStorage.getItem(`tku_enrolled_${user.id}_${courseId}`) === 'true' ||
-                localStorage.getItem(`tku_enrolled_${courseId}`) === 'true')),
-        );
+      const isEnrolled = isStudentCourseEnrolled({
+        courseId,
+        isEnrolled: selected?.isEnrolled,
+        isAuthenticated,
+        user,
+      });
 
       if (isEnrolled) {
         navigate(`/courses/${courseId}/learn`);
@@ -488,6 +495,15 @@ export const CoursesPage: React.FC = () => {
                     />
                   ))}
                 </div>
+              ) : courses.some((c) => c.grade === activeTab && Boolean(c.isEnrolled)) ? (
+                <EmptyState
+                  title="Bạn đã đăng ký tất cả khóa học trong khối này"
+                  description={`Toàn bộ khóa học thuộc ${
+                    currentCategoryInfo?.title || 'khối lớp này'
+                  } đã có trong mục Khóa học của tôi để bạn tiếp tục học tập.`}
+                  actionText="Xem Khóa học của tôi"
+                  onAction={() => navigate('/my-courses')}
+                />
               ) : (
                 <EmptyState
                   title="Chưa có khóa học cho khối lớp này"
@@ -506,7 +522,7 @@ export const CoursesPage: React.FC = () => {
                 if (category.key === 'my-courses') {
                   rowCourses = enrolledCourses;
                 } else if (category.grade) {
-                  rowCourses = courses.filter((c) => c.grade === category.grade);
+                  rowCourses = discoverableCourses.filter((c) => c.grade === category.grade);
                 }
 
                 if (rowCourses.length === 0) return null;

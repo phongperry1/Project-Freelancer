@@ -35,6 +35,10 @@ import {
 } from '../../services/course.service';
 import '../course/coursesPage.css';
 import './qaPage.css';
+import {
+  getCourseGradeLabel,
+  normalizeCourseGrade,
+} from '../../utils/courseDisplay';
 
 export type GradeTab = 'all' | 'exam' | '12' | '11' | '10' | 'other';
 export type SubFilter = 'ALL' | 'ANSWERED' | 'WAITING' | 'MY_QUESTIONS';
@@ -98,6 +102,14 @@ const getInitials = (name?: string | null): string => {
   const parts = name.trim().split(/\s+/);
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
+const getGradeBadgeInfo = (grade: GradeTab): { label: string; className: string } => {
+  const normalized = normalizeCourseGrade(grade);
+  return {
+    label: getCourseGradeLabel(normalized, 'short'),
+    className: `tku-qa-grade--${normalized}`,
+  };
 };
 
 /**
@@ -229,6 +241,30 @@ export const QAPage: React.FC = () => {
     });
     return counts;
   }, [allQuestions]);
+
+  // Bộ đếm số lượng cho các chip lọc trạng thái theo tab khối lớp hiện tại
+  const subFilterCounts = useMemo(() => {
+    const base =
+      activeTab === 'all'
+        ? allQuestions
+        : allQuestions.filter((q) => getQuestionGrade(q) === activeTab);
+
+    let answered = 0;
+    let waiting = 0;
+    let mine = 0;
+    for (const item of base) {
+      if (item.replyCount > 0) answered += 1;
+      else waiting += 1;
+      if (user && item.userId === user.id) mine += 1;
+    }
+
+    return {
+      ALL: base.length,
+      ANSWERED: answered,
+      WAITING: waiting,
+      MY_QUESTIONS: mine,
+    };
+  }, [allQuestions, activeTab, user]);
 
   // Danh sách câu hỏi sau khi lọc qua tab, sub-filter và tìm kiếm
   const filteredQuestions = useMemo(() => {
@@ -567,103 +603,109 @@ export const QAPage: React.FC = () => {
             2. TOOLBAR: TÌM KIẾM, TABS KHỐI LỚP & NÚT ĐẶT CÂU HỎI
             ================================================================ */}
         <div className="tku-container tku-courses-hub-container">
-          {/* Main Toolbar */}
-          <div className="tku-courses-hub__toolbar">
-            {/* Search Input */}
-            <div className="tku-courses-search-wrap">
-              <Search size={18} className="tku-courses-search-icon" aria-hidden="true" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm kiếm câu hỏi theo nội dung, bài học, khóa học hoặc người hỏi..."
-                className="tku-courses-search-input"
-                aria-label="Tìm kiếm câu hỏi"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="tku-courses-search-clear"
-                  aria-label="Xóa từ khóa tìm kiếm"
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-
-            {/* Filter Tabs by Grade (Bộ đếm cố định chính xác, chuyển tab mượt mà) */}
-            <div className="tku-courses-tabs" role="tablist" aria-label="Lọc câu hỏi theo khối lớp">
-              {GRADE_TABS.map((tab) => {
-                const count = tabCounts[tab.key] ?? 0;
-                const isActive = activeTab === tab.key;
-
-                return (
+          {/* Unified Toolbar Card (Đồng bộ với LessonsPage) */}
+          <div className="tku-courses-hub__toolbar tku-qa-toolbar-card">
+            <div className="tku-qa-toolbar-top">
+              {/* Search Input */}
+              <div className="tku-courses-search-wrap">
+                <Search size={18} className="tku-courses-search-icon" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm kiếm câu hỏi theo nội dung, bài học, khóa học hoặc người hỏi..."
+                  className="tku-courses-search-input"
+                  aria-label="Tìm kiếm câu hỏi"
+                />
+                {searchQuery && (
                   <button
-                    key={tab.key}
                     type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => setActiveTab(tab.key)}
-                    className={`tku-tab-btn ${isActive ? 'is-active' : ''}`}
+                    onClick={() => setSearchQuery('')}
+                    className="tku-courses-search-clear"
+                    aria-label="Xóa từ khóa tìm kiếm"
                   >
-                    <span>{tab.label}</span>
-                    <span className="tku-tab-count">{count}</span>
+                    <X size={16} />
                   </button>
-                );
-              })}
+                )}
+              </div>
+
+              {/* Filter Tabs by Grade (Bộ đếm cố định chính xác, chuyển tab mượt mà) */}
+              <div className="tku-courses-tabs" role="tablist" aria-label="Lọc câu hỏi theo khối lớp">
+                {GRADE_TABS.map((tab) => {
+                  const count = tabCounts[tab.key] ?? 0;
+                  const isActive = activeTab === tab.key;
+
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveTab(tab.key)}
+                      className={`tku-tab-btn ${isActive ? 'is-active' : ''}`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="tku-tab-count">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
 
-          {/* Sub-Controls: Sub-Filters & Ask Question Button */}
-          <div className="tku-qa-control-row">
-            <div className="tku-qa-sub-filters">
-              <button
-                type="button"
-                onClick={() => setSubFilter('ALL')}
-                className={`tku-qa-filter-chip ${subFilter === 'ALL' ? 'is-active' : ''}`}
-              >
-                <span>Tất cả câu hỏi</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSubFilter('ANSWERED')}
-                className={`tku-qa-filter-chip ${subFilter === 'ANSWERED' ? 'is-active' : ''}`}
-              >
-                <CheckCircle2 size={14} />
-                <span>Đã có câu trả lời</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSubFilter('WAITING')}
-                className={`tku-qa-filter-chip ${subFilter === 'WAITING' ? 'is-active' : ''}`}
-              >
-                <Clock size={14} />
-                <span>Đang chờ giải đáp</span>
-              </button>
-
-              {isAuthenticated && (
+            {/* Sub-Controls Row: Status Filters & Ask Question Button */}
+            <div className="tku-qa-control-row">
+              <div className="tku-qa-sub-filters">
                 <button
                   type="button"
-                  onClick={() => setSubFilter('MY_QUESTIONS')}
-                  className={`tku-qa-filter-chip ${subFilter === 'MY_QUESTIONS' ? 'is-active' : ''}`}
+                  onClick={() => setSubFilter('ALL')}
+                  className={`tku-qa-filter-chip ${subFilter === 'ALL' ? 'is-active' : ''}`}
                 >
-                  <User size={14} />
-                  <span>Câu hỏi của tôi</span>
+                  <span>Tất cả câu hỏi</span>
+                  <span className="tku-qa-chip-count">{subFilterCounts.ALL}</span>
                 </button>
-              )}
-            </div>
 
-            <button
-              type="button"
-              onClick={handleOpenAskModal}
-              className="tku-qa-ask-btn"
-            >
-              <Plus size={16} />
-              <span>Đặt câu hỏi học tập</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setSubFilter('ANSWERED')}
+                  className={`tku-qa-filter-chip ${subFilter === 'ANSWERED' ? 'is-active' : ''}`}
+                >
+                  <CheckCircle2 size={14} />
+                  <span>Đã có câu trả lời</span>
+                  <span className="tku-qa-chip-count">{subFilterCounts.ANSWERED}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSubFilter('WAITING')}
+                  className={`tku-qa-filter-chip ${subFilter === 'WAITING' ? 'is-active' : ''}`}
+                >
+                  <Clock size={14} />
+                  <span>Đang chờ giải đáp</span>
+                  <span className="tku-qa-chip-count">{subFilterCounts.WAITING}</span>
+                </button>
+
+                {isAuthenticated && (
+                  <button
+                    type="button"
+                    onClick={() => setSubFilter('MY_QUESTIONS')}
+                    className={`tku-qa-filter-chip ${subFilter === 'MY_QUESTIONS' ? 'is-active' : ''}`}
+                  >
+                    <User size={14} />
+                    <span>Câu hỏi của tôi</span>
+                    <span className="tku-qa-chip-count">{subFilterCounts.MY_QUESTIONS}</span>
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleOpenAskModal}
+                className="tku-qa-ask-btn"
+              >
+                <Plus size={16} />
+                <span>Đặt câu hỏi học tập</span>
+              </button>
+            </div>
           </div>
 
           {/* Search Result Feedback Bar */}
@@ -712,13 +754,18 @@ export const QAPage: React.FC = () => {
                 const authorRole = question.user?.role || 'STUDENT';
                 const isAuthorTeacher = authorRole === 'TEACHER';
                 const isAuthorAdmin = authorRole === 'ADMIN';
+                const gradeInfo = getGradeBadgeInfo(getQuestionGrade(question));
+                const isSolved = question.hasTeacherReply || question.replyCount > 0;
+                const lessonTargetUrl = `/courses/${question.courseId}/learn/${question.lessonId}`;
 
                 return (
                   <article
                     key={question.id}
-                    className={`tku-qa-card ${question.isPinned ? 'is-pinned' : ''}`}
+                    className={`tku-qa-card ${question.isPinned ? 'is-pinned' : ''} ${
+                      question.hasTeacherReply ? 'is-teacher-answered' : isSolved ? 'is-answered' : ''
+                    }`}
                   >
-                    {/* Header: Author & Context Pills */}
+                    {/* Header: Author & Status Pills */}
                     <div className="tku-qa-card__head">
                       <div className="tku-qa-card__author">
                         <div className="tku-qa-card__avatar">
@@ -758,19 +805,13 @@ export const QAPage: React.FC = () => {
                       </div>
 
                       <div className="tku-qa-card__badges">
-                        {/* Course & Lesson Context Breadcrumb Pill */}
-                        <Link
-                          to={`/courses/${question.courseId}/learn?lessonId=${question.lessonId}`}
-                          className="tku-qa-card__course-pill"
-                          title={`${question.courseTitle} - ${question.lessonTitle}`}
-                        >
-                          <BookOpen size={13} />
-                          <span>{question.lessonTitle}</span>
-                        </Link>
+                        <span className={`tku-qa-grade-pill ${gradeInfo.className}`}>
+                          {gradeInfo.label}
+                        </span>
 
                         {/* Video Timestamp if attached */}
                         {typeof question.videoTimestamp === 'number' && (
-                          <span className="tku-qa-timestamp-pill">
+                          <span className="tku-qa-timestamp-pill" title="Mốc thời gian trong video bài giảng">
                             <Clock size={12} />
                             <span>{formatVideoTimestamp(question.videoTimestamp)}</span>
                           </span>
@@ -804,6 +845,19 @@ export const QAPage: React.FC = () => {
                       </div>
                     </div>
 
+                    {/* Course & Lesson Context Strip */}
+                    <Link
+                      to={lessonTargetUrl}
+                      className="tku-qa-card__context"
+                      title={`Mở bài học: ${question.courseTitle} — ${question.lessonTitle}`}
+                    >
+                      <BookOpen size={13} className="tku-qa-card__context-icon" />
+                      <span className="tku-qa-card__context-course">{question.courseTitle}</span>
+                      <span className="tku-qa-card__context-sep">•</span>
+                      <span className="tku-qa-card__context-lesson">{question.lessonTitle}</span>
+                      <ChevronRight size={13} className="tku-qa-card__context-arrow" />
+                    </Link>
+
                     {/* Question Content Body */}
                     <div className="tku-qa-card__content">
                       {question.content}
@@ -824,7 +878,7 @@ export const QAPage: React.FC = () => {
 
                       <div className="tku-qa-card__actions-right">
                         <Link
-                          to={`/courses/${question.courseId}/learn?lessonId=${question.lessonId}`}
+                          to={lessonTargetUrl}
                           className="tku-qa-card__learn-btn"
                           title="Vào bài giảng để xem video và làm bài tập"
                         >
@@ -835,7 +889,7 @@ export const QAPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => toggleDiscussion(question.id)}
-                          className="tku-qa-card__toggle-btn"
+                          className={`tku-qa-card__toggle-btn ${isExpanded ? 'is-expanded' : ''}`}
                         >
                           <MessageCircle size={15} />
                           <span>
@@ -1083,7 +1137,7 @@ export const QAPage: React.FC = () => {
                   ) : (
                     availableCourses.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.title} ({c.grade === 'exam' ? 'Luyện thi 9+' : `Lớp ${c.grade}`})
+                        {c.title} ({getGradeBadgeInfo((c.grade as GradeTab) || 'other').label})
                       </option>
                     ))
                   )}

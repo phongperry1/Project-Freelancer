@@ -4,8 +4,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Layers,
+  Lightbulb,
   Loader2,
   RotateCcw,
+  RotateCw,
   Shuffle,
   Sparkles,
 } from 'lucide-react';
@@ -65,9 +67,23 @@ export const LessonFlashcardsPane: React.FC<LessonFlashcardsPaneProps> = ({
     [cards],
   );
 
+  const masteryPercent = useMemo(
+    () => (cards.length > 0 ? Math.round((masteredCount / cards.length) * 100) : 0),
+    [masteredCount, cards.length],
+  );
+
   const safeIdx =
     visibleCards.length > 0 ? Math.min(currentIdx, visibleCards.length - 1) : 0;
   const activeCard = visibleCards[safeIdx] || null;
+
+  const goToRelativeCard = useCallback(
+    (delta: number) => {
+      if (visibleCards.length <= 1) return;
+      setIsFlipped(false);
+      setCurrentIdx((prev) => (prev + delta + visibleCards.length) % visibleCards.length);
+    },
+    [visibleCards.length],
+  );
 
   const handleShuffle = useCallback(() => {
     setCards((prev) => {
@@ -117,45 +133,64 @@ export const LessonFlashcardsPane: React.FC<LessonFlashcardsPaneProps> = ({
 
   if (isLoading) {
     return (
-      <div style={{ padding: '28px', textAlign: 'center', color: '#64748b' }}>
-        <Loader2 size={24} className="tku-learning-spinner" />
-        <p style={{ margin: '8px 0 0', fontSize: 13.5 }}>Đang tải bộ thẻ ghi nhớ...</p>
+      <div className="tku-fc-state-card">
+        <Loader2 size={26} className="tku-learning-spinner" />
+        <p className="tku-fc-state-card__desc">Đang tải bộ thẻ ghi nhớ nhanh...</p>
       </div>
     );
   }
 
   if (cards.length === 0) {
     return (
-      <div
-        style={{
-          padding: '28px 20px',
-          textAlign: 'center',
-          borderRadius: 14,
-          background: '#f8fafc',
-          border: '1px dashed #cbd5e1',
-          color: '#64748b',
-        }}
-      >
-        <Layers size={28} style={{ marginBottom: 8, color: '#94a3b8' }} />
-        <div style={{ fontWeight: 700, fontSize: 14.5, color: '#334155' }}>
-          Bài học này chưa có thẻ ghi nhớ nhanh (Flashcards)
-        </div>
-        <p style={{ margin: '6px 0 0', fontSize: 13 }}>
-          Khi giảng viên gắn thẻ tính chất, màu kết tủa hoặc phản ứng đặc trưng cho bài học, bộ thẻ sẽ hiển thị tại đây để bạn lật ôn nhanh 3–5 phút mỗi ngày.
+      <div className="tku-learning-placeholder-card">
+        <Layers size={28} className="tku-learning-placeholder-card__icon" />
+        <h4 className="tku-learning-placeholder-card__title">
+          Chưa có thẻ ghi nhớ nhanh (Flashcards)
+        </h4>
+        <p className="tku-learning-placeholder-card__desc">
+          Khi giảng viên gắn thẻ công thức, màu kết tủa hoặc phản ứng đặc trưng cho bài học, bộ thẻ sẽ hiển thị tại đây để bạn lật ôn nhanh 3–5 phút mỗi ngày.
         </p>
       </div>
     );
   }
 
+  const unmasteredCount = cards.length - masteredCount;
+
   return (
     <div className="tku-fc-wrap">
-      <div className="tku-fc-top">
-        <span className="tku-fc-progress-pill">
-          <CheckCircle2 size={14} />
-          <span>
-            Đã thuộc {masteredCount}/{cards.length} thẻ
-          </span>
-        </span>
+      {/* Header đồng bộ phong cách thẻ trắng TKU Learning */}
+      <div className="tku-fc-header-card">
+        <div className="tku-fc-header-card__left">
+          <div className="tku-fc-header-card__icon-box">
+            <Layers size={20} />
+          </div>
+          <div className="tku-fc-header-card__meta">
+            <div className="tku-fc-header-card__title-row">
+              <h3 className="tku-fc-header-card__title">
+                Thẻ ghi nhớ nhanh (Flashcards)
+              </h3>
+              <span
+                className={`tku-fc-progress-pill ${
+                  masteryPercent === 100 ? 'is-complete' : ''
+                }`}
+              >
+                <CheckCircle2 size={13} />
+                <span>
+                  Đã thuộc {masteredCount}/{cards.length} thẻ
+                </span>
+              </span>
+            </div>
+            <p className="tku-fc-header-card__subtitle">
+              Ôn tập nhanh công thức, hiện tượng và bẫy trọng tâm của bài giảng trong 3–5 phút.
+            </p>
+            <div className="tku-fc-progress-track" aria-hidden="true">
+              <div
+                className="tku-fc-progress-fill"
+                style={{ width: `${masteryPercent}%` }}
+              />
+            </div>
+          </div>
+        </div>
 
         <div className="tku-fc-controls-row">
           <button
@@ -168,12 +203,13 @@ export const LessonFlashcardsPane: React.FC<LessonFlashcardsPaneProps> = ({
             }}
           >
             <Sparkles size={13} />
-            <span>Chỉ ôn thẻ chưa thuộc ({cards.length - masteredCount})</span>
+            <span>Chỉ ôn chưa thuộc ({unmasteredCount})</span>
           </button>
           <button
             type="button"
             className="tku-fc-chip-btn"
             onClick={handleShuffle}
+            disabled={visibleCards.length <= 1}
           >
             <Shuffle size={13} />
             <span>Xáo trộn</span>
@@ -182,103 +218,153 @@ export const LessonFlashcardsPane: React.FC<LessonFlashcardsPaneProps> = ({
       </div>
 
       {!activeCard ? (
-        <div
-          style={{
-            padding: '32px 20px',
-            textAlign: 'center',
-            borderRadius: 14,
-            background: '#ecfdf5',
-            border: '1px solid #a7f3d0',
-            color: '#065f46',
-          }}
-        >
-          <CheckCircle2 size={32} style={{ marginBottom: 8 }} />
-          <div style={{ fontWeight: 800, fontSize: 15 }}>
-            Tuyệt vời! Bạn đã đánh dấu nhớ hết toàn bộ thẻ trong bài học này!
+        <div className="tku-fc-complete-card">
+          <div className="tku-fc-complete-card__icon">
+            <CheckCircle2 size={28} />
           </div>
+          <h4 className="tku-fc-complete-card__title">
+            Tuyệt vời! Bạn đã ghi nhớ toàn bộ {cards.length} thẻ trong bài học này
+          </h4>
+          <p className="tku-fc-complete-card__desc">
+            Hãy chuyển sang bài học tiếp theo hoặc bấm xem lại toàn bộ thẻ để củng cố trí nhớ dài hạn.
+          </p>
           <button
             type="button"
-            className="tku-fc-chip-btn"
-            style={{ marginTop: 12 }}
-            onClick={() => setOnlyUnmastered(false)}
+            className="tku-fc-chip-btn is-active"
+            onClick={() => {
+              setOnlyUnmastered(false);
+              setCurrentIdx(0);
+              setIsFlipped(false);
+            }}
           >
-            Xem lại tất cả {cards.length} thẻ
+            <RotateCcw size={13} />
+            <span>Xem lại tất cả {cards.length} thẻ</span>
           </button>
         </div>
       ) : (
-        <>
+        <div className="tku-fc-deck-container">
           <div className="tku-fc-stage">
+            <div className="tku-fc-stack-shadow" aria-hidden="true" />
             <div
               className={`tku-fc-card ${isFlipped ? 'is-flipped' : ''}`}
               role="button"
               tabIndex={0}
+              aria-label={`Thẻ ${safeIdx + 1}/${visibleCards.length}: ${
+                isFlipped ? 'Mặt sau - Đáp án' : 'Mặt trước - Câu hỏi'
+              }. Nhấn Space hoặc Enter để lật thẻ.`}
               onClick={() => setIsFlipped((f) => !f)}
               onKeyDown={(e) => {
                 if (e.key === ' ' || e.key === 'Enter') {
                   e.preventDefault();
                   setIsFlipped((f) => !f);
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  goToRelativeCard(-1);
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  goToRelativeCard(1);
                 }
               }}
             >
               <div className="tku-fc-face tku-fc-face--front">
-                <div className="tku-fc-face-label">
-                  <span>
+                <div className="tku-fc-face-header">
+                  <span className="tku-fc-face-kicker">
                     Mặt trước • Thẻ {safeIdx + 1}/{visibleCards.length}
                   </span>
-                  <span>{activeCard.isMastered ? 'Đã thuộc ✓' : 'Đang ôn'}</span>
+                  <span
+                    className={`tku-fc-status-tag ${
+                      activeCard.isMastered ? 'is-mastered' : 'is-learning'
+                    }`}
+                  >
+                    {activeCard.isMastered ? 'Đã thuộc' : 'Đang ôn'}
+                  </span>
                 </div>
+
                 <div className="tku-fc-face-body">
                   <MathText content={activeCard.frontText} />
                 </div>
-                <div className="tku-fc-hint">
-                  {activeCard.hint
-                    ? `Gợi ý: ${activeCard.hint} • Nhấp vào thẻ để lật đáp án`
-                    : 'Nhấp vào thẻ để lật xem đáp án / phản ứng'}
+
+                <div className="tku-fc-face-footer">
+                  {activeCard.hint && (
+                    <div className="tku-fc-hint-pill">
+                      <Lightbulb size={13} />
+                      <span>Gợi ý: {activeCard.hint}</span>
+                    </div>
+                  )}
+                  <div className="tku-fc-flip-cue">
+                    <RotateCw size={12} />
+                    <span>Nhấp vào thẻ (hoặc Space) để lật xem đáp án</span>
+                  </div>
                 </div>
               </div>
 
               <div className="tku-fc-face tku-fc-face--back">
-                <div className="tku-fc-face-label">
-                  <span>
-                    Đáp án / Kiến thức cần nhớ • Thẻ {safeIdx + 1}/{visibleCards.length}
+                <div className="tku-fc-face-header">
+                  <span className="tku-fc-face-kicker">
+                    Đáp án & Kiến thức cần nhớ • Thẻ {safeIdx + 1}/{visibleCards.length}
                   </span>
-                  <span>Lần ôn: {activeCard.reviewCount}</span>
+                  <span className="tku-fc-review-count">
+                    Đã ôn: {activeCard.reviewCount} lượt
+                  </span>
                 </div>
+
                 <div className="tku-fc-face-body">
                   <MathText content={activeCard.backText} />
                 </div>
-                <div className="tku-fc-hint">Nhấp lại vào thẻ để quay về mặt trước</div>
+
+                <div className="tku-fc-face-footer">
+                  <div className="tku-fc-flip-cue">
+                    <RotateCw size={12} />
+                    <span>Nhấp lại vào thẻ để quay về mặt trước</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
+          {visibleCards.length > 1 && (
+            <div className="tku-fc-dots" role="tablist" aria-label="Chọn thẻ ôn tập">
+              {visibleCards.map((card, idx) => (
+                <button
+                  key={card.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={idx === safeIdx}
+                  aria-label={`Chuyển đến thẻ ${idx + 1}`}
+                  className={`tku-fc-dot ${idx === safeIdx ? 'is-current' : ''} ${
+                    card.isMastered ? 'is-mastered' : ''
+                  }`}
+                  onClick={() => {
+                    setIsFlipped(false);
+                    setCurrentIdx(idx);
+                  }}
+                />
+              ))}
+            </div>
+          )}
+
           <div className="tku-fc-actions-bar">
-            <div className="tku-fc-controls-row">
+            <div className="tku-fc-nav-group">
               <button
                 type="button"
-                className="tku-fc-chip-btn"
+                className="tku-fc-nav-btn"
                 disabled={visibleCards.length <= 1}
-                onClick={() => {
-                  setIsFlipped(false);
-                  setCurrentIdx(
-                    (prev) => (prev - 1 + visibleCards.length) % visibleCards.length,
-                  );
-                }}
+                onClick={() => goToRelativeCard(-1)}
               >
-                <ChevronLeft size={14} />
+                <ChevronLeft size={15} />
                 <span>Thẻ trước</span>
               </button>
+              <span className="tku-fc-index-indicator">
+                {safeIdx + 1} / {visibleCards.length}
+              </span>
               <button
                 type="button"
-                className="tku-fc-chip-btn"
+                className="tku-fc-nav-btn"
                 disabled={visibleCards.length <= 1}
-                onClick={() => {
-                  setIsFlipped(false);
-                  setCurrentIdx((prev) => (prev + 1) % visibleCards.length);
-                }}
+                onClick={() => goToRelativeCard(1)}
               >
                 <span>Thẻ sau</span>
-                <ChevronRight size={14} />
+                <ChevronRight size={15} />
               </button>
             </div>
 
@@ -298,12 +384,16 @@ export const LessonFlashcardsPane: React.FC<LessonFlashcardsPaneProps> = ({
                 disabled={updatingId === activeCard.id}
                 onClick={() => void handleMarkProgress(activeCard, true)}
               >
-                <CheckCircle2 size={14} />
+                {updatingId === activeCard.id ? (
+                  <Loader2 size={14} className="tku-learning-spinner" />
+                ) : (
+                  <CheckCircle2 size={14} />
+                )}
                 <span>Đã nhớ</span>
               </button>
             </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

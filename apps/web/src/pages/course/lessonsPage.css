@@ -16,11 +16,13 @@
 
 .tku-lessons-page-main {
   flex: 1;
+  min-width: 0;
 }
 
 .tku-lessons-container {
   padding-top: 32px;
   padding-bottom: 72px;
+  min-width: 0;
 }
 
 /* --------------------------------------------------------------------------
@@ -337,24 +339,25 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  -webkit-overflow-scrolling: touch;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
 }
 
 .tku-lessons-tab-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 10px;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 999px;
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
-  color: #64748b;
+  color: #475569;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   cursor: pointer;
+  text-decoration: none;
   transition: all 0.18s ease;
   white-space: nowrap;
 }
@@ -369,7 +372,19 @@
   color: #ffffff;
   background: #2563eb;
   border-color: #2563eb;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.22);
+}
+
+.tku-lessons-tab-btn--wrong {
+  color: #dc2626;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.tku-lessons-tab-btn--wrong:hover {
+  color: #b91c1c;
+  background: #fee2e2;
+  border-color: #fca5a5;
 }
 
 .tku-lessons-tab-count {
@@ -472,6 +487,18 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.tku-lessons-filters-group .tku-custom-select-wrap {
+  max-width: 100%;
+}
+
+.tku-lessons-filters-group .tku-custom-select-trigger {
+  max-width: min(300px, 100%);
+  height: 38px;
+  border-radius: 10px;
 }
 
 .tku-filter-select-wrap {
@@ -563,19 +590,20 @@
    -------------------------------------------------------------------------- */
 .tku-lessons-grid {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  width: 100%;
 }
 
 @media (min-width: 640px) {
   .tku-lessons-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (min-width: 1080px) {
   .tku-lessons-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -583,6 +611,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  width: 100%;
 }
 
 /* --------------------------------------------------------------------------
@@ -590,31 +619,43 @@
    -------------------------------------------------------------------------- */
 .tku-student-lesson-card {
   background: #ffffff;
-  border-radius: 14px;
+  border-radius: 16px;
   border: 1px solid #e2e8f0;
   padding: 18px 20px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 14px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
   transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
   cursor: pointer;
   position: relative;
 }
 
 .tku-student-lesson-card:hover {
   transform: translateY(-3px);
-  border-color: #bfdbfe;
-  box-shadow: 0 10px 24px -4px rgba(37, 99, 235, 0.12);
+  border-color: #93c5fd;
+  box-shadow: 0 12px 26px -6px rgba(37, 99, 235, 0.14);
 }
 
 .tku-student-lesson-card.is-completed {
-  border-left: 4px solid #10b981;
+  border-color: #bbf7d0;
+  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.06);
+}
+
+.tku-student-lesson-card.is-completed:hover {
+  border-color: #6ee7b7;
+  box-shadow: 0 12px 24px -6px rgba(16, 185, 129, 0.14);
 }
 
 .tku-student-lesson-card.is-in-progress {
-  border-left: 4px solid #2563eb;
+  border-color: #bfdbfe;
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.06);
 }
 
 /* Header thẻ bài giảng */
@@ -622,13 +663,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .tku-student-lesson-card__type-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .tku-lesson-type-icon {
@@ -660,6 +704,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
 }
 
 .tku-lesson-grade-pill {
@@ -739,9 +786,53 @@
 
 /* Nội dung bài học */
 .tku-student-lesson-card__body {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.tku-lesson-grid-context {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #f1f5f9;
+}
+
+.tku-lesson-grid-course {
+  display: flex;
+  align-items: center;
   gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  min-width: 0;
+}
+
+.tku-lesson-grid-course span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tku-lesson-grid-course .tku-meta-inline-icon {
+  color: #2563eb;
+}
+
+.tku-lesson-grid-chapter {
+  font-size: 11.5px;
+  color: #64748b;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .tku-lesson-meta-row {
@@ -750,6 +841,8 @@
   gap: 6px;
   font-size: 12px;
   color: #64748b;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -761,7 +854,14 @@
   gap: 4px;
   font-weight: 600;
   color: #475569;
-  max-width: 180px;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tku-lesson-meta-course span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -773,10 +873,13 @@
 
 .tku-lesson-meta-sep {
   color: #cbd5e1;
+  flex-shrink: 0;
 }
 
 .tku-lesson-meta-chapter {
   color: #64748b;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -786,12 +889,14 @@
   font-size: 15.5px;
   font-weight: 700;
   color: #0f172a;
-  line-height: 1.4;
+  line-height: 1.42;
+  min-height: 44px;
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
   transition: color 0.18s ease;
 }
 
@@ -867,8 +972,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
   padding-top: 12px;
   border-top: 1px solid #f1f5f9;
+}
+
+.tku-lesson-action-wrap {
+  flex-shrink: 0;
 }
 
 .tku-lesson-teacher-info {
@@ -916,8 +1026,9 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 7px 14px;
-  border-radius: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -984,8 +1095,8 @@
   padding: 18px 24px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  border-radius: 16px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
   transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
   overflow: hidden;
@@ -993,16 +1104,16 @@
 
 .tku-student-lesson-card--list:hover {
   transform: translateY(-2px);
-  border-color: #cbd5e1;
-  box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.08), 0 4px 6px -2px rgba(15, 23, 42, 0.03);
+  border-color: #93c5fd;
+  box-shadow: 0 10px 22px -6px rgba(37, 99, 235, 0.12);
 }
 
 .tku-student-lesson-card--list.is-completed {
-  border-left: 4px solid #10b981;
+  border-color: #bbf7d0;
 }
 
 .tku-student-lesson-card--list.is-in-progress {
-  border-left: 4px solid #2563eb;
+  border-color: #bfdbfe;
 }
 
 /* 1. Icon đại diện bài giảng trong list */

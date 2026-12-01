@@ -1,5 +1,9 @@
 import { authService } from './auth.service';
-import type { LessonAttachmentRecord } from '../utils/lessonAttachments';
+import {
+  isDatabaseAttachmentId,
+  resolveAttachmentDownloadName,
+  type LessonAttachmentRecord,
+} from '../utils/lessonAttachments';
 
 export interface PublicCourseTeacher {
   id: string;
@@ -571,6 +575,8 @@ export interface WrongQuestionBankItem {
 
 export interface WrongQuestionsResponse {
   totalWrongQuestions: number;
+  totalSubmissions?: number;
+  submittedCourseIds?: string[];
   courses: Array<{ id: string; title: string }>;
   items: WrongQuestionBankItem[];
 }
@@ -1644,6 +1650,123 @@ export const courseService = {
       'Không thể cập nhật tiến độ thẻ ghi nhớ.',
       { unauthenticatedMessage: 'Vui lòng đăng nhập để lưu tiến độ.' },
     );
+  },
+
+  async fetchCourseAttachmentBlob(
+    courseId: string,
+    attachmentId: string,
+    disposition: 'inline' | 'attachment' = 'attachment',
+    signal?: AbortSignal,
+  ): Promise<{
+    blob: Blob;
+    contentType: string | null;
+    filename: string | null;
+  }> {
+    const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}/attachments/${encodeURIComponent(attachmentId)}/file?disposition=${disposition}`;
+    const response = await authService.fetchWithAuth(
+      url,
+      { method: 'GET', signal },
+      { unauthenticatedMessage: 'Vui lòng đăng nhập để xem hoặc tải tài liệu.' },
+    );
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { message?: string } | null;
+      throw new Error(
+        payload?.message || `Không thể tải tệp tài liệu (Mã lỗi: HTTP ${response.status}).`,
+      );
+    }
+
+    const blob = await response.blob();
+    const contentType = response.headers.get('content-type');
+    const contentDisposition = response.headers.get('content-disposition');
+    let filename: string | null = null;
+    if (contentDisposition) {
+      const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+      const plainMatch = contentDisposition.match(/filename="([^"]+)"/i);
+      if (utf8Match?.[1]) {
+        try {
+          filename = decodeURIComponent(utf8Match[1]);
+        } catch {
+          filename = utf8Match[1];
+        }
+      } else if (plainMatch?.[1]) {
+        filename = plainMatch[1];
+      }
+    }
+
+    return { blob, contentType, filename };
+  },
+
+  async resolveLessonAttachmentPayload(params: {
+    courseId?: string;
+    attachment: { id: string; url: string; title: string };
+    disposition?: 'inline' | 'attachment';
+    forceContentType?: string;
+    signal?: AbortSignal;
+  }): Promise<{
+    blob: Blob | null;
+    contentType: string | null;
+    filename: string;
+    isHtmlPage: boolean;
+    isUuidAttachment: boolean;
+  }> {
+    const {
+      courseId,
+      attachment,
+      disposition = 'attachment',
+      forceContentType,
+      signal,
+    } = params;
+    const isUuidAttachment = isDatabaseAttachmentId(attachment.id);
+
+    if (courseId && isUuidAttachment) {
+      const res = await this.fetchCourseAttachmentBlob(
+        courseId,
+        attachment.id,
+        disposition,
+        signal,
+      );
+      const blob = forceContentType
+        ? new Blob([res.blob], { type: forceContentType })
+        : res.blob;
+      return {
+        blob,
+        contentType: forceContentType || res.contentType,
+        filename:
+          res.filename ||
+          resolveAttachmentDownloadName(attachment.title, attachment.url, res.contentType),
+        isHtmlPage: false,
+        isUuidAttachment: true,
+      };
+    }
+
+    const response = await fetch(attachment.url, { signal });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const contentType = response.headers.get('content-type');
+    if (contentType && contentType.toLowerCase().includes('text/html')) {
+      return {
+        blob: null,
+        contentType,
+        filename: resolveAttachmentDownloadName(attachment.title, attachment.url, contentType),
+        isHtmlPage: true,
+        isUuidAttachment: false,
+      };
+    }
+
+    const rawBlob = await response.blob();
+    const blob = forceContentType
+      ? new Blob([rawBlob], { type: forceContentType })
+      : rawBlob;
+
+    return {
+      blob,
+      contentType: forceContentType || contentType,
+      filename: resolveAttachmentDownloadName(attachment.title, attachment.url, contentType),
+      isHtmlPage: false,
+      isUuidAttachment: false,
+    };
   },
 };
 

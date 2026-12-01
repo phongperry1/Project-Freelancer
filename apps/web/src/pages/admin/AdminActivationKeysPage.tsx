@@ -15,7 +15,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from '../../context/toastService';
 import {
@@ -23,6 +23,10 @@ import {
   type AdminActivationKeyItem,
   type AdminAllActivationKeysResponse,
 } from '../../services/admin.service';
+import {
+  notificationService,
+  type ActivationKeyUsedEvent,
+} from '../../services/notification.service';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
 import { downloadCsvFile } from '../../utils/csvExport';
 import './adminActivationKeys.css';
@@ -161,9 +165,12 @@ export const AdminActivationKeysPage: React.FC = () => {
     keys: AdminActivationKeyItem[];
   } | null>(null);
 
+  const lastSyncAtRef = useRef(0);
+
   const syncActivationKeys = useCallback(
-    (forceRefresh: boolean, isCancelled?: () => boolean) =>
-      adminService
+    (forceRefresh: boolean, isCancelled?: () => boolean) => {
+      lastSyncAtRef.current = Date.now();
+      return adminService
         .getAllActivationKeys(undefined, { forceRefresh })
         .then((res) => {
           if (isCancelled?.()) return;
@@ -184,16 +191,132 @@ export const AdminActivationKeysPage: React.FC = () => {
           if (!isCancelled?.()) {
             setIsLoading(false);
           }
-        }),
+        });
+    },
     [],
   );
 
-  // Tải danh sách key từ backend khi mount
+  // Tải danh sách key từ backend khi mount + làm mới ngay khi quay lại tab
   useEffect(() => {
     let isMounted = true;
-    void syncActivationKeys(false, () => !isMounted);
+    void syncActivationKeys(true, () => !isMounted);
+
+    const handleVisibilityOrFocus = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        Date.now() - lastSyncAtRef.current >= 2_000
+      ) {
+        void syncActivationKeys(true, () => !isMounted);
+      }
+    };
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
     return () => {
       isMounted = false;
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [syncActivationKeys]);
+
+  // Lắng nghe SSE real-time khi có học sinh kích hoạt khóa học để cập nhật bảng ngay lập tức
+  useEffect(() => {
+    let isDisposed = false;
+    let activeController: AbortController | null = null;
+    let reconnectTimer: number | null = null;
+    let attempt = 0;
+    let hasConnectedOnce = false;
+
+    const applyRealtimeActivation = (evt: ActivationKeyUsedEvent) => {
+      setData((prev) => {
+        if (!prev) return prev;
+        const targetItem = prev.keys.find((item) => item.id === evt.keyId);
+        if (!targetItem) return prev;
+
+        const nextKeys = prev.keys.map((item) =>
+          item.id === evt.keyId
+            ? {
+                ...item,
+                status: 'USED' as const,
+                usedBy: evt.usedBy,
+              }
+            : item,
+        );
+
+        const nextStats = { ...prev.stats };
+        if (targetItem.status !== 'USED') {
+          nextStats.usedCount += 1;
+          if (targetItem.status === 'EXPIRED' && nextStats.expiredCount > 0) {
+            nextStats.expiredCount -= 1;
+          } else if (nextStats.activeCount > 0) {
+            nextStats.activeCount -= 1;
+          }
+        }
+
+        return {
+          ...prev,
+          stats: nextStats,
+          keys: nextKeys,
+        };
+      });
+
+      adminService.invalidateActivationKeysCache();
+      void syncActivationKeys(true, () => isDisposed);
+      toast.info(
+        `${evt.usedBy.fullName} vừa kích hoạt mã ${evt.key} (${evt.courseTitle}).`,
+      );
+    };
+
+    const connectStream = async () => {
+      if (isDisposed) return;
+      const controller = new AbortController();
+      activeController = controller;
+
+      try {
+        await notificationService.subscribeToStream(
+          controller.signal,
+          (streamEvent) => {
+            if (isDisposed) return;
+            if (
+              streamEvent.type === 'activation_key_used' &&
+              streamEvent.activationKey
+            ) {
+              applyRealtimeActivation(streamEvent.activationKey);
+            }
+          },
+          (connected) => {
+            if (connected) {
+              attempt = 0;
+              if (hasConnectedOnce) {
+                void syncActivationKeys(true, () => isDisposed);
+              } else {
+                hasConnectedOnce = true;
+              }
+            }
+          },
+        );
+      } catch {
+        // Kết nối lại theo backoff bên dưới
+      }
+
+      if (isDisposed || controller.signal.aborted) return;
+
+      const delayMs = Math.min(15_000, 2_000 * 2 ** Math.min(attempt, 3));
+      attempt += 1;
+      reconnectTimer = window.setTimeout(() => {
+        void connectStream();
+      }, delayMs);
+    };
+
+    void connectStream();
+
+    return () => {
+      isDisposed = true;
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
+      activeController?.abort();
     };
   }, [syncActivationKeys]);
 

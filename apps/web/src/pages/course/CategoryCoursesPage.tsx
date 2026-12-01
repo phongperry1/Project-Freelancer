@@ -21,6 +21,7 @@ import { courseService, type PublicCourseItem } from '../../services/course.serv
 import { AcademicCourseCard } from './components/AcademicCourseCard';
 import { useAuth } from '../../context/useAuth';
 import type { GradeLevel } from '../../types/course.types';
+import { isStudentCourseEnrolled } from '../../utils/courseDisplay';
 import './coursesPage.css';
 import './categoryCoursesPage.css';
 
@@ -169,14 +170,22 @@ export const CategoryCoursesPage: React.FC<CategoryCoursesPageProps> = ({ defaul
     };
   }, [gradeQuery, refreshTrigger]);
 
-  // Danh sách khóa học thuộc phân mục hiện tại
+  const isStaff = user?.role === 'TEACHER' || user?.role === 'ADMIN';
+
+  // Danh sách khóa học thuộc phân mục hiện tại (ẩn khóa đã đăng ký ở trang khám phá để tránh trùng lặp)
   const rawTargetCourses = useMemo(() => {
     if (currentCategoryKey === 'my-courses') {
       if (!isAuthenticated || !user) return [];
       return courses.filter((c) => Boolean(c.isEnrolled));
     }
-    return courses.filter((c) => c.grade === currentCategoryKey);
-  }, [courses, currentCategoryKey, isAuthenticated, user]);
+    return courses.filter((c) => {
+      if (c.grade !== currentCategoryKey) return false;
+      if (isAuthenticated && user && !isStaff && c.isEnrolled) {
+        return false;
+      }
+      return true;
+    });
+  }, [courses, currentCategoryKey, isAuthenticated, user, isStaff]);
 
   // Tìm kiếm và sắp xếp kết quả
   const displayedCourses = useMemo(() => {
@@ -224,15 +233,12 @@ export const CategoryCoursesPage: React.FC<CategoryCoursesPageProps> = ({ defaul
   const handleSelectCourse = useCallback(
     (courseId: string) => {
       const selected = courses.find((c) => c.id === courseId);
-      const isEnrolled =
-        isAuthenticated &&
-        Boolean(
-          selected?.isEnrolled ||
-            (user?.id &&
-              typeof window !== 'undefined' &&
-              (localStorage.getItem(`tku_enrolled_${user.id}_${courseId}`) === 'true' ||
-                localStorage.getItem(`tku_enrolled_${courseId}`) === 'true')),
-        );
+      const isEnrolled = isStudentCourseEnrolled({
+        courseId,
+        isEnrolled: selected?.isEnrolled,
+        isAuthenticated,
+        user,
+      });
 
       if (isEnrolled) {
         navigate(`/courses/${courseId}/learn`);
@@ -454,6 +460,13 @@ export const CategoryCoursesPage: React.FC<CategoryCoursesPageProps> = ({ defaul
                 onAction={() => navigate('/courses')}
               />
             )
+          ) : courses.some((c) => c.grade === currentCategoryKey && Boolean(c.isEnrolled)) ? (
+            <EmptyState
+              title="Bạn đã tham gia tất cả khóa học ở phân mục này"
+              description={`Toàn bộ khóa học thuộc ${categoryConfig.title} đã nằm trong Khóa học của tôi để bạn vào học ngay.`}
+              actionText="Xem Khóa học của tôi"
+              onAction={() => navigate('/my-courses')}
+            />
           ) : (
             <EmptyState
               title={`Chưa có khóa học cho ${categoryConfig.title}`}

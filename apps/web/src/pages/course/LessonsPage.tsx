@@ -31,6 +31,10 @@ import {
   type StudentEnrolledCourseItem,
 } from '../../services/course.service';
 import { StudentLessonCard } from './components/StudentLessonCard';
+import {
+  formatChapterDisplayTitle,
+  formatLessonDisplayTitle,
+} from '../../utils/courseDisplay';
 import './coursesPage.css';
 import './lessonsPage.css';
 
@@ -214,10 +218,12 @@ export const LessonsPage: React.FC = () => {
     };
   }, [refreshTrigger, isAuthenticated]);
 
-  // Danh sách khóa học khả dụng cho dropdown lọc (kể cả khi chưa ghi danh)
+  // Danh sách khóa học khả dụng cho dropdown lọc (ưu tiên khóa đã ghi danh lên đầu, kèm toàn bộ khóa đang hiển thị)
   const availableCourses = useMemo(() => {
-    if (enrolledCourses.length > 0) return enrolledCourses;
     const map = new Map<string, { id: string; title: string }>();
+    for (const ec of enrolledCourses) {
+      map.set(ec.id, { id: ec.id, title: ec.title });
+    }
     for (const l of lessons) {
       if (!map.has(l.courseId)) {
         map.set(l.courseId, { id: l.courseId, title: l.courseTitle });
@@ -430,13 +436,17 @@ export const LessonsPage: React.FC = () => {
                       </span>
                     </div>
                     <h3 className="tku-continue-card__title">
-                      {recentLesson.sortOrder > 0 && `Bài ${recentLesson.sortOrder}: `}
-                      {recentLesson.title}
+                      {formatLessonDisplayTitle(recentLesson.title, recentLesson.sortOrder)}
                     </h3>
                     <div className="tku-continue-card__meta">
                       <span>{recentLesson.courseTitle}</span>
                       <span>•</span>
-                      <span>Chương {recentLesson.chapterOrder}: {recentLesson.chapterTitle}</span>
+                      <span>
+                        {formatChapterDisplayTitle(
+                          recentLesson.chapterTitle,
+                          recentLesson.chapterOrder,
+                        )}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -579,11 +589,10 @@ export const LessonsPage: React.FC = () => {
                 {isAuthenticated && (
                   <Link
                     to="/wrong-questions"
-                    className="tku-lessons-tab-btn"
-                    style={{ textDecoration: 'none', color: '#dc2626', borderColor: '#fecaca', background: '#fef2f2' }}
+                    className="tku-lessons-tab-btn tku-lessons-tab-btn--wrong"
                     title="Ôn tập kho câu hỏi bạn từng làm sai"
                   >
-                    <RotateCcw size={13} style={{ marginRight: 4 }} />
+                    <RotateCcw size={13} />
                     <span>Kho câu sai</span>
                   </Link>
                 )}

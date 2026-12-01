@@ -30,6 +30,7 @@ import {
 import { Navbar } from '../../components/common/Navbar';
 import { Footer } from '../../components/common/Footer';
 import './coursesPage.css';
+import './courseExamRoom.css';
 
 const TYPE_LABEL_MAP: Record<'QUIZ' | 'TEST' | 'EXAM', string> = {
   QUIZ: 'Bài tập ngắn (Quiz)',

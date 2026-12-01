@@ -9,37 +9,18 @@ import {
 } from 'lucide-react';
 import type { PublicCourseItem } from '../../../services/course.service';
 import { useAuth } from '../../../context/useAuth';
+import {
+  getCourseGradeLabel,
+  isStudentCourseEnrolled,
+  normalizeCourseGrade,
+} from '../../../utils/courseDisplay';
 
 function getGradeLabel(grade: PublicCourseItem['grade']): string {
-  switch (grade) {
-    case '10':
-      return 'Hóa 10';
-    case '11':
-      return 'Hóa 11';
-    case '12':
-      return 'Hóa 12';
-    case 'exam':
-      return 'Luyện thi THPT';
-    case 'other':
-      return 'Chuyên đề';
-    default:
-      return 'Hóa học';
-  }
+  return getCourseGradeLabel(grade, 'course');
 }
 
 function getGradeBadgeClass(grade: PublicCourseItem['grade']): string {
-  switch (grade) {
-    case '10':
-      return 'tku-course-card__badge--10';
-    case '11':
-      return 'tku-course-card__badge--11';
-    case '12':
-      return 'tku-course-card__badge--12';
-    case 'exam':
-      return 'tku-course-card__badge--exam';
-    default:
-      return 'tku-course-card__badge--other';
-  }
+  return `tku-course-card__badge--${normalizeCourseGrade(grade)}`;
 }
 
 export interface AcademicCourseCardProps {
@@ -90,26 +71,13 @@ export const AcademicCourseCard: React.FC<AcademicCourseCardProps> = memo(({ cou
     if (isOwner) {
       return true;
     }
-    if (isStaff) {
-      return false;
-    }
-    if (course.isEnrolled) {
-      return true;
-    }
-    if (typeof window !== 'undefined') {
-      const userSpecificEnrolled = user.id
-        ? localStorage.getItem(`tku_enrolled_${user.id}_${course.id}`)
-        : null;
-      if (userSpecificEnrolled === 'true') {
-        return true;
-      }
-      const genericEnrolled = localStorage.getItem(`tku_enrolled_${course.id}`);
-      if (genericEnrolled === 'true') {
-        return true;
-      }
-    }
-    return false;
-  }, [isAuthenticated, user, isOwner, isStaff, course.isEnrolled, course.id]);
+    return isStudentCourseEnrolled({
+      courseId: course.id,
+      isEnrolled: course.isEnrolled,
+      isAuthenticated,
+      user,
+    });
+  }, [isAuthenticated, user, isOwner, course.isEnrolled, course.id]);
 
   return (
     <article className="tku-course-card" aria-label={`Khóa học ${course.title}`}>

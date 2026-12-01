@@ -15,6 +15,7 @@ import {
   Shuffle,
   Sparkles,
   Video,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -210,6 +211,27 @@ export const WrongQuestionsPage: React.FC = () => {
   const totalWrongAttempts = useMemo(() => {
     return filteredItems.reduce((sum, item) => sum + item.wrongCount, 0);
   }, [filteredItems]);
+
+  const hasSubmittedInSelection = useMemo(() => {
+    if (selectedCourseId === 'ALL') {
+      return (
+        (data?.totalSubmissions ?? 0) > 0 ||
+        (weaknessData?.overallStats?.totalSubmissions ?? 0) > 0 ||
+        (data?.items?.length ?? 0) > 0
+      );
+    }
+    return (
+      Boolean(data?.submittedCourseIds?.includes(selectedCourseId)) ||
+      (weaknessData?.overallStats?.totalSubmissions ?? 0) > 0 ||
+      (data?.items?.some((item) => item.courseId === selectedCourseId) ?? false)
+    );
+  }, [data, weaknessData, selectedCourseId]);
+
+  const hasWrongInSelection = useMemo(() => {
+    if (!data?.items) return false;
+    if (selectedCourseId === 'ALL') return data.items.length > 0;
+    return data.items.some((item) => item.courseId === selectedCourseId);
+  }, [data, selectedCourseId]);
 
   const handleCourseChange = (val: string) => {
     setSelectedCourseId(val);
@@ -593,7 +615,9 @@ export const WrongQuestionsPage: React.FC = () => {
                       </div>
                     )}
 
-                    <div className="tku-wq-ai-summary">
+                    <div
+                      className={`tku-wq-ai-summary${!weaknessData.hasData ? ' is-neutral' : ''}`}
+                    >
                       {weaknessData.summaryText}
                     </div>
 
@@ -647,16 +671,28 @@ export const WrongQuestionsPage: React.FC = () => {
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                   />
+                  {searchTerm && (
+                    <button
+                      type="button"
+                      className="tku-wq-search-clear"
+                      aria-label="Xóa từ khóa tìm kiếm"
+                      onClick={() => setSearchTerm('')}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
                 </div>
 
-                <CustomSelect
-                  value={selectedCourseId}
-                  onChange={handleCourseChange}
-                  options={courseOptions}
-                  icon={<BookOpen size={14} />}
-                  ariaLabel="Lọc theo khóa học"
-                  defaultValue="ALL"
-                />
+                <div className="tku-wq-course-select">
+                  <CustomSelect
+                    value={selectedCourseId}
+                    onChange={handleCourseChange}
+                    options={courseOptions}
+                    icon={<BookOpen size={14} />}
+                    ariaLabel="Lọc theo khóa học"
+                    defaultValue="ALL"
+                  />
+                </div>
               </div>
 
               <div className="tku-wq-practice-controls">
@@ -667,7 +703,7 @@ export const WrongQuestionsPage: React.FC = () => {
                     onChange={(e) => setShuffleEnabled(e.target.checked)}
                   />
                   <Shuffle size={14} />
-                  <span>Xáo trộn câu & đáp án</span>
+                  <span>Xáo trộn câu &amp; đáp án</span>
                 </label>
 
                 <button
@@ -694,19 +730,59 @@ export const WrongQuestionsPage: React.FC = () => {
             </div>
 
             {filteredItems.length === 0 ? (
-              <div className="tku-wq-card" style={{ textAlign: 'center', padding: '56px 24px', borderLeftColor: '#10b981' }}>
-                <CheckCircle2 size={44} style={{ color: '#10b981', marginBottom: 12 }} />
-                <h3 style={{ margin: '0 0 8px', fontSize: 18, color: '#0f172a' }}>
-                  Tuyệt vời! Hiện chưa có câu hỏi nào làm sai
-                </h3>
-                <p style={{ margin: '0 0 18px', fontSize: 14, color: '#64748b' }}>
-                  Mỗi khi bạn trả lời sai ở một bài kiểm tra đã công bố đáp án, câu hỏi sẽ tự động xuất hiện tại đây để bạn luyện tập lại.
-                </p>
-                <Link to="/lessons" className="tku-wq-start-btn" style={{ textDecoration: 'none' }}>
-                  <BookOpen size={15} />
-                  <span>Quay lại kho bài giảng</span>
-                </Link>
-              </div>
+              !hasSubmittedInSelection ? (
+                <div className="tku-wq-empty-card">
+                  <div className="tku-wq-empty-card__icon is-info">
+                    <BookOpen size={26} />
+                  </div>
+                  <h3 className="tku-wq-empty-card__title">
+                    Bạn chưa làm bài kiểm tra nào
+                  </h3>
+                  <p className="tku-wq-empty-card__desc">
+                    Hãy vào khóa học và hoàn thành ít nhất một bài luyện tập hoặc kiểm tra. Nếu có câu trả lời chưa chính xác, hệ thống sẽ tự động tổng hợp tại đây để bạn ôn tập lại.
+                  </p>
+                  <Link to="/lessons" className="tku-wq-start-btn" style={{ textDecoration: 'none' }}>
+                    <BookOpen size={15} />
+                    <span>Vào kho bài giảng</span>
+                  </Link>
+                </div>
+              ) : !hasWrongInSelection ? (
+                <div className="tku-wq-empty-card">
+                  <div className="tku-wq-empty-card__icon is-success">
+                    <CheckCircle2 size={26} />
+                  </div>
+                  <h3 className="tku-wq-empty-card__title">
+                    Tuyệt vời! Bạn chưa làm sai câu nào
+                  </h3>
+                  <p className="tku-wq-empty-card__desc">
+                    Bạn đã hoàn thành chính xác các câu hỏi trong những bài kiểm tra đã công bố đáp án. Hãy tiếp tục giữ vững phong độ nhé!
+                  </p>
+                  <Link to="/lessons" className="tku-wq-start-btn" style={{ textDecoration: 'none' }}>
+                    <BookOpen size={15} />
+                    <span>Tiếp tục học bài mới</span>
+                  </Link>
+                </div>
+              ) : (
+                <div className="tku-wq-empty-card">
+                  <div className="tku-wq-empty-card__icon is-muted">
+                    <Search size={24} />
+                  </div>
+                  <h3 className="tku-wq-empty-card__title">
+                    Không tìm thấy câu hỏi phù hợp
+                  </h3>
+                  <p className="tku-wq-empty-card__desc">
+                    Không có câu hỏi làm sai nào khớp với từ khóa &ldquo;{searchTerm.trim()}&rdquo;.
+                  </p>
+                  <button
+                    type="button"
+                    className="tku-wq-start-btn"
+                    onClick={() => setSearchTerm('')}
+                  >
+                    <RotateCcw size={15} />
+                    <span>Xóa bộ lọc tìm kiếm</span>
+                  </button>
+                </div>
+              )
             ) : (
               <div className="tku-wq-list">
                 {filteredItems.map((item, idx) => (
