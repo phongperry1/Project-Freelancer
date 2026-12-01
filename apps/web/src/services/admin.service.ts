@@ -744,6 +744,10 @@ export const adminService = {
     return res;
   },
 
+  invalidateActivationKeysCache(): void {
+    invalidateAdminCacheByPrefix(['/admin/activation-keys', '/admin/dashboard']);
+  },
+
   peekAllActivationKeys(params?: {
     courseId?: string;
     status?: string;

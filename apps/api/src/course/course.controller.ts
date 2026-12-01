@@ -13,10 +13,13 @@ import {
   BadRequestException,
   ForbiddenException,
   ParseUUIDPipe,
+  Res,
+  StreamableFile,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
@@ -868,5 +871,40 @@ export class CourseController {
       studentId,
       Boolean(body?.isMastered),
     );
+  }
+
+  @Roles('STUDENT', 'TEACHER', 'ADMIN')
+  @Get(':id/attachments/:attachmentId/file')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Tải hoặc xem trước trực tiếp tệp tài liệu / slide đính kèm' })
+  async getCourseAttachmentFile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Query('disposition') disposition: string | undefined,
+    @CurrentUser() user: RequestUser,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const payload = await this.courseService.getCourseAttachmentFile(
+      id,
+      attachmentId,
+      user.id,
+      user.role,
+    );
+
+    const dispositionType = disposition === 'inline' ? 'inline' : 'attachment';
+    const asciiFallback =
+      payload.filename
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\x20-\x7E]/g, '_') || 'document';
+
+    res.setHeader('Content-Type', payload.contentType);
+    res.setHeader(
+      'Content-Disposition',
+      `${dispositionType}; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(payload.filename)}`,
+    );
+    res.setHeader('Cache-Control', 'private, max-age=300');
+
+    return new StreamableFile(payload.buffer);
   }
 }

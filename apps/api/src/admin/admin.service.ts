@@ -1645,7 +1645,7 @@ export class AdminService {
       }),
       this.prisma.courseActivationKey.findMany({
         where: { courseId },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { key: 'asc' }],
         include: {
           usedBy: {
             select: {
@@ -1800,7 +1800,7 @@ export class AdminService {
         }),
         this.prisma.courseActivationKey.findMany({
           where: listWhere,
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { key: 'asc' }],
           include: {
             course: {
               select: { id: true, title: true },

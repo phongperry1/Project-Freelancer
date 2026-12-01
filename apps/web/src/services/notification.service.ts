@@ -14,8 +14,21 @@ export interface NotificationListResponse {
   unreadCount: number;
 }
 
+export interface ActivationKeyUsedEvent {
+  keyId: string;
+  key: string;
+  courseId: string;
+  courseTitle: string;
+  usedBy: {
+    id: string;
+    fullName: string;
+    email: string;
+    avatarUrl: string | null;
+  };
+}
+
 export interface NotificationStreamEvent {
-  type: 'notification' | 'unread_count' | 'ping';
+  type: 'notification' | 'unread_count' | 'ping' | 'activation_key_used';
   unreadCount?: number;
   notification?: {
     id?: string;
@@ -24,6 +37,7 @@ export interface NotificationStreamEvent {
     targetUrl: string;
     createdAt?: string;
   };
+  activationKey?: ActivationKeyUsedEvent;
 }
 
 const API_BASE_URL =

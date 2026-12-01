@@ -198,4 +198,74 @@ export class CloudinaryService {
       uploadStream.end(file.buffer);
     });
   }
+
+  /**
+   * Tạo URL tải có chữ ký hợp lệ của Cloudinary SDK khi URL tài liệu thuộc đúng
+   * tài khoản Cloudinary đã cấu hình (khắc phục lỗi 401 ACL mặc định đối với tệp PDF).
+   */
+  resolveSignedDownloadUrl(fileUrl: string): string | null {
+    const cloudName = this.configService.get<string>('CLOUDINARY_CLOUD_NAME');
+    const apiKey = this.configService.get<string>('CLOUDINARY_API_KEY');
+    const apiSecret = this.configService.get<string>('CLOUDINARY_API_SECRET');
+
+    if (!cloudName || !apiKey || !apiSecret) {
+      return null;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(fileUrl);
+    } catch {
+      return null;
+    }
+
+    if (parsed.hostname !== 'res.cloudinary.com') {
+      return null;
+    }
+
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    // Định dạng URL chuẩn: /<cloud_name>/<resource_type>/<delivery_type>/[v<ver>/]<public_id...>
+    if (segments.length < 4 || segments[0] !== cloudName) {
+      return null;
+    }
+
+    const resourceType = segments[1];
+    const deliveryType = segments[2];
+    if (
+      (resourceType !== 'raw' && resourceType !== 'image' && resourceType !== 'video') ||
+      (deliveryType !== 'upload' && deliveryType !== 'authenticated' && deliveryType !== 'private')
+    ) {
+      return null;
+    }
+
+    let rest = segments.slice(3);
+    // Bỏ qua chữ ký hoặc tiền tố version v1234567890
+    while (rest.length > 1 && (/^s--[^/]+--$/.test(rest[0]) || /^v\d+$/.test(rest[0]))) {
+      rest = rest.slice(1);
+    }
+
+    const assetPath = decodeURIComponent(rest.join('/'));
+    if (!assetPath) {
+      return null;
+    }
+
+    const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+    if (resourceType === 'raw') {
+      return cloudinary.utils.private_download_url(assetPath, '', {
+        resource_type: 'raw',
+        type: deliveryType,
+        expires_at: expiresAt,
+      });
+    }
+
+    const lastDot = assetPath.lastIndexOf('.');
+    const publicId = lastDot > 0 ? assetPath.slice(0, lastDot) : assetPath;
+    const format = lastDot > 0 ? assetPath.slice(lastDot + 1) : '';
+
+    return cloudinary.utils.private_download_url(publicId, format, {
+      resource_type: resourceType,
+      type: deliveryType,
+      expires_at: expiresAt,
+    });
+  }
 }

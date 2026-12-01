@@ -14,7 +14,7 @@ import {
   Clock,
   Download,
   Edit3,
-  ExternalLink,
+  Eye,
   FileCheck,
   FileDown,
   FileText,
@@ -22,6 +22,7 @@ import {
   GraduationCap,
   Layers,
   Loader2,
+  Lock,
   Menu,
   MessageSquare,
   Play,
@@ -52,6 +53,7 @@ import {
 import {
   formatAttachmentSize,
   getAttachmentExtension,
+  isDatabaseAttachmentId,
   isWebPageAttachmentUrl,
   mergeLessonAttachments,
   parseAttachmentsFromContent,
@@ -62,6 +64,7 @@ import { LessonDiscussionPane } from './components/LessonDiscussionPane';
 import { LessonAiAssistantPane } from './components/LessonAiAssistantPane';
 import { LessonFeedbackCard } from './components/LessonFeedbackCard';
 import { LessonFlashcardsPane } from './components/LessonFlashcardsPane';
+import { LessonResourcePreviewModal } from './components/LessonResourcePreviewModal';
 import { ChemistryReferenceModal } from '../../components/common/ChemistryReferenceModal';
 import { downloadCourseCertificatePdf } from '../../utils/certificatePdf';
 import './courseLearningRoom.css';
@@ -247,6 +250,7 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
 
   useEffect(() => {
     let isMounted = true;
+    const hostElement = containerRef.current;
     maxWatchedTimeRef.current = initialPositionRef.current;
     hasEndedRef.current = false;
 
@@ -254,13 +258,19 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
       if (!isMounted) return;
 
       const YT = getYT();
-      if (!YT || !YT.Player || !containerRef.current) {
+      if (!YT || !YT.Player || !hostElement) {
         setApiFailed(true);
         return;
       }
 
       try {
-        playerRef.current = new YT.Player(containerRef.current, {
+        // YT.Player replaces the target element with an <iframe>; mount inside an
+        // imperatively created child so React's hostRef node is never detached from its parent.
+        const playerTarget = document.createElement('div');
+        playerTarget.className = 'tku-learning-video-iframe';
+        hostElement.replaceChildren(playerTarget);
+
+        playerRef.current = new YT.Player(playerTarget, {
           videoId,
           width: '100%',
           height: '100%',
@@ -326,14 +336,16 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
     return () => {
       isMounted = false;
       clearInterval(interval);
-      if (playerRef.current && typeof playerRef.current.destroy === 'function') {
+      const player = playerRef.current;
+      playerRef.current = null;
+      if (player && typeof player.destroy === 'function') {
         try {
-          playerRef.current.destroy();
+          player.destroy();
         } catch {
           // Bỏ qua
         }
       }
-      playerRef.current = null;
+      hostElement?.replaceChildren();
     };
   }, [videoId]);
 
@@ -351,6 +363,7 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
   if (apiFailed) {
     return (
       <iframe
+        key={`yt-fallback-${videoId}`}
         className="tku-learning-video-iframe"
         src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1${
           safeInitialPosition >= 3 ? `&start=${safeInitialPosition}` : ''
@@ -362,7 +375,7 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
     );
   }
 
-  return <div ref={containerRef} className="tku-learning-video-iframe" />;
+  return <div key={`yt-host-${videoId}`} ref={containerRef} className="tku-learning-video-iframe" />;
 };
 
 // ============================================================================
@@ -998,67 +1011,6 @@ export const CourseLearningRoomPage: React.FC = () => {
     return { assessmentsByLessonId: map, courseWideAssessments: courseLevel };
   }, [assessments]);
 
-  const renderSidebarAssessmentCard = useCallback(
-    (quiz: StudentAssessmentItem) => {
-      const isDone = quiz.bestScore !== null;
-      const badgeLabel =
-        quiz.type === 'EXAM'
-          ? 'Đề thi'
-          : quiz.type === 'TEST'
-          ? 'Kiểm tra'
-          : 'Trắc nghiệm';
-
-      return (
-        <div
-          key={quiz.id}
-          className={`tku-learning-sub-exercise-card ${isDone ? 'is-done' : ''}`}
-        >
-          <div
-            className="tku-learning-sub-exercise-main"
-            onClick={() => handleOpenAssessmentLobby(quiz.id)}
-            title="Xem thông tin & chuẩn bị làm bài"
-          >
-            <div className="tku-learning-sub-exercise-icon">
-              {isDone ? (
-                <CheckCircle2 size={13} style={{ color: '#10b981' }} />
-              ) : (
-                <FileCheck size={13} style={{ color: '#0284c7' }} />
-              )}
-            </div>
-            <div className="tku-learning-sub-exercise-body">
-              <div className="tku-learning-sub-exercise-title-row">
-                <span className="tku-learning-sub-exercise-title" title={quiz.title}>
-                  {quiz.title}
-                </span>
-                <span className="tku-learning-sub-exercise-badge">{badgeLabel}</span>
-              </div>
-              <div className="tku-learning-sub-exercise-meta">
-                <span>{quiz.totalQuestions} câu hỏi</span>
-                {quiz.durationMinutes ? <span> • {quiz.durationMinutes} phút</span> : ''}
-                {isDone && (
-                  <span className="tku-learning-sub-exercise-score">
-                    {' '}• Điểm: {quiz.bestScore}/10
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="tku-learning-sub-exercise-start-btn"
-            onClick={() => handleOpenAssessmentLobby(quiz.id)}
-            title={isDone ? 'Chuẩn bị làm lại bài' : 'Chuẩn bị làm bài'}
-          >
-            <PlayCircle size={13} />
-            <span>{isDone ? 'Làm lại' : 'Bắt đầu'}</span>
-          </button>
-        </div>
-      );
-    },
-    [handleOpenAssessmentLobby],
-  );
-
   // 1. Fetch Room Data from Backend (Không gọi setState đồng bộ trong effect body)
   useEffect(() => {
     if (!courseId) return;
@@ -1100,6 +1052,164 @@ export const CourseLearningRoomPage: React.FC = () => {
     if (!data?.chapters) return [];
     return data.chapters.flatMap((ch) => ch.lessons);
   }, [data]);
+
+  const { firstIncompleteLesson, firstIncompleteIndex, lessonIndexById } = useMemo<{
+    firstIncompleteLesson: LearningLessonItem | null;
+    firstIncompleteIndex: number;
+    lessonIndexById: Map<string, number>;
+  }>(() => {
+    const indexMap = new Map<string, number>();
+    let pendingLesson: LearningLessonItem | null = null;
+    let pendingIndex = -1;
+
+    for (const [idx, lessonItem] of allLessons.entries()) {
+      indexMap.set(lessonItem.id, idx);
+      if (pendingLesson === null && !lessonItem.isCompleted) {
+        pendingLesson = lessonItem;
+        pendingIndex = idx;
+      }
+    }
+
+    return {
+      firstIncompleteLesson: pendingLesson,
+      firstIncompleteIndex: pendingIndex,
+      lessonIndexById: indexMap,
+    };
+  }, [allLessons]);
+
+  const renderSidebarAssessmentCard = useCallback(
+    (quiz: StudentAssessmentItem) => {
+      const isDone = quiz.bestScore !== null;
+      const badgeLabel =
+        quiz.type === 'EXAM'
+          ? 'Đề thi'
+          : quiz.type === 'TEST'
+          ? 'Kiểm tra'
+          : 'Trắc nghiệm';
+
+      const targetLessonIdx = quiz.lessonId
+        ? (lessonIndexById.get(quiz.lessonId) ?? Number.MAX_SAFE_INTEGER)
+        : Number.MAX_SAFE_INTEGER;
+      const blockerLesson =
+        firstIncompleteLesson &&
+        firstIncompleteIndex !== -1 &&
+        targetLessonIdx >= firstIncompleteIndex
+          ? firstIncompleteLesson
+          : null;
+      const isLocked = Boolean(blockerLesson);
+
+      const handleLockedTrigger = () => {
+        if (!blockerLesson) return;
+        toast.warning(
+          `Vui lòng hoàn thành "${blockerLesson.title}" trước khi làm bài kiểm tra này.`,
+        );
+        navigate(`/courses/${courseId}/learn/${blockerLesson.id}`);
+      };
+
+      return (
+        <div
+          key={quiz.id}
+          className={`tku-learning-sub-exercise-card ${isDone ? 'is-done' : ''} ${
+            isLocked ? 'is-locked' : ''
+          }`}
+        >
+          <div
+            className="tku-learning-sub-exercise-main"
+            onClick={() =>
+              isLocked ? handleLockedTrigger() : handleOpenAssessmentLobby(quiz.id)
+            }
+            title={
+              blockerLesson
+                ? `Cần hoàn thành "${blockerLesson.title}" trước khi mở khóa bài kiểm tra`
+                : 'Xem thông tin & chuẩn bị làm bài'
+            }
+          >
+            <div
+              className={`tku-learning-sub-exercise-icon ${
+                isLocked ? 'is-locked' : isDone ? 'is-done' : 'is-ready'
+              }`}
+            >
+              {isLocked ? (
+                <Lock size={14} />
+              ) : isDone ? (
+                <CheckCircle2 size={14} />
+              ) : (
+                <FileCheck size={14} />
+              )}
+            </div>
+            <div className="tku-learning-sub-exercise-body">
+              <div className="tku-learning-sub-exercise-title-row">
+                <span className="tku-learning-sub-exercise-title" title={quiz.title}>
+                  {quiz.title}
+                </span>
+                <span className="tku-learning-sub-exercise-badge">{badgeLabel}</span>
+              </div>
+              <div className="tku-learning-sub-exercise-specs">
+                <span>{quiz.totalQuestions} câu hỏi</span>
+                {quiz.durationMinutes ? (
+                  <>
+                    <span className="tku-learning-sub-exercise-sep">•</span>
+                    <span>{quiz.durationMinutes} phút</span>
+                  </>
+                ) : null}
+                {!isLocked && isDone && quiz.bestScore !== null && (
+                  <>
+                    <span className="tku-learning-sub-exercise-sep">•</span>
+                    <span className="tku-learning-sub-exercise-score">
+                      Điểm: {quiz.bestScore}/10
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="tku-learning-sub-exercise-footer">
+            {isLocked && blockerLesson ? (
+              <span className="tku-learning-sub-exercise-lock-pill">
+                <Lock size={11} />
+                <span>Học xong bài trên để mở</span>
+              </span>
+            ) : isDone ? (
+              <span className="tku-learning-sub-exercise-done-pill">
+                <CheckCircle2 size={11} />
+                <span>Đã hoàn thành</span>
+              </span>
+            ) : (
+              <span className="tku-learning-sub-exercise-ready-pill">
+                Sẵn sàng làm bài
+              </span>
+            )}
+
+            <button
+              type="button"
+              className="tku-learning-sub-exercise-start-btn"
+              disabled={isLocked}
+              onClick={() => handleOpenAssessmentLobby(quiz.id)}
+              title={
+                blockerLesson
+                  ? `Cần hoàn thành "${blockerLesson.title}" trước`
+                  : isDone
+                  ? 'Chuẩn bị làm lại bài'
+                  : 'Chuẩn bị làm bài'
+              }
+            >
+              {isLocked ? <Lock size={12} /> : <PlayCircle size={13} />}
+              <span>{isLocked ? 'Chưa mở' : isDone ? 'Làm lại' : 'Bắt đầu'}</span>
+            </button>
+          </div>
+        </div>
+      );
+    },
+    [
+      courseId,
+      firstIncompleteIndex,
+      firstIncompleteLesson,
+      handleOpenAssessmentLobby,
+      lessonIndexById,
+      navigate,
+    ],
+  );
 
   // 3. Determine active lesson
   const activeLesson = useMemo<LearningLessonItem | null>(() => {
@@ -1148,6 +1258,7 @@ export const CourseLearningRoomPage: React.FC = () => {
   }, [activeLesson?.attachments, activeLesson?.content]);
 
   const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<string | null>(null);
+  const [previewAttachment, setPreviewAttachment] = useState<LessonAttachment | null>(null);
 
   const handleDownloadAttachment = useCallback(
     async (att: LessonAttachment) => {
@@ -1171,7 +1282,9 @@ export const CourseLearningRoomPage: React.FC = () => {
       };
 
       const initialFilename = resolveAttachmentDownloadName(att.title, att.url);
-      if (!att.url.startsWith('http')) {
+      const isUuidAttachment = isDatabaseAttachmentId(att.id);
+
+      if (!att.url.startsWith('http') && !isUuidAttachment) {
         triggerDownload(att.url, initialFilename, true);
         toast.success(`Đang tải xuống: ${initialFilename}`);
         return;
@@ -1179,86 +1292,40 @@ export const CourseLearningRoomPage: React.FC = () => {
 
       setDownloadingAttachmentId(att.id);
       try {
-        const response = await fetch(att.url);
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        const contentType = response.headers.get('content-type');
-        if (contentType && contentType.toLowerCase().includes('text/html')) {
+        const resolved = await courseService.resolveLessonAttachmentPayload({
+          courseId,
+          attachment: att,
+          disposition: 'attachment',
+        });
+
+        if (resolved.isHtmlPage || !resolved.blob) {
           window.open(att.url, '_blank', 'noopener,noreferrer');
           toast.success(`Đang mở tài liệu: ${att.title}`);
           return;
         }
-        const blob = await response.blob();
-        const exactFileName = resolveAttachmentDownloadName(att.title, att.url, contentType);
-        const objectUrl = URL.createObjectURL(blob);
+
+        const objectUrl = URL.createObjectURL(resolved.blob);
         try {
-          triggerDownload(objectUrl, exactFileName);
+          triggerDownload(objectUrl, resolved.filename);
         } finally {
           setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
         }
-        toast.success(`Đã tải về đúng định dạng: ${exactFileName}`);
-      } catch {
-        // Fallback nếu server đích chặn CORS: mở/tải trực tiếp từ URL gốc
-        window.open(att.url, '_blank', 'noopener,noreferrer');
-        toast.info(`Đang mở tệp để tải xuống: ${initialFilename}`);
+        toast.success(`Đã tải về đúng định dạng: ${resolved.filename}`);
+      } catch (err: unknown) {
+        if (isUuidAttachment) {
+          toast.error(
+            err instanceof Error ? err.message : `Không thể tải xuống tệp ${initialFilename}.`,
+          );
+        } else {
+          window.open(att.url, '_blank', 'noopener,noreferrer');
+          toast.info(`Đang mở tệp để tải xuống: ${initialFilename}`);
+        }
       } finally {
         setDownloadingAttachmentId((curr) => (curr === att.id ? null : curr));
       }
     },
-    [],
+    [courseId],
   );
-
-  const handleDownloadLessonNotesText = useCallback(() => {
-    if (!activeLesson) return;
-    const rawText = activeLesson.content
-      ? activeLesson.content
-          .replace(/<[^>]+>/g, '')
-          .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-      : 'Bài học này chưa có nội dung văn bản.';
-
-    const fileContent = `TKU ACADEMY - TÀI LIỆU BÀI HỌC
-Khóa học: ${data?.course?.title || 'Khóa học'}
-Chương: ${activeChapter?.title || 'Chương học'}
-Bài học: ${activeLesson.title}
-Giảng viên: ${data?.course?.teacher?.fullName || 'TKU'}
-Ngày tải về: ${new Date().toLocaleDateString('vi-VN')}
-
-========================================
-NỘI DUNG TÓM TẮT BÀI GIẢNG:
-========================================
-
-${rawText}
-
-----------------------------------------
-© Bản quyền học liệu thuộc về Giảng viên và Nền tảng Giáo dục TKU Academy.
-`;
-
-    const blob = new Blob([fileContent], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${activeLesson.title.replace(/[\\/:*?"<>|]/g, '_')}_Tai_Lieu.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast.success('Đã tải tài liệu tóm tắt bài giảng về máy!');
-  }, [activeLesson, data?.course, activeChapter]);
-
-  const handleQuickDownload = useCallback(() => {
-    if (lessonAttachments.length === 1) {
-      void handleDownloadAttachment(lessonAttachments[0]);
-    } else if (lessonAttachments.length > 1) {
-      setActiveTab('resources');
-      toast.info(`Bài học có ${lessonAttachments.length} tài liệu đính kèm. Vui lòng chọn tệp muốn tải.`);
-    } else if (activeLesson?.content) {
-      handleDownloadLessonNotesText();
-    } else {
-      toast.info('Bài học này chưa có tài liệu đính kèm từ giảng viên.');
-    }
-  }, [lessonAttachments, handleDownloadAttachment, setActiveTab, activeLesson, handleDownloadLessonNotesText]);
-
 
   // 7. Navigation to lesson, bookmarks & certificate
   const bookmarkedLessonsCount = useMemo(() => {
@@ -1324,10 +1391,24 @@ ${rawText}
     [courseId, navigate],
   );
 
+  const firstIncompletePrecedingLesson =
+    firstIncompleteLesson &&
+    firstIncompleteIndex !== -1 &&
+    activeLessonIndex > firstIncompleteIndex
+      ? firstIncompleteLesson
+      : null;
+
   // 9. Helper dùng chung đánh dấu hoàn thành bài học (video hoặc lý thuyết)
   const markActiveLessonCompleted = useCallback(
     async (successMessage: string, fallbackErrorMessage: string) => {
       if (!courseId || !activeLesson || activeLesson.isCompleted || isUpdatingProgress) return;
+
+      if (firstIncompletePrecedingLesson) {
+        toast.warning(
+          `Vui lòng hoàn thành bài học "${firstIncompletePrecedingLesson.title}" trước khi đánh dấu hoàn thành bài này.`,
+        );
+        return;
+      }
 
       setIsUpdatingProgress(true);
       try {
@@ -1370,7 +1451,7 @@ ${rawText}
         setIsUpdatingProgress(false);
       }
     },
-    [courseId, activeLesson, isUpdatingProgress],
+    [courseId, activeLesson, isUpdatingProgress, firstIncompletePrecedingLesson],
   );
 
   // Tự động đánh dấu hoàn thành bài học khi xem xong video
@@ -1672,19 +1753,45 @@ ${rawText}
                       Mời bạn nghiên cứu chi tiết nội dung bài giảng ở phần tài liệu bên dưới.
                     </p>
                     {activeLesson && !activeLesson.isCompleted && (
-                      <button
-                        type="button"
-                        className="tku-learning-no-video__action-btn"
-                        onClick={handleCompleteTheoryLesson}
-                        disabled={isUpdatingProgress}
-                      >
-                        {isUpdatingProgress ? (
-                          <Loader2 size={15} className="tku-learning-spinner" />
-                        ) : (
-                          <CheckCircle2 size={15} />
-                        )}
-                        <span>Xác nhận đã đọc xong lý thuyết</span>
-                      </button>
+                      firstIncompletePrecedingLesson ? (
+                        <div className="tku-learning-no-video__locked-box">
+                          <button
+                            type="button"
+                            className="tku-learning-no-video__action-btn"
+                            disabled
+                            title={`Cần hoàn thành "${firstIncompletePrecedingLesson.title}" trước`}
+                          >
+                            <Lock size={15} />
+                            <span>Cần hoàn thành bài học trước</span>
+                          </button>
+                          <p className="tku-learning-no-video__locked-hint">
+                            Bạn cần hoàn thành{' '}
+                            <strong>{firstIncompletePrecedingLesson.title}</strong> trước khi
+                            đánh dấu đã học xong bài này.{' '}
+                            <button
+                              type="button"
+                              className="tku-learning-no-video__jump-link"
+                              onClick={() => handleSelectLesson(firstIncompletePrecedingLesson.id)}
+                            >
+                              Học ngay bài trước →
+                            </button>
+                          </p>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="tku-learning-no-video__action-btn"
+                          onClick={handleCompleteTheoryLesson}
+                          disabled={isUpdatingProgress}
+                        >
+                          {isUpdatingProgress ? (
+                            <Loader2 size={15} className="tku-learning-spinner" />
+                          ) : (
+                            <CheckCircle2 size={15} />
+                          )}
+                          <span>Xác nhận đã đọc xong lý thuyết</span>
+                        </button>
+                      )
                     )}
                     {activeLesson && activeLesson.isCompleted && (
                       <div className="tku-learning-no-video__done-badge">
@@ -1749,27 +1856,6 @@ ${rawText}
                       fill={activeLesson?.isBookmarked ? 'currentColor' : 'none'}
                     />
                     <span>{activeLesson?.isBookmarked ? 'Đã lưu' : 'Lưu bài học'}</span>
-                  </button>
-
-                  {/* Nút Tải tài liệu đính kèm (PDF/Slide) */}
-                  <button
-                    type="button"
-                    className="tku-learning-btn tku-learning-btn--download"
-                    onClick={handleQuickDownload}
-                    disabled={downloadingAttachmentId !== null}
-                    title="Tải tài liệu và Slide bài giảng đính kèm bài học này"
-                  >
-                    {downloadingAttachmentId !== null ? (
-                      <Loader2 size={15} className="tku-learning-spinner" />
-                    ) : (
-                      <Download size={15} />
-                    )}
-                    <span>
-                      {downloadingAttachmentId !== null ? 'Đang tải...' : 'Tải tài liệu'}
-                    </span>
-                    {lessonAttachments.length > 0 && downloadingAttachmentId === null && (
-                      <span className="tku-learning-btn-badge">{lessonAttachments.length}</span>
-                    )}
                   </button>
                 </div>
 
@@ -1878,29 +1964,8 @@ ${rawText}
               {/* TAB 1: NỘI DUNG BÀI HỌC */}
               {activeTab === 'content' && (
                 <div className="tku-learning-content-pane">
-                  {/* Banner gợi ý tài liệu đính kèm nếu bài học có tài liệu */}
-                  {lessonAttachments.length > 0 && (
-                    <div className="tku-learning-attachment-banner">
-                      <div className="tku-learning-attachment-banner__left">
-                        <span className="tku-learning-attachment-banner__badge">
-                          <FileDown size={13} />
-                          {lessonAttachments.length} tài liệu
-                        </span>
-                        <span>Bài học này có tài liệu và Slide học tập đính kèm từ giảng viên.</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="tku-learning-attachment-banner__btn"
-                        onClick={() => setActiveTab('resources')}
-                      >
-                        <Download size={13} />
-                        <span>Xem và tải tài liệu</span>
-                      </button>
-                    </div>
-                  )}
-
                   {activeLesson?.content ? (
-                    <article className="tku-learning-markdown-body">
+                    <article key={activeLesson.id} className="tku-learning-markdown-body">
                       <div
                         dangerouslySetInnerHTML={{
                           __html: sanitizeLessonHtml(activeLesson.content).replace(/\n/g, '<br/>'),
@@ -1989,16 +2054,15 @@ ${rawText}
                               )}
                               <span>{downloadingAttachmentId === att.id ? 'Đang tải...' : 'Tải về'}</span>
                             </button>
-                            <a
-                              href={att.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
                               className="tku-resource-btn tku-resource-btn--secondary"
-                              title="Mở xem trong tab mới"
+                              onClick={() => setPreviewAttachment(att)}
+                              title="Xem trước trực tiếp trên hệ thống"
                             >
-                              <ExternalLink size={14} />
+                              <Eye size={14} />
                               <span>Xem trực tiếp</span>
-                            </a>
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -2041,24 +2105,98 @@ ${rawText}
               {activeTab === 'teacher' && (
                 <div className="tku-learning-teacher-pane">
                   <div className="tku-learning-teacher-card">
-                    {course.teacher.avatarUrl && !avatarFailed ? (
-                      <img
-                        src={course.teacher.avatarUrl}
-                        alt={course.teacher.fullName}
-                        className="tku-learning-teacher-avatar"
-                        referrerPolicy="no-referrer"
-                        onError={() => setAvatarFailed(true)}
-                      />
-                    ) : (
-                      <div className="tku-learning-teacher-avatar-fallback">
-                        {teacherInitials}
+                    <div className="tku-learning-teacher-profile">
+                      <div className="tku-learning-teacher-avatar-wrap">
+                        {course.teacher.avatarUrl && !avatarFailed ? (
+                          <img
+                            src={course.teacher.avatarUrl}
+                            alt={course.teacher.fullName}
+                            className="tku-learning-teacher-avatar"
+                            referrerPolicy="no-referrer"
+                            onError={() => setAvatarFailed(true)}
+                          />
+                        ) : (
+                          <div className="tku-learning-teacher-avatar-fallback">
+                            {teacherInitials}
+                          </div>
+                        )}
                       </div>
-                    )}
-                    <div className="tku-learning-teacher-info">
-                      <h4 className="tku-learning-teacher-name">{course.teacher.fullName}</h4>
-                      <p className="tku-learning-teacher-title">
-                        Giảng viên chuyên môn TKU
+
+                      <div className="tku-learning-teacher-info">
+                        <div className="tku-learning-teacher-name-row">
+                          <h4 className="tku-learning-teacher-name">
+                            {course.teacher.fullName}
+                          </h4>
+                          <span className="tku-learning-teacher-badge">
+                            <ShieldCheck size={12} />
+                            <span>Giảng viên chuyên môn TKU</span>
+                          </span>
+                        </div>
+                        <p className="tku-learning-teacher-title">
+                          Giảng viên phụ trách nội dung và giải đáp thắc mắc cho khóa học{' '}
+                          <strong>{course.title}</strong>.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="tku-learning-teacher-actions">
+                      <button
+                        type="button"
+                        className="tku-learning-btn tku-learning-btn--primary"
+                        onClick={() => setActiveTab('discussion')}
+                      >
+                        <MessageSquare size={15} />
+                        <span>Hỏi đáp giảng viên</span>
+                      </button>
+                      <Link
+                        to={`/courses/${course.id}`}
+                        className="tku-learning-btn tku-learning-btn--secondary"
+                      >
+                        <BookOpen size={15} />
+                        <span>Trang khóa học</span>
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="tku-learning-teacher-meta-grid">
+                    <div className="tku-learning-teacher-meta-card">
+                      <div className="tku-learning-teacher-meta-card__head">
+                        <div className="tku-learning-teacher-meta-card__icon">
+                          <GraduationCap size={18} />
+                        </div>
+                        <h5 className="tku-learning-teacher-meta-card__title">
+                          Giới thiệu khóa học phụ trách
+                        </h5>
+                      </div>
+                      <p className="tku-learning-teacher-meta-card__desc">
+                        {course.description?.trim() ||
+                          'Khóa học được biên soạn bám sát trọng tâm kiến thức, kết hợp bài giảng trực quan, tài liệu tóm tắt, flashcard và bài kiểm tra đánh giá năng lực.'}
                       </p>
+                    </div>
+
+                    <div className="tku-learning-teacher-meta-card">
+                      <div className="tku-learning-teacher-meta-card__head">
+                        <div className="tku-learning-teacher-meta-card__icon">
+                          <Layers size={18} />
+                        </div>
+                        <h5 className="tku-learning-teacher-meta-card__title">
+                          Cấu trúc học phần đã biên soạn
+                        </h5>
+                      </div>
+                      <div className="tku-learning-teacher-stats">
+                        <div className="tku-learning-teacher-stat">
+                          <strong>{data.chapters.length}</strong>
+                          <span>Chương học</span>
+                        </div>
+                        <div className="tku-learning-teacher-stat">
+                          <strong>{data.totalLessons}</strong>
+                          <span>Bài giảng</span>
+                        </div>
+                        <div className="tku-learning-teacher-stat">
+                          <strong>{assessments.length}</strong>
+                          <span>Bài kiểm tra</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -2583,6 +2721,18 @@ ${rawText}
     <ChemistryReferenceModal
       isOpen={showChemistryRef}
       onClose={() => setShowChemistryRef(false)}
+    />
+
+    <LessonResourcePreviewModal
+      key={previewAttachment?.id || 'closed'}
+      attachment={previewAttachment}
+      courseId={course.id}
+      courseTitle={course.title}
+      chapterTitle={activeChapter?.title}
+      lesson={activeLesson}
+      isDownloading={Boolean(previewAttachment && downloadingAttachmentId === previewAttachment.id)}
+      onDownload={(att) => void handleDownloadAttachment(att)}
+      onClose={() => setPreviewAttachment(null)}
     />
 
     {/* GLOBAL FOOTER */}

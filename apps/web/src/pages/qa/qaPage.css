@@ -4,13 +4,43 @@
    Chỉ hiển thị thông tin học thuật thực tế, không có dữ liệu giả hay thừa thãi
    ========================================================================== */
 
+/* Unified Toolbar Wrapper (Đồng bộ chuẩn LessonsPage & CoursesPage) */
+.tku-qa-toolbar-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  margin-bottom: 24px;
+}
+
+.tku-qa-toolbar-top {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (min-width: 960px) {
+  .tku-qa-toolbar-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+  }
+
+  .tku-qa-toolbar-top .tku-courses-search-wrap {
+    max-width: 360px;
+    flex-shrink: 0;
+  }
+}
+
 /* Sub-toolbar Controls */
 .tku-qa-control-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #f1f5f9;
   flex-wrap: wrap;
 }
 
@@ -25,31 +55,52 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px;
+  height: 34px;
+  padding: 0 12px;
+  font-family: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: var(--tku-hub-text-body, #334155);
-  background: var(--tku-hub-surface, #ffffff);
-  border: 1px solid var(--tku-hub-border, #e2e8f0);
-  border-radius: var(--tku-hub-radius-pill, 999px);
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
   cursor: pointer;
-  transition: var(--tku-hub-transition, all 0.22s ease);
+  transition: all 0.18s ease;
 }
 
 .tku-qa-filter-chip:hover {
-  background: var(--tku-hub-primary-soft, #eff6ff);
-  border-color: var(--tku-hub-primary-border, #bfdbfe);
-  color: var(--tku-hub-primary, #2563eb);
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
 }
 
 .tku-qa-filter-chip.is-active {
   background: var(--tku-hub-primary, #2563eb);
   border-color: var(--tku-hub-primary, #2563eb);
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.22);
 }
 
 .tku-qa-filter-chip.is-active svg {
+  color: #ffffff;
+}
+
+.tku-qa-chip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.07);
+  color: #475569;
+}
+
+.tku-qa-filter-chip.is-active .tku-qa-chip-count {
+  background: rgba(255, 255, 255, 0.24);
   color: #ffffff;
 }
 
@@ -57,17 +108,20 @@
 .tku-qa-ask-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 18px;
-  font-size: 13.5px;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 16px;
+  font-family: inherit;
+  font-size: 13px;
   font-weight: 700;
   color: #ffffff;
   background: var(--tku-hub-primary, #2563eb);
   border: 1px solid var(--tku-hub-primary, #2563eb);
-  border-radius: var(--tku-hub-radius-pill, 999px);
+  border-radius: 10px;
   cursor: pointer;
-  transition: var(--tku-hub-transition, all 0.22s ease);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+  transition: all 0.18s ease;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
   white-space: nowrap;
 }
 
@@ -75,6 +129,7 @@
   background: var(--tku-hub-primary-hover, #1d4ed8);
   border-color: var(--tku-hub-primary-hover, #1d4ed8);
   transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
 }
 
 /* --------------------------------------------------------------------------
@@ -83,27 +138,37 @@
 .tku-qa-cards-list {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   margin-bottom: 40px;
 }
 
 .tku-qa-card {
   background: var(--tku-hub-surface, #ffffff);
-  border: 1px solid var(--tku-hub-border, #e2e8f0);
-  border-radius: var(--tku-hub-radius-xl, 18px);
-  padding: 24px 28px;
-  box-shadow: var(--tku-hub-shadow-sm, 0 2px 8px rgba(15, 23, 42, 0.05));
-  transition: var(--tku-hub-transition, all 0.22s ease);
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 20px 24px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
 }
 
 .tku-qa-card:hover {
   border-color: #93c5fd;
-  box-shadow: var(--tku-hub-shadow-md, 0 4px 16px -2px rgba(15, 23, 42, 0.06));
+  box-shadow: 0 10px 24px -6px rgba(37, 99, 235, 0.1);
+}
+
+.tku-qa-card.is-teacher-answered {
+  border-color: #bbf7d0;
+}
+
+.tku-qa-card.is-teacher-answered:hover {
+  border-color: #6ee7b7;
+  box-shadow: 0 10px 24px -6px rgba(16, 185, 129, 0.12);
 }
 
 .tku-qa-card.is-pinned {
-  border-left: 4px solid #f59e0b;
+  border-color: #fcd34d;
+  background: linear-gradient(180deg, #fffdf5 0%, #ffffff 42%);
 }
 
 /* Card Header: Author, Badges, Course context */
@@ -208,30 +273,113 @@
   flex-wrap: wrap;
 }
 
-/* Context Pill: Course & Lesson */
-.tku-qa-card__course-pill {
-  display: inline-flex;
+/* Context Strip: Course & Lesson Breadcrumb */
+.tku-qa-card__context {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--tku-hub-primary, #2563eb);
-  background: var(--tku-hub-primary-soft, #eff6ff);
-  border: 1px solid var(--tku-hub-primary-border, #bfdbfe);
-  padding: 3px 10px;
-  border-radius: var(--tku-hub-radius-pill, 999px);
+  gap: 7px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #f1f5f9;
+  font-size: 12.5px;
+  color: #475569;
   text-decoration: none;
-  transition: all 0.2s ease;
-  max-width: 320px;
+  min-width: 0;
+  transition: all 0.18s ease;
+}
+
+.tku-qa-card__context:hover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.tku-qa-card__context-icon {
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+.tku-qa-card__context-course {
+  font-weight: 600;
+  color: #334155;
+  max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.tku-qa-card__course-pill:hover {
-  background: #dbeafe;
+.tku-qa-card__context:hover .tku-qa-card__context-course {
   color: #1d4ed8;
-  border-color: #93c5fd;
+}
+
+.tku-qa-card__context-sep {
+  color: #cbd5e1;
+  flex-shrink: 0;
+}
+
+.tku-qa-card__context-lesson {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #64748b;
+}
+
+.tku-qa-card__context:hover .tku-qa-card__context-lesson {
+  color: #2563eb;
+}
+
+.tku-qa-card__context-arrow {
+  color: #94a3b8;
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.tku-qa-card__context:hover .tku-qa-card__context-arrow {
+  color: #2563eb;
+  transform: translateX(2px);
+}
+
+/* Grade Pill */
+.tku-qa-grade-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.tku-qa-grade--10 {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.tku-qa-grade--11 {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+}
+
+.tku-qa-grade--12 {
+  background: #f5f3ff;
+  color: #7c3aed;
+  border: 1px solid #ddd6fe;
+}
+
+.tku-qa-grade--exam {
+  background: #fffbeb;
+  color: #d97706;
+  border: 1px solid #fde68a;
+}
+
+.tku-qa-grade--other {
+  background: #f8fafc;
+  color: #475569;
+  border: 1px solid #e2e8f0;
 }
 
 /* Video Timestamp Pill */
@@ -290,7 +438,8 @@
   font-size: 15px;
   line-height: 1.65;
   color: var(--tku-hub-text-title, #0f172a);
-  margin: 0 0 16px;
+  margin: 0 0 14px;
+  padding: 2px 0;
   white-space: pre-line;
   word-break: break-word;
 }
@@ -301,8 +450,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--tku-hub-surface-subtle, #f1f5f9);
+  padding-top: 12px;
+  border-top: 1px solid #f1f5f9;
   flex-wrap: wrap;
 }
 
@@ -317,52 +466,61 @@
 .tku-qa-card__meta-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  font-weight: 500;
 }
 
 .tku-qa-card__actions-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .tku-qa-card__toggle-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  font-size: 13px;
+  height: 34px;
+  padding: 0 13px;
+  font-family: inherit;
+  font-size: 12.5px;
   font-weight: 600;
-  color: var(--tku-hub-primary, #2563eb);
-  background: transparent;
-  border: 1px solid transparent;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
   cursor: pointer;
-  padding: 5px 10px;
-  border-radius: 8px;
-  transition: all 0.15s ease;
+  border-radius: 9px;
+  transition: all 0.18s ease;
 }
 
-.tku-qa-card__toggle-btn:hover {
-  background: var(--tku-hub-primary-soft, #eff6ff);
-  border-color: var(--tku-hub-primary-border, #bfdbfe);
+.tku-qa-card__toggle-btn:hover,
+.tku-qa-card__toggle-btn.is-expanded {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
 }
 
 .tku-qa-card__learn-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
+  height: 34px;
+  padding: 0 12px;
   font-size: 12.5px;
   font-weight: 600;
   color: #475569;
-  background: var(--tku-hub-surface-subtle, #f1f5f9);
-  border: 1px solid var(--tku-hub-border, #e2e8f0);
-  padding: 5px 12px;
-  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
   text-decoration: none;
-  transition: all 0.15s ease;
+  transition: all 0.18s ease;
 }
 
 .tku-qa-card__learn-btn:hover {
-  background: #e2e8f0;
+  background: #f8fafc;
+  border-color: #cbd5e1;
   color: #0f172a;
 }
 

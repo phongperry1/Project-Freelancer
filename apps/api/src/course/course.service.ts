@@ -3,9 +3,11 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  BadGatewayException,
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { CloudinaryService } from '../cloudinary/cloudinary.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { LessonUnderstanding, QuestionDifficulty } from '../generated/prisma/enums.js';
 import { LESSON_ATTACHMENTS_QUERY } from '../common/lesson-attachment.constants.js';
@@ -103,6 +105,7 @@ export class CourseService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationService: NotificationService,
+    private readonly cloudinaryService: CloudinaryService,
   ) {}
 
   /**
@@ -857,7 +860,13 @@ export class CourseService {
     // 0. Xác thực tài khoản người dùng: Chỉ STUDENT mới có quyền sử dụng mã Key học sinh
     const user = await this.prisma.user.findUnique({
       where: { id: studentId },
-      select: { id: true, role: true },
+      select: {
+        id: true,
+        role: true,
+        fullName: true,
+        email: true,
+        avatarUrl: true,
+      },
     });
     if (!user || user.role !== 'STUDENT') {
       throw new ForbiddenException(
@@ -941,6 +950,23 @@ export class CourseService {
 
       return { enrollment };
     });
+
+    void this.notificationService
+      .emitActivationKeyUsed({
+        keyId: keyRecord.id,
+        key: keyRecord.key,
+        courseId: course.id,
+        courseTitle: course.title,
+        usedBy: {
+          id: user.id,
+          fullName: user.fullName,
+          email: user.email,
+          avatarUrl: user.avatarUrl,
+        },
+      })
+      .catch(() => {
+        // Không làm gián đoạn phản hồi kích hoạt khóa học của học viên
+      });
 
     return {
       success: true,
@@ -1216,6 +1242,20 @@ export class CourseService {
     // 1. Kiểm tra enrollment & quyền truy cập thông qua helper chuẩn hóa
     const enrollment = await this.ensureStudentEnrolled(courseId, studentId);
 
+    // 1.1. Bắt buộc hoàn thành lần lượt các bài học phía trước trước khi đánh dấu hoàn thành bài sau
+    if (data.isCompleted === true) {
+      const pendingBeforeLesson = await this.findFirstIncompleteLesson(
+        courseId,
+        studentId,
+        { targetLessonId: lessonId, includeTargetLesson: false },
+      );
+      if (pendingBeforeLesson) {
+        throw new BadRequestException(
+          `Vui lòng hoàn thành bài học "${pendingBeforeLesson.title}" trước khi đánh dấu hoàn thành bài này.`,
+        );
+      }
+    }
+
     // 2. Upsert LessonProgress
     const now = new Date();
     const progress = await this.prisma.lessonProgress.upsert({
@@ -1278,6 +1318,82 @@ export class CourseService {
       lessonProgress: progress,
       courseProgressPercent,
     };
+  }
+
+  /**
+   * Tìm bài học đầu tiên chưa hoàn thành theo lộ trình tuần tự trong khóa học.
+   * - Khi `targetLessonId` được truyền: kiểm tra các bài trước đó (hoặc gồm cả chính bài đó nếu `includeTargetLesson = true`).
+   * - Khi không truyền `targetLessonId`: kiểm tra toàn bộ bài giảng trong khóa học.
+   */
+  private async findFirstIncompleteLesson(
+    courseId: string,
+    studentId: string,
+    options?: { targetLessonId?: string | null; includeTargetLesson?: boolean },
+  ): Promise<{ id: string; title: string; remainingCount: number } | null> {
+    const orderedLessons = await this.prisma.lesson.findMany({
+      where: { chapter: { courseId } },
+      select: { id: true, title: true },
+      orderBy: [{ chapter: { sortOrder: 'asc' } }, { sortOrder: 'asc' }],
+    });
+
+    if (orderedLessons.length === 0) return null;
+
+    let requiredLessons = orderedLessons;
+    if (options?.targetLessonId) {
+      const targetIdx = orderedLessons.findIndex(
+        (item) => item.id === options.targetLessonId,
+      );
+      if (targetIdx === -1) {
+        throw new NotFoundException('Bài giảng không thuộc khóa học này.');
+      }
+      const sliceEnd = options.includeTargetLesson ? targetIdx + 1 : targetIdx;
+      requiredLessons = orderedLessons.slice(0, sliceEnd);
+    }
+
+    if (requiredLessons.length === 0) return null;
+
+    const completedRows = await this.prisma.lessonProgress.findMany({
+      where: {
+        studentId,
+        lessonId: { in: requiredLessons.map((item) => item.id) },
+        isCompleted: true,
+      },
+      select: { lessonId: true },
+    });
+
+    const completedIds = new Set(completedRows.map((row) => row.lessonId));
+    const pendingLessons = requiredLessons.filter(
+      (item) => !completedIds.has(item.id),
+    );
+    if (pendingLessons.length === 0) return null;
+
+    return {
+      id: pendingLessons[0].id,
+      title: pendingLessons[0].title,
+      remainingCount: pendingLessons.length,
+    };
+  }
+
+  /**
+   * Kiểm tra điều kiện hoàn thành các bài học tiên quyết trước khi cho phép làm bài kiểm tra.
+   */
+  private async resolveAssessmentPrerequisiteBlocker(
+    courseId: string,
+    lessonId: string | null,
+    studentId: string,
+  ): Promise<string | null> {
+    const pending = await this.findFirstIncompleteLesson(
+      courseId,
+      studentId,
+      lessonId ? { targetLessonId: lessonId, includeTargetLesson: true } : undefined,
+    );
+    if (!pending) return null;
+
+    if (lessonId) {
+      return `Vui lòng hoàn thành bài học "${pending.title}" (và các bài trước đó) trước khi làm bài kiểm tra này.`;
+    }
+
+    return `Vui lòng hoàn thành toàn bộ bài giảng trong khóa học trước khi làm bài kiểm tra (còn ${pending.remainingCount} bài chưa học, bắt đầu từ "${pending.title}").`;
   }
 
   /**
@@ -1761,6 +1877,12 @@ export class CourseService {
       blockedReason = `Bài kiểm tra đã quá hạn nộp bài (hạn chót ${assessment.dueDate.toLocaleString('vi-VN')}).`;
     } else if (isOutOfAttempts && maxAttempts) {
       blockedReason = `Bạn đã sử dụng hết ${maxAttempts} lượt làm bài cho bài kiểm tra này.`;
+    } else {
+      blockedReason = await this.resolveAssessmentPrerequisiteBlocker(
+        courseId,
+        assessment.lessonId,
+        studentId,
+      );
     }
 
     const nextAttemptNumber = submissions.length + 1;
@@ -1911,6 +2033,15 @@ export class CourseService {
     }
 
     this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate);
+
+    const prerequisiteBlocker = await this.resolveAssessmentPrerequisiteBlocker(
+      courseId,
+      assessment.lessonId,
+      studentId,
+    );
+    if (prerequisiteBlocker) {
+      throw new ForbiddenException(prerequisiteBlocker);
+    }
 
     const attemptNumber = previousSubmissionsCount + 1;
     const isResumingDraft = Boolean(
@@ -2227,6 +2358,15 @@ export class CourseService {
     }
 
     this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate, 30_000);
+
+    const prerequisiteBlocker = await this.resolveAssessmentPrerequisiteBlocker(
+      courseId,
+      assessment.lessonId,
+      studentId,
+    );
+    if (prerequisiteBlocker) {
+      throw new ForbiddenException(prerequisiteBlocker);
+    }
 
     const userAnswersMap = new Map<
       string,
@@ -3381,7 +3521,7 @@ export class CourseService {
 
     const assessment = await this.prisma.assessment.findFirst({
       where: { id: assessmentId, courseId },
-      select: { id: true, startDate: true, dueDate: true, assignSettings: true },
+      select: { id: true, lessonId: true, startDate: true, dueDate: true, assignSettings: true },
     });
     if (!assessment) {
       throw new NotFoundException('Đề thi hoặc bài kiểm tra không tồn tại.');
@@ -3397,6 +3537,15 @@ export class CourseService {
       );
     }
     this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate, 30_000);
+
+    const prerequisiteBlocker = await this.resolveAssessmentPrerequisiteBlocker(
+      courseId,
+      assessment.lessonId,
+      studentId,
+    );
+    if (prerequisiteBlocker) {
+      throw new ForbiddenException(prerequisiteBlocker);
+    }
   }
 
   /**
@@ -3615,6 +3764,8 @@ export class CourseService {
     const items = Array.from(wrongByQuestionId.values());
     return {
       totalWrongQuestions: items.length,
+      totalSubmissions: submissions.length,
+      submittedCourseIds: Array.from(courseOptionsMap.keys()),
       courses: Array.from(courseOptionsMap.values()),
       items,
     };
@@ -4776,6 +4927,142 @@ export class CourseService {
       isMastered: saved.isMastered,
       reviewCount: saved.reviewCount,
       lastReviewedAt: saved.lastReviewedAt.toISOString(),
+    };
+  }
+
+  private resolveAttachmentMimeType(
+    fileType: string,
+    fileUrl: string,
+    title: string,
+  ): {
+    contentType: string;
+    extension: string | null;
+  } {
+    const cleanPath = `${fileUrl.split('?')[0].split('#')[0]} ${title}`.toLowerCase();
+    if (fileType === 'pdf' || cleanPath.includes('.pdf')) {
+      return { contentType: 'application/pdf', extension: 'pdf' };
+    }
+    if (cleanPath.includes('.pptx') || fileType === 'slide') {
+      return {
+        contentType:
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        extension: 'pptx',
+      };
+    }
+    if (cleanPath.includes('.ppt')) {
+      return { contentType: 'application/vnd.ms-powerpoint', extension: 'ppt' };
+    }
+    if (cleanPath.includes('.docx')) {
+      return {
+        contentType:
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        extension: 'docx',
+      };
+    }
+    if (cleanPath.includes('.doc') || fileType === 'doc') {
+      return { contentType: 'application/msword', extension: 'doc' };
+    }
+    if (cleanPath.includes('.xlsx')) {
+      return {
+        contentType:
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        extension: 'xlsx',
+      };
+    }
+    if (cleanPath.includes('.zip')) {
+      return { contentType: 'application/zip', extension: 'zip' };
+    }
+    return { contentType: 'application/octet-stream', extension: null };
+  }
+
+  /**
+   * Tải luồng tệp tài liệu / slide đính kèm đã xác thực qua server
+   * (dùng chữ ký Cloudinary SDK đối với tệp lưu trên Cloudinary để tránh lỗi 401 ACL).
+   */
+  async getCourseAttachmentFile(
+    courseId: string,
+    attachmentId: string,
+    userId: string,
+    userRole: string,
+  ): Promise<{ buffer: Buffer; contentType: string; filename: string }> {
+    if (!UUID_REGEX.test(courseId) || !UUID_REGEX.test(attachmentId)) {
+      throw new BadRequestException('Mã khóa học hoặc tệp đính kèm không hợp lệ.');
+    }
+
+    if (userRole === 'STUDENT') {
+      await this.ensureStudentEnrolled(courseId, userId);
+    } else if (userRole === 'TEACHER') {
+      const courseOwner = await this.prisma.course.findUnique({
+        where: { id: courseId },
+        select: { teacherId: true },
+      });
+      if (!courseOwner) {
+        throw new NotFoundException('Không tìm thấy khóa học.');
+      }
+      if (courseOwner.teacherId !== userId) {
+        throw new ForbiddenException('Bạn không có quyền truy cập tài liệu của khóa học này.');
+      }
+    } else if (userRole !== 'ADMIN') {
+      throw new ForbiddenException('Bạn không có quyền truy cập tài liệu này.');
+    }
+
+    const attachment = await this.prisma.lessonAttachment.findFirst({
+      where: {
+        id: attachmentId,
+        lesson: { chapter: { courseId } },
+      },
+      select: {
+        id: true,
+        title: true,
+        fileUrl: true,
+        fileType: true,
+      },
+    });
+
+    if (!attachment) {
+      throw new NotFoundException('Không tìm thấy tài liệu đính kèm trong khóa học.');
+    }
+
+    if (!/^https?:\/\//i.test(attachment.fileUrl)) {
+      throw new BadRequestException('Tệp đính kèm không phải URL HTTP/HTTPS hợp lệ.');
+    }
+
+    const fetchTargetUrl =
+      this.cloudinaryService.resolveSignedDownloadUrl(attachment.fileUrl) ?? attachment.fileUrl;
+
+    let upstreamRes: Awaited<ReturnType<typeof fetch>>;
+    try {
+      upstreamRes = await fetch(fetchTargetUrl, {
+        signal: AbortSignal.timeout(20_000),
+      });
+    } catch {
+      throw new BadGatewayException('Không thể kết nối tới máy chủ lưu trữ tài liệu.');
+    }
+
+    if (!upstreamRes.ok) {
+      throw new BadGatewayException(
+        `Không thể tải tệp từ máy chủ lưu trữ (HTTP ${upstreamRes.status}).`,
+      );
+    }
+
+    const rawBuffer = Buffer.from(await upstreamRes.arrayBuffer());
+    const { contentType, extension } = this.resolveAttachmentMimeType(
+      attachment.fileType,
+      attachment.fileUrl,
+      attachment.title,
+    );
+
+    const safeBaseName =
+      attachment.title.trim().replace(/[\\/:*?"<>|]+/g, '_') || 'tai_lieu_bai_hoc';
+    const filename =
+      extension && !safeBaseName.toLowerCase().endsWith(`.${extension}`)
+        ? `${safeBaseName}.${extension}`
+        : safeBaseName;
+
+    return {
+      buffer: rawBuffer,
+      contentType,
+      filename,
     };
   }
 }

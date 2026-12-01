@@ -1595,6 +1595,17 @@
   font-weight: 600;
 }
 
+@keyframes tku-exam-lobby-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tku-exam-lobby-loading .tku-learning-spinner {
+  animation: tku-exam-lobby-spin 0.9s linear infinite;
+  color: #2563eb;
+}
+
 .tku-exam-lobby-error-card {
   max-width: 480px;
   width: 100%;

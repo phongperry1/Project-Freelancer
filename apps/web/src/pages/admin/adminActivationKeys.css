@@ -355,6 +355,7 @@
   font-size: 13px;
   color: #0f172a;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .tku-key-copy-icon-btn {
