@@ -16,6 +16,10 @@ import {
   parseTeacherEvaluations,
   type TeacherEvaluationItem,
 } from '../common/teacher-evaluations.util.js';
+import { assertSafeAttachmentFetchUrl } from '../common/url-security.util.js';
+
+const EXAM_TIMER_GRACE_MS = 30_000;
+const MAX_PROXY_ATTACHMENT_BYTES = 35 * 1024 * 1024;
 
 export interface PublicCourseDto {
   id: string;
@@ -23,6 +27,7 @@ export interface PublicCourseDto {
   description: string | null;
   thumbnailUrl: string | null;
   status: string;
+  requiresKey?: boolean;
   createdAt: Date;
   updatedAt: Date;
   teacher: {
@@ -179,6 +184,7 @@ export class CourseService {
         description: true,
         thumbnailUrl: true,
         status: true,
+        requiresKey: true,
         createdAt: true,
         updatedAt: true,
         teacher: {
@@ -227,6 +233,7 @@ export class CourseService {
         description: c.description,
         thumbnailUrl: c.thumbnailUrl,
         status: c.status,
+        requiresKey: c.requiresKey,
         createdAt: c.createdAt,
         updatedAt: c.updatedAt,
         teacher: {
@@ -763,6 +770,7 @@ export class CourseService {
         description: true,
         thumbnailUrl: true,
         status: true,
+        requiresKey: true,
         createdAt: true,
         updatedAt: true,
         teacher: {
@@ -1138,14 +1146,20 @@ export class CourseService {
       );
     }
 
-    // 1. Kiểm tra khóa học có tồn tại và đang hoạt động không
+    // 1. Kiểm tra khóa học có tồn tại, đang hoạt động và có mở ghi danh miễn phí không
     const course = await this.prisma.course.findUnique({
       where: { id: courseId },
-      select: { id: true, title: true, status: true },
+      select: { id: true, title: true, status: true, requiresKey: true },
     });
 
     if (!course || course.status !== 'ACTIVE') {
       throw new NotFoundException('Khóa học không tồn tại hoặc đã tạm dừng tiếp nhận học sinh.');
+    }
+
+    if (course.requiresKey !== false) {
+      throw new ForbiddenException(
+        'Khóa học này yêu cầu mã kích hoạt (Key) hợp lệ để tham gia.',
+      );
     }
 
     // 2. Kiểm tra nếu học sinh đã từng ghi danh trước đó -> trả về kết quả ngay và giữ nguyên mốc thời gian tham gia ban đầu
@@ -1374,8 +1388,11 @@ export class CourseService {
       throw new BadRequestException('Mã ID không hợp lệ.');
     }
 
-    // 1. Kiểm tra enrollment & quyền truy cập thông qua helper chuẩn hóa
-    const enrollment = await this.ensureStudentEnrolled(courseId, studentId);
+    // 1. Kiểm tra enrollment & quyền truy cập + bài học thuộc đúng khóa học
+    const [enrollment] = await Promise.all([
+      this.ensureStudentEnrolled(courseId, studentId),
+      this.assertLessonInCourse(courseId, lessonId),
+    ]);
 
     // 1.1. Bắt buộc hoàn thành lần lượt các bài học phía trước trước khi đánh dấu hoàn thành bài sau
     let hasPendingBeforeLesson = false;
@@ -1699,7 +1716,7 @@ export class CourseService {
   }
 
   /**
-   * Helper: Kiểm tra quyền truy cập khóa học của học sinh
+   * Helper: Kiểm tra quyền truy cập khóa học của học sinh (1 query trên fast-path)
    */
   private async ensureStudentEnrolled(courseId: string, studentId: string) {
     const enrollment = await this.prisma.courseEnrollment.findUnique({
@@ -1709,26 +1726,58 @@ export class CourseService {
           studentId,
         },
       },
+      include: {
+        course: {
+          select: { teacherId: true, status: true },
+        },
+      },
     });
 
-    if (!enrollment) {
-      const [user, course] = await Promise.all([
-        this.prisma.user.findUnique({
-          where: { id: studentId },
-          select: { role: true },
-        }),
-        this.prisma.course.findUnique({
-          where: { id: courseId },
-          select: { teacherId: true },
-        }),
-      ]);
+    if (enrollment && enrollment.course.status === 'ACTIVE') {
+      return enrollment;
+    }
 
-      if (user?.role !== 'ADMIN' && course?.teacherId !== studentId) {
-        throw new ForbiddenException('Bạn chưa đăng ký tham gia khóa học này.');
-      }
+    const [course, user] = await Promise.all([
+      enrollment
+        ? Promise.resolve(enrollment.course)
+        : this.prisma.course.findUnique({
+            where: { id: courseId },
+            select: { teacherId: true, status: true },
+          }),
+      this.prisma.user.findUnique({
+        where: { id: studentId },
+        select: { role: true },
+      }),
+    ]);
+
+    if (!course) {
+      throw new NotFoundException('Khóa học không tồn tại.');
+    }
+
+    const isStaffOwner = user?.role === 'ADMIN' || course.teacherId === studentId;
+    if (isStaffOwner) {
+      return enrollment;
+    }
+
+    if (course.status !== 'ACTIVE') {
+      throw new ForbiddenException('Khóa học hiện không hoạt động.');
+    }
+
+    if (!enrollment) {
+      throw new ForbiddenException('Bạn chưa đăng ký tham gia khóa học này.');
     }
 
     return enrollment;
+  }
+
+  private async assertLessonInCourse(courseId: string, lessonId: string): Promise<void> {
+    const lesson = await this.prisma.lesson.findFirst({
+      where: { id: lessonId, chapter: { courseId } },
+      select: { id: true },
+    });
+    if (!lesson) {
+      throw new NotFoundException('Bài học không tồn tại trong khóa học này.');
+    }
   }
 
   /**
@@ -1838,6 +1887,96 @@ export class CourseService {
           : null,
       };
     });
+  }
+
+  private async assertStudentCanAccessAssessment(params: {
+    assessment: {
+      id: string;
+      startDate: Date | null;
+      dueDate: Date | null;
+      assignSettings: unknown;
+    };
+    studentId: string;
+    hasKnownActivity?: boolean;
+  }) {
+    const { assessment, studentId } = params;
+    const assignSettings = this.parseAssignSettings(assessment.assignSettings);
+
+    if (
+      assignSettings?.targetType === 'CUSTOM' &&
+      !assignSettings.selectedStudentIds.includes(studentId)
+    ) {
+      throw new ForbiddenException(
+        'Bạn không nằm trong danh sách học sinh được giao bài kiểm tra này.',
+      );
+    }
+
+    const mightBeDraft =
+      assignSettings?.isPublished === false ||
+      (!assessment.startDate &&
+        !assessment.dueDate &&
+        assignSettings?.isPublished !== true);
+
+    if (mightBeDraft) {
+      let hasGlobalActivity = Boolean(params.hasKnownActivity);
+      if (!hasGlobalActivity) {
+        const [anySub, anyDraft] = await Promise.all([
+          this.prisma.assessmentSubmission.findFirst({
+            where: { assessmentId: assessment.id },
+            select: { id: true },
+          }),
+          this.prisma.assessmentAttemptDraft.findFirst({
+            where: { assessmentId: assessment.id },
+            select: { id: true },
+          }),
+        ]);
+        hasGlobalActivity = Boolean(anySub || anyDraft);
+      }
+
+      if (
+        this.isUnpublishedDraft({
+          startDate: assessment.startDate,
+          dueDate: assessment.dueDate,
+          settings: assignSettings,
+          hasStudentActivity: hasGlobalActivity,
+        })
+      ) {
+        throw new ForbiddenException(
+          'Bài kiểm tra hiện đang ở trạng thái bản nháp, chưa được giảng viên công bố.',
+        );
+      }
+    }
+
+    return assignSettings;
+  }
+
+  private assertExamTimerValid(params: {
+    durationMinutes: number | null;
+    existingDraft: { startedAt: Date; attemptNumber: number } | null;
+    attemptNumber: number;
+    nowMs: number;
+    missingDraftMessage: string;
+    expiredMessage: string;
+  }): boolean {
+    const isSameAttempt = Boolean(
+      params.existingDraft &&
+        params.existingDraft.attemptNumber === params.attemptNumber,
+    );
+
+    if (params.durationMinutes && params.durationMinutes > 0) {
+      if (!isSameAttempt || !params.existingDraft) {
+        throw new ForbiddenException(params.missingDraftMessage);
+      }
+      const deadlineMs =
+        params.existingDraft.startedAt.getTime() +
+        params.durationMinutes * 60_000 +
+        EXAM_TIMER_GRACE_MS;
+      if (params.nowMs > deadlineMs) {
+        throw new ForbiddenException(params.expiredMessage);
+      }
+    }
+
+    return isSameAttempt;
   }
 
   private isUnpublishedDraft(params: {
@@ -2315,15 +2454,11 @@ export class CourseService {
       throw new NotFoundException('Đề thi hoặc bài kiểm tra không tồn tại.');
     }
 
-    const assignSettings = this.parseAssignSettings(assessment.assignSettings);
-    if (
-      assignSettings?.targetType === 'CUSTOM' &&
-      !assignSettings.selectedStudentIds.includes(studentId)
-    ) {
-      throw new ForbiddenException(
-        'Bạn không nằm trong danh sách học sinh được giao bài kiểm tra này.',
-      );
-    }
+    const assignSettings = await this.assertStudentCanAccessAssessment({
+      assessment,
+      studentId,
+      hasKnownActivity: previousSubmissionsCount > 0 || Boolean(existingDraft),
+    });
 
     if (
       assignSettings?.maxAttempts &&
@@ -2525,7 +2660,11 @@ export class CourseService {
       throw new NotFoundException('Không tìm thấy bài kiểm tra.');
     }
 
-    const assignSettings = this.parseAssignSettings(assessment.assignSettings);
+    const assignSettings = await this.assertStudentCanAccessAssessment({
+      assessment,
+      studentId,
+      hasKnownActivity: previousSubmissionsCount > 0 || Boolean(existingDraft),
+    });
     if (
       assignSettings?.maxAttempts &&
       previousSubmissionsCount >= assignSettings.maxAttempts
@@ -2536,9 +2675,14 @@ export class CourseService {
     this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate, 60_000);
 
     const attemptNumber = previousSubmissionsCount + 1;
-    const isSameAttempt = Boolean(
-      existingDraft && existingDraft.attemptNumber === attemptNumber,
-    );
+    const isSameAttempt = this.assertExamTimerValid({
+      durationMinutes: assessment.durationMinutes,
+      existingDraft,
+      attemptNumber,
+      nowMs: Date.now(),
+      missingDraftMessage: 'Vui lòng mở phòng thi chính thức trước khi lưu bài làm.',
+      expiredMessage: 'Đã hết thời gian làm bài cho phép.',
+    });
 
     const {
       tabSwitchCount: nextTabSwitchCount,
@@ -2649,15 +2793,10 @@ export class CourseService {
       throw new NotFoundException('Đề thi không tồn tại trong khóa học này.');
     }
 
-    const assignSettings = this.parseAssignSettings(assessment.assignSettings);
-    if (
-      assignSettings?.targetType === 'CUSTOM' &&
-      !assignSettings.selectedStudentIds.includes(studentId)
-    ) {
-      throw new ForbiddenException(
-        'Bạn không nằm trong danh sách học sinh được giao bài kiểm tra này.',
-      );
-    }
+    const assignSettings = await this.assertStudentCanAccessAssessment({
+      assessment,
+      studentId,
+    });
 
     this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate, 30_000);
 
@@ -2670,6 +2809,170 @@ export class CourseService {
       throw new ForbiddenException(prerequisiteBlocker);
     }
 
+    const {
+      submissionAnswersData,
+      finalScore,
+      correctCount,
+      wrongCount,
+      skippedCount,
+    } = this.gradeAssessmentAnswers(assessment.questions, data?.answers);
+
+    const now = new Date();
+
+    let submission: { id: string };
+    let nextAttemptNumber: number;
+    try {
+      const txResult = await this.prisma.$transaction(
+        async (tx) => {
+          const [submissionCount, lastSubmission, existingDraft] = await Promise.all([
+            tx.assessmentSubmission.count({
+              where: { assessmentId, studentId },
+            }),
+            tx.assessmentSubmission.findFirst({
+              where: { assessmentId, studentId },
+              orderBy: { attemptNumber: 'desc' },
+              select: { attemptNumber: true },
+            }),
+            tx.assessmentAttemptDraft.findUnique({
+              where: { assessmentId_studentId: { assessmentId, studentId } },
+            }),
+          ]);
+          if (
+            assignSettings?.maxAttempts &&
+            submissionCount >= assignSettings.maxAttempts
+          ) {
+            throw new ForbiddenException(
+              `Bạn đã dùng hết ${assignSettings.maxAttempts} lượt làm bài cho bài kiểm tra này.`,
+            );
+          }
+
+          const attemptNum = (lastSubmission?.attemptNumber ?? 0) + 1;
+          const isMatchingDraft = this.assertExamTimerValid({
+            durationMinutes: assessment.durationMinutes,
+            existingDraft,
+            attemptNumber: attemptNum,
+            nowMs: now.getTime(),
+            missingDraftMessage:
+              'Phiên làm bài không hợp lệ. Vui lòng bắt đầu bài kiểm tra từ phòng thi.',
+            expiredMessage: 'Đã hết thời gian làm bài theo quy định của đề thi.',
+          });
+
+          const {
+            tabSwitchCount: finalTabSwitchCount,
+            fullscreenExitCount: finalFullscreenExitCount,
+            violationLogs: finalViolationLogs,
+          } = this.reconcileAntiCheatMetrics(existingDraft, isMatchingDraft, data?.antiCheat);
+
+          const createdSubmission = await tx.assessmentSubmission.create({
+            data: {
+              assessmentId,
+              studentId,
+              attemptNumber: attemptNum,
+              score: finalScore,
+              tabSwitchCount: finalTabSwitchCount,
+              fullscreenExitCount: finalFullscreenExitCount,
+              violationLogs: finalViolationLogs as Prisma.InputJsonValue,
+              submittedAt: now,
+              answers: {
+                create: submissionAnswersData,
+              },
+            },
+          });
+
+          if (existingDraft) {
+            await tx.assessmentAttemptDraft.delete({
+              where: { id: existingDraft.id },
+            });
+          }
+
+          // Nếu bài tập này gắn liền với 1 lesson và đạt >= 5.0, tự động đánh dấu hoàn thành lesson đó nếu chưa hoàn thành
+          if (assessment.lessonId && finalScore >= 5.0) {
+            await tx.lessonProgress.upsert({
+              where: {
+                studentId_lessonId: {
+                  studentId,
+                  lessonId: assessment.lessonId,
+                },
+              },
+              create: {
+                studentId,
+                lessonId: assessment.lessonId,
+                isCompleted: true,
+                progressPercent: 100,
+                completedAt: now,
+              },
+              update: {
+                isCompleted: true,
+                progressPercent: 100,
+                completedAt: now,
+              },
+            });
+
+            await this.syncCourseEnrollmentProgress(tx, courseId, studentId, now);
+          }
+
+          return { submission: createdSubmission, nextAttemptNumber: attemptNum };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+      submission = txResult.submission;
+      nextAttemptNumber = txResult.nextAttemptNumber;
+    } catch (err: unknown) {
+      if (err instanceof ForbiddenException || err instanceof BadRequestException) {
+        throw err;
+      }
+      const code = (err as { code?: string })?.code;
+      if (code === 'P2002' || code === 'P2034') {
+        throw new BadRequestException(
+          'Bài nộp của bạn đang được xử lý hoặc lượt thi vừa xung đột. Vui lòng tải lại kết quả.',
+        );
+      }
+      throw err;
+    }
+
+    await this.notifyTeacherOnSubmission({
+      teacherId: assessment.course?.teacherId,
+      studentId,
+      assessmentId,
+      assessmentTitle: assessment.title,
+      courseTitle: assessment.course?.title,
+      submissionId: submission.id,
+      finalScore,
+    });
+
+    const canShowScoreNow =
+      !assignSettings ||
+      assignSettings.showScoreImmediately ||
+      (assessment.dueDate ? now >= assessment.dueDate : false);
+
+    return {
+      submissionId: submission.id,
+      attemptNumber: nextAttemptNumber,
+      score: canShowScoreNow ? finalScore : null,
+      showScoreImmediately: canShowScoreNow,
+      totalQuestions: assessment.questions.length,
+      correctCount: canShowScoreNow ? correctCount : 0,
+      wrongCount: canShowScoreNow ? wrongCount : 0,
+      skippedCount,
+      submittedAt: now,
+    };
+  }
+
+  private gradeAssessmentAnswers(
+    questions: Array<{
+      id: string;
+      type: string;
+      score: number;
+      options: Array<{ id: string; isCorrect: boolean }>;
+    }>,
+    rawAnswers?: Array<{
+      questionId: string;
+      selectedOptionId?: string;
+      selectedOptionIds?: string[];
+      answerText?: string;
+      answerImageUrl?: string;
+    }>,
+  ) {
     const userAnswersMap = new Map<
       string,
       {
@@ -2679,8 +2982,8 @@ export class CourseService {
         answerImageUrl?: string;
       }
     >();
-    if (Array.isArray(data?.answers)) {
-      for (const ans of data.answers) {
+    if (Array.isArray(rawAnswers)) {
+      for (const ans of rawAnswers) {
         if (ans?.questionId) {
           userAnswersMap.set(ans.questionId, {
             selectedOptionId: ans.selectedOptionId,
@@ -2706,7 +3009,7 @@ export class CourseService {
       score: number;
     }> = [];
 
-    for (const q of assessment.questions) {
+    for (const q of questions) {
       const qWeight = q.score > 0 ? q.score : 1;
       totalRawPossibleScore += qWeight;
 
@@ -2789,136 +3092,48 @@ export class CourseService {
       });
     }
 
-    // Quy đổi điểm ra thang điểm 10 chuẩn
     const finalScore =
       totalRawPossibleScore > 0
         ? Math.round((earnedRawScore / totalRawPossibleScore) * 10 * 10) / 10
         : 0;
 
-    const now = new Date();
+    return {
+      submissionAnswersData,
+      finalScore,
+      correctCount,
+      wrongCount,
+      skippedCount,
+    };
+  }
 
-    const { submission, nextAttemptNumber } = await this.prisma.$transaction(async (tx) => {
-      const submissionCount = await tx.assessmentSubmission.count({
-        where: { assessmentId, studentId },
-      });
-      if (
-        assignSettings?.maxAttempts &&
-        submissionCount >= assignSettings.maxAttempts
-      ) {
-        throw new ForbiddenException(
-          `Bạn đã dùng hết ${assignSettings.maxAttempts} lượt làm bài cho bài kiểm tra này.`,
-        );
-      }
-
-      const [lastSubmission, existingDraft] = await Promise.all([
-        tx.assessmentSubmission.findFirst({
-          where: { assessmentId, studentId },
-          orderBy: { attemptNumber: 'desc' },
-          select: { attemptNumber: true },
-        }),
-        tx.assessmentAttemptDraft.findUnique({
-          where: { assessmentId_studentId: { assessmentId, studentId } },
-        }),
-      ]);
-      const attemptNum = (lastSubmission?.attemptNumber ?? 0) + 1;
-      const isMatchingDraft = Boolean(
-        existingDraft && existingDraft.attemptNumber === attemptNum,
-      );
-
-      const {
-        tabSwitchCount: finalTabSwitchCount,
-        fullscreenExitCount: finalFullscreenExitCount,
-        violationLogs: finalViolationLogs,
-      } = this.reconcileAntiCheatMetrics(existingDraft, isMatchingDraft, data?.antiCheat);
-
-      const createdSubmission = await tx.assessmentSubmission.create({
-        data: {
-          assessmentId,
-          studentId,
-          attemptNumber: attemptNum,
-          score: finalScore,
-          tabSwitchCount: finalTabSwitchCount,
-          fullscreenExitCount: finalFullscreenExitCount,
-          violationLogs: finalViolationLogs as Prisma.InputJsonValue,
-          submittedAt: now,
-          answers: {
-            create: submissionAnswersData,
-          },
-        },
-      });
-
-      if (existingDraft) {
-        await tx.assessmentAttemptDraft.delete({
-          where: { id: existingDraft.id },
-        });
-      }
-
-      // Nếu bài tập này gắn liền với 1 lesson và đạt >= 5.0, tự động đánh dấu hoàn thành lesson đó nếu chưa hoàn thành
-      if (assessment.lessonId && finalScore >= 5.0) {
-        await tx.lessonProgress.upsert({
-          where: {
-            studentId_lessonId: {
-              studentId,
-              lessonId: assessment.lessonId,
-            },
-          },
-          create: {
-            studentId,
-            lessonId: assessment.lessonId,
-            isCompleted: true,
-            progressPercent: 100,
-            completedAt: now,
-          },
-          update: {
-            isCompleted: true,
-            progressPercent: 100,
-            completedAt: now,
-          },
-        });
-
-        await this.syncCourseEnrollmentProgress(tx, courseId, studentId, now);
-      }
-
-      return { submission: createdSubmission, nextAttemptNumber: attemptNum };
-    });
-
-    // Tự động gửi thông báo EXAM_SUBMISSION đến Giảng viên phụ trách khóa học
+  private async notifyTeacherOnSubmission(params: {
+    teacherId?: string;
+    studentId: string;
+    assessmentId: string;
+    assessmentTitle: string;
+    courseTitle?: string;
+    submissionId: string;
+    finalScore: number;
+  }): Promise<void> {
+    if (!params.teacherId || params.teacherId === params.studentId) {
+      return;
+    }
     try {
-      const teacherId = assessment.course?.teacherId;
-      if (teacherId && teacherId !== studentId) {
-        const student = await this.prisma.user.findUnique({
-          where: { id: studentId },
-          select: { fullName: true },
-        });
-        const studentName = student?.fullName || 'Học sinh';
-        const courseTitle = assessment.course?.title || 'Khóa học';
-        await this.notificationService.createNotification({
-          userId: teacherId,
-          title: 'Bài nộp kiểm tra mới',
-          content: `Học sinh ${studentName} vừa nộp bài "${assessment.title}" trong khóa "${courseTitle}". Điểm tự động: ${finalScore}/10.`,
-          targetUrl: `/lecturer/results?assessmentId=${assessmentId}&submissionId=${submission.id}`,
-        });
-      }
+      const student = await this.prisma.user.findUnique({
+        where: { id: params.studentId },
+        select: { fullName: true },
+      });
+      const studentName = student?.fullName || 'Học sinh';
+      const courseTitle = params.courseTitle || 'Khóa học';
+      await this.notificationService.createNotification({
+        userId: params.teacherId,
+        title: 'Bài nộp kiểm tra mới',
+        content: `Học sinh ${studentName} vừa nộp bài "${params.assessmentTitle}" trong khóa "${courseTitle}". Điểm tự động: ${params.finalScore}/10.`,
+        targetUrl: `/lecturer/results?assessmentId=${params.assessmentId}&submissionId=${params.submissionId}`,
+      });
     } catch {
       // Bỏ qua lỗi gửi notification để không làm gián đoạn nộp bài
     }
-
-    const canShowScoreNow =
-      !assignSettings ||
-      assignSettings.showScoreImmediately ||
-      (assessment.dueDate ? now >= assessment.dueDate : false);
-
-    return {
-      submissionId: submission.id,
-      attemptNumber: nextAttemptNumber,
-      score: canShowScoreNow ? finalScore : null,
-      showScoreImmediately: canShowScoreNow,
-      totalQuestions: assessment.questions.length,
-      correctCount: canShowScoreNow ? correctCount : 0,
-      wrongCount: canShowScoreNow ? wrongCount : 0,
-      skippedCount,
-      submittedAt: now,
-    };
   }
 
   /**
@@ -3129,12 +3344,21 @@ export class CourseService {
           title: true,
           type: true,
           durationMinutes: true,
+          dueDate: true,
+          assignSettings: true,
           _count: {
             select: { questions: true },
           },
         },
       }),
     ]);
+
+    const assignSettings = assessment
+      ? this.parseAssignSettings(assessment.assignSettings)
+      : null;
+    const canShowScore = assessment
+      ? this.resolveCanShowScore(assignSettings, assessment.dueDate)
+      : false;
 
     return {
       assessment: assessment
@@ -3144,9 +3368,13 @@ export class CourseService {
             type: assessment.type,
             durationMinutes: assessment.durationMinutes,
             totalQuestions: assessment._count.questions,
+            canShowScore,
           }
         : null,
-      history: submissions,
+      history: submissions.map((s) => ({
+        ...s,
+        score: canShowScore ? s.score : null,
+      })),
     };
   }
 
@@ -3156,7 +3384,7 @@ export class CourseService {
   async getLessonComments(courseId: string, lessonId: string) {
     const [lesson, comments] = await Promise.all([
       this.prisma.lesson.findFirst({
-        where: { id: lessonId, chapter: { courseId } },
+        where: { id: lessonId, chapter: { courseId, course: { status: 'ACTIVE' } } },
         select: { id: true, title: true },
       }),
       this.prisma.comment.findMany({
@@ -3273,7 +3501,6 @@ export class CourseService {
 
     const isTeacherOrAdmin = userRole === 'TEACHER' || userRole === 'ADMIN';
 
-    // Tối ưu hóa: Chạy song song kiểm tra ghi danh, bài học và câu hỏi cha qua Promise.all
     const [enrollment, lesson, parentComment] = await Promise.all([
       !isTeacherOrAdmin
         ? this.prisma.courseEnrollment.findUnique({
@@ -3285,7 +3512,7 @@ export class CourseService {
             },
             select: { courseId: true },
           })
-        : Promise.resolve({ courseId }),
+        : Promise.resolve(null),
       this.prisma.lesson.findFirst({
         where: { id: lessonId, chapter: { courseId } },
         select: {
@@ -3298,6 +3525,7 @@ export class CourseService {
                   id: true,
                   title: true,
                   teacherId: true,
+                  status: true,
                 },
               },
             },
@@ -3312,17 +3540,25 @@ export class CourseService {
         : Promise.resolve(null),
     ]);
 
-    if (!isTeacherOrAdmin && !enrollment) {
-      const activeCourse = await this.prisma.course.findFirst({
-        where: { id: courseId, status: 'ACTIVE' },
-        select: { id: true },
-      });
-      if (!activeCourse) {
-        throw new ForbiddenException('Bạn cần ghi danh vào khóa học để tham gia thảo luận.');
-      }
-    }
     if (!lesson) {
       throw new NotFoundException('Bài học không tồn tại trong khóa học này.');
+    }
+
+    const courseMeta = lesson.chapter?.course;
+    if (userRole === 'ADMIN') {
+      // Admin allowed
+    } else if (userRole === 'TEACHER') {
+      if (courseMeta?.teacherId !== userId) {
+        throw new ForbiddenException(
+          'Bạn không phải giảng viên phụ trách khóa học này nên không thể phản hồi thảo luận.',
+        );
+      }
+    } else {
+      if (courseMeta?.status !== 'ACTIVE' || !enrollment) {
+        throw new ForbiddenException(
+          'Bạn cần ghi danh vào khóa học đang hoạt động để tham gia thảo luận.',
+        );
+      }
     }
     if (dto.parentId && !parentComment) {
       throw new NotFoundException('Câu hỏi gốc không tồn tại hoặc đã bị xóa.');
@@ -3654,26 +3890,32 @@ export class CourseService {
   /**
    * Lấy danh sách ghi chú của học sinh trong bài học (Sắp xếp theo mốc thời gian video)
    */
-  async getLessonNotes(lessonId: string, studentId: string) {
-    return this.prisma.lessonNote.findMany({
-      where: {
-        lessonId,
-        studentId,
-      },
-      orderBy: [
-        { videoTimestamp: 'asc' },
-        { createdAt: 'asc' },
-      ],
-      select: {
-        id: true,
-        lessonId: true,
-        studentId: true,
-        videoTimestamp: true,
-        content: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+  async getLessonNotes(courseId: string, lessonId: string, studentId: string) {
+    const [, , notes] = await Promise.all([
+      this.ensureStudentEnrolled(courseId, studentId),
+      this.assertLessonInCourse(courseId, lessonId),
+      this.prisma.lessonNote.findMany({
+        where: {
+          lessonId,
+          studentId,
+        },
+        orderBy: [
+          { videoTimestamp: 'asc' },
+          { createdAt: 'asc' },
+        ],
+        select: {
+          id: true,
+          lessonId: true,
+          studentId: true,
+          videoTimestamp: true,
+          content: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+    ]);
+
+    return notes;
   }
 
   /**
@@ -3685,19 +3927,15 @@ export class CourseService {
     studentId: string,
     dto: { content: string; videoTimestamp?: number | null },
   ) {
-    const lesson = await this.prisma.lesson.findUnique({
-      where: { id: lessonId },
-      select: { id: true, chapter: { select: { courseId: true } } },
-    });
-
-    if (!lesson || lesson.chapter?.courseId !== courseId) {
-      throw new NotFoundException('Bài học không tồn tại trong khóa học này.');
-    }
-
     const trimmedContent = (dto.content || '').trim();
     if (!trimmedContent) {
       throw new BadRequestException('Nội dung ghi chú không được để trống.');
     }
+
+    await Promise.all([
+      this.ensureStudentEnrolled(courseId, studentId),
+      this.assertLessonInCourse(courseId, lessonId),
+    ]);
 
     return this.prisma.lessonNote.create({
       data: {
@@ -3796,25 +4034,27 @@ export class CourseService {
     if (!UUID_REGEX.test(courseId) || !UUID_REGEX.test(assessmentId)) {
       throw new BadRequestException('Mã ID không hợp lệ.');
     }
-    await this.ensureStudentEnrolled(courseId, studentId);
-
-    const assessment = await this.prisma.assessment.findFirst({
-      where: { id: assessmentId, courseId },
-      select: { id: true, lessonId: true, startDate: true, dueDate: true, assignSettings: true },
-    });
+    const [, assessment] = await Promise.all([
+      this.ensureStudentEnrolled(courseId, studentId),
+      this.prisma.assessment.findFirst({
+        where: { id: assessmentId, courseId },
+        select: {
+          id: true,
+          lessonId: true,
+          startDate: true,
+          dueDate: true,
+          assignSettings: true,
+        },
+      }),
+    ]);
     if (!assessment) {
       throw new NotFoundException('Đề thi hoặc bài kiểm tra không tồn tại.');
     }
 
-    const assignSettings = this.parseAssignSettings(assessment.assignSettings);
-    if (
-      assignSettings?.targetType === 'CUSTOM' &&
-      !assignSettings.selectedStudentIds.includes(studentId)
-    ) {
-      throw new ForbiddenException(
-        'Bạn không nằm trong danh sách học sinh được giao bài kiểm tra này.',
-      );
-    }
+    await this.assertStudentCanAccessAssessment({
+      assessment,
+      studentId,
+    });
     this.validateAssessmentSchedule(assessment.startDate, assessment.dueDate, 30_000);
 
     const prerequisiteBlocker = await this.resolveAssessmentPrerequisiteBlocker(
@@ -3838,20 +4078,15 @@ export class CourseService {
     if (!UUID_REGEX.test(courseId) || !UUID_REGEX.test(lessonId)) {
       throw new BadRequestException('Mã ID không hợp lệ.');
     }
-    await this.ensureStudentEnrolled(courseId, studentId);
 
-    const lesson = await this.prisma.lesson.findFirst({
-      where: { id: lessonId, chapter: { courseId } },
-      select: { id: true },
-    });
-    if (!lesson) {
-      throw new NotFoundException('Bài học không tồn tại trong khóa học này.');
-    }
-
-    const existing = await this.prisma.lessonBookmark.findUnique({
-      where: { studentId_lessonId: { studentId, lessonId } },
-      select: { id: true },
-    });
+    const [, , existing] = await Promise.all([
+      this.ensureStudentEnrolled(courseId, studentId),
+      this.assertLessonInCourse(courseId, lessonId),
+      this.prisma.lessonBookmark.findUnique({
+        where: { studentId_lessonId: { studentId, lessonId } },
+        select: { id: true },
+      }),
+    ]);
 
     if (existing) {
       await this.prisma.lessonBookmark.delete({ where: { id: existing.id } });
@@ -4148,8 +4383,13 @@ export class CourseService {
       return true;
     });
 
+    const now = new Date();
+    const visibleAssessments = applicableAssessments.filter((a) => {
+      const settings = this.parseAssignSettings(a.assignSettings);
+      return this.resolveCanShowScore(settings, a.dueDate, now);
+    });
     const totalAssessments = applicableAssessments.length;
-    const completedScores = applicableAssessments
+    const completedScores = visibleAssessments
       .map((a) => bestScoreByAssessment.get(a.id))
       .filter((score): score is number => typeof score === 'number');
     const completedAssessments = completedScores.length;
@@ -4748,8 +4988,8 @@ export class CourseService {
 
   async getCourseReviews(courseId: string, studentId?: string | null) {
     const [course, reviewAgg, myReviewRow, reviews] = await Promise.all([
-      this.prisma.course.findUnique({
-        where: { id: courseId },
+      this.prisma.course.findFirst({
+        where: { id: courseId, status: 'ACTIVE' },
         select: { id: true },
       }),
       this.prisma.courseReview.aggregate({
@@ -4917,9 +5157,9 @@ export class CourseService {
 
     const accessClause: Prisma.QuestionBankItemWhereInput =
       courseId && courseId !== 'ALL'
-        ? enrolledIds.includes(courseId)
+        ? UUID_REGEX.test(courseId) && enrolledIds.includes(courseId)
           ? { courseId }
-          : { id: '__none__' }
+          : { id: { in: [] } }
         : {
             OR: [
               ...(enrolledIds.length > 0 ? [{ courseId: { in: enrolledIds } }] : []),
@@ -5292,16 +5532,18 @@ export class CourseService {
       throw new NotFoundException('Không tìm thấy tài liệu đính kèm trong khóa học.');
     }
 
-    if (!/^https?:\/\//i.test(attachment.fileUrl)) {
-      throw new BadRequestException('Tệp đính kèm không phải URL HTTP/HTTPS hợp lệ.');
-    }
+    await assertSafeAttachmentFetchUrl(attachment.fileUrl);
 
-    const fetchTargetUrl =
-      this.cloudinaryService.resolveSignedDownloadUrl(attachment.fileUrl) ?? attachment.fileUrl;
+    const signedUrl = this.cloudinaryService.resolveSignedDownloadUrl(attachment.fileUrl);
+    const fetchTargetUrl = signedUrl ?? attachment.fileUrl;
+    if (signedUrl && signedUrl !== attachment.fileUrl) {
+      await assertSafeAttachmentFetchUrl(signedUrl);
+    }
 
     let upstreamRes: Awaited<ReturnType<typeof fetch>>;
     try {
       upstreamRes = await fetch(fetchTargetUrl, {
+        redirect: 'error',
         signal: AbortSignal.timeout(20_000),
       });
     } catch {
@@ -5314,7 +5556,18 @@ export class CourseService {
       );
     }
 
+    const contentLengthHeader = upstreamRes.headers.get('content-length');
+    if (contentLengthHeader) {
+      const parsedLen = Number(contentLengthHeader);
+      if (Number.isFinite(parsedLen) && parsedLen > MAX_PROXY_ATTACHMENT_BYTES) {
+        throw new BadRequestException('Tệp đính kèm vượt quá kích thước cho phép (tối đa 35MB).');
+      }
+    }
+
     const rawBuffer = Buffer.from(await upstreamRes.arrayBuffer());
+    if (rawBuffer.byteLength > MAX_PROXY_ATTACHMENT_BYTES) {
+      throw new BadRequestException('Tệp đính kèm vượt quá kích thước cho phép (tối đa 35MB).');
+    }
     const { contentType, extension } = this.resolveAttachmentMimeType(
       attachment.fileType,
       attachment.fileUrl,

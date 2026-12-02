@@ -15,6 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -108,6 +109,7 @@ export class AdminController {
     return this.adminService.createCourse(body, actor);
   }
 
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post('courses/upload-thumbnail')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
@@ -126,7 +128,9 @@ export class AdminController {
   async uploadCourseThumbnail(
     @UploadedFile() file: UploadedFileDto,
   ): Promise<{ url: string }> {
-    const url = await this.cloudinaryService.uploadImage(file, 'courses');
+    const url = await this.cloudinaryService.uploadImage(file, 'courses', {
+      allowPdf: false,
+    });
     return { url };
   }
 

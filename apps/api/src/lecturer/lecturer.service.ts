@@ -15,6 +15,7 @@ import {
 } from '../generated/prisma/enums.js';
 import { LESSON_ATTACHMENTS_QUERY } from '../common/lesson-attachment.constants.js';
 import { NotificationService } from '../notification/notification.service.js';
+import { assertValidPublicHttpUrl } from '../common/url-security.util.js';
 import {
   formatTeacherEvaluationsPlainText,
   parseTeacherEvaluations,
@@ -805,6 +806,10 @@ export class LecturerService {
     for (const raw of items) {
       const fileUrl = (raw.fileUrl ?? raw.url ?? '').trim();
       if (!fileUrl || seenUrls.has(fileUrl)) continue;
+      assertValidPublicHttpUrl(fileUrl, {
+        requireHttps: false,
+        fieldName: 'Đường dẫn tài liệu đính kèm',
+      });
       seenUrls.add(fileUrl);
 
       const title = (raw.title?.trim() || 'Tài liệu học tập').slice(0, 255);
@@ -1283,6 +1288,10 @@ export class LecturerService {
 
     if (!student) {
       throw new NotFoundException('Không tìm thấy thông tin học sinh.');
+    }
+
+    if (!enrollment) {
+      throw new ForbiddenException('Học sinh này chưa ghi danh vào khóa học.');
     }
 
     let totalLessons = 0;
@@ -2850,6 +2859,21 @@ export class LecturerService {
     };
   }
 
+  private async assertLessonBelongsToCourse(
+    lessonId: string,
+    courseId: string,
+  ): Promise<void> {
+    const lesson = await this.prisma.lesson.findFirst({
+      where: { id: lessonId, chapter: { courseId } },
+      select: { id: true },
+    });
+    if (!lesson) {
+      throw new BadRequestException(
+        'Bài học được chọn không thuộc khóa học của bài kiểm tra này.',
+      );
+    }
+  }
+
   async createAssessment(
     userId: string,
     data: CreateAssessmentDto,
@@ -2880,6 +2904,10 @@ export class LecturerService {
           'Bạn không có quyền tạo bài tập cho khóa học này.',
         );
       }
+    }
+
+    if (data.lessonId) {
+      await this.assertLessonBelongsToCourse(data.lessonId, targetCourseId);
     }
 
     const created = await this.prisma.assessment.create({
@@ -2965,6 +2993,13 @@ export class LecturerService {
           'Bạn không có quyền chuyển bài sang khóa học này.',
         );
       }
+    }
+
+    const nextCourseId = data.courseId ?? existing.courseId;
+    const nextLessonId =
+      data.lessonId !== undefined ? data.lessonId || null : existing.lessonId;
+    if (nextLessonId) {
+      await this.assertLessonBelongsToCourse(nextLessonId, nextCourseId);
     }
 
     const hasSubmissions = existing._count.submissions > 0;

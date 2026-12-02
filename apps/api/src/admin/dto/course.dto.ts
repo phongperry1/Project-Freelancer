@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
+  IsBoolean,
   IsEnum,
   IsNotEmpty,
   IsNumber,
@@ -71,6 +72,14 @@ export class CreateCourseDto {
   status?: 'ACTIVE' | 'HIDDEN';
 
   @ApiPropertyOptional({
+    description: 'Khóa học có yêu cầu mã kích hoạt (Key) hay mở miễn phí',
+    default: true,
+  })
+  @IsBoolean({ message: 'Trường requiresKey phải là giá trị boolean.' })
+  @IsOptional()
+  requiresKey?: boolean;
+
+  @ApiPropertyOptional({
     description: 'Danh sách tiêu đề các chương khởi tạo ban đầu',
     type: [String],
   })
@@ -124,6 +133,13 @@ export class UpdateCourseDto {
   })
   @IsOptional()
   status?: 'ACTIVE' | 'HIDDEN';
+
+  @ApiPropertyOptional({
+    description: 'Khóa học có yêu cầu mã kích hoạt (Key) hay mở miễn phí',
+  })
+  @IsBoolean({ message: 'Trường requiresKey phải là giá trị boolean.' })
+  @IsOptional()
+  requiresKey?: boolean;
 
   @ApiPropertyOptional({
     description: 'Lý do thay đổi trạng thái hoặc chỉnh sửa khóa học (lưu nhật ký)',

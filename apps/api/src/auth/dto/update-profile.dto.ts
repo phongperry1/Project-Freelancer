@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsDateString, IsOptional, IsString, IsUrl, MaxLength, ValidateIf } from 'class-validator';
 
 export class UpdateProfileDto {
   @ApiProperty({
@@ -28,7 +28,8 @@ export class UpdateProfileDto {
     required: false,
   })
   @IsOptional()
-  @IsString({ message: 'Ngày sinh phải là chuỗi ký tự.' })
+  @ValidateIf((_, value) => value !== '' && value !== null && value !== undefined)
+  @IsDateString({}, { message: 'Ngày sinh phải đúng định dạng ngày hợp lệ (YYYY-MM-DD).' })
   dateOfBirth?: string;
 
   @ApiProperty({
@@ -37,7 +38,12 @@ export class UpdateProfileDto {
     required: false,
   })
   @IsOptional()
-  @IsString({ message: 'Ảnh đại diện phải là đường dẫn chuỗi ký tự.' })
+  @ValidateIf((_, value) => value !== '' && value !== null && value !== undefined)
+  @IsUrl(
+    { protocols: ['https', 'http'], require_protocol: true },
+    { message: 'Ảnh đại diện phải là đường dẫn HTTP/HTTPS hợp lệ.' },
+  )
+  @MaxLength(500, { message: 'Đường dẫn ảnh đại diện tối đa 500 ký tự.' })
   avatarUrl?: string;
 }
 
