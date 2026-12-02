@@ -8,7 +8,7 @@
   padding: 28px 36px 48px 36px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
   max-width: 1600px;
   margin: 0 auto;
   width: 100%;
@@ -26,19 +26,6 @@
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-.tku-spin {
-  animation: tkuSpin 1s linear infinite;
-}
-
-@keyframes tkuSpin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
   }
 }
 
@@ -110,137 +97,26 @@
   font-weight: 500;
 }
 
-.tku-assignments-banner__action {
-  position: relative;
-  z-index: 1;
-  flex-shrink: 0;
-}
-
-.tku-btn-create-assignment {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 11px 20px;
-  border-radius: 10px;
-  background-color: #ffffff;
-  color: #1d68f2;
-  font-size: 13.5px;
-  font-weight: 700;
-  border: none;
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-}
-
-.tku-btn-create-assignment:hover:not(:disabled) {
-  background-color: #f8fafc;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
-}
-
-.tku-btn-create-assignment:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-}
-
-/* 3. Stats Grid - Matches .tku-assignments-stats-grid */
-.tku-assignments-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 20px;
-}
-
-.tku-assignments-stat-card {
+/* 3. Filter Bar - Synchronized Unified Filter Card */
+.tku-discussions-filter-card {
   background-color: #ffffff;
   border: 1px solid #eef2f6;
-  border-radius: 14px;
-  padding: 20px 22px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
+  border-radius: 16px;
+  padding: 14px 18px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.tku-assignments-stat-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.05);
-}
-
-.tku-assignments-stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.tku-assignments-stat-icon--blue {
-  background-color: #eff6ff;
-  color: #1d68f2;
-}
-
-.tku-assignments-stat-icon--amber {
-  background-color: #fffbeb;
-  color: #f59e0b;
-}
-
-.tku-assignments-stat-icon--emerald {
-  background-color: #ecfdf5;
-  color: #10b981;
-}
-
-.tku-assignments-stat-icon--purple {
-  background-color: #f5f3ff;
-  color: #8b5cf6;
-}
-
-.tku-assignments-stat-info {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.tku-assignments-stat-label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #64748b;
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-}
-
-.tku-assignments-stat-value {
-  font-size: 24px;
-  font-weight: 800;
-  color: #0f172a;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-}
-
-.tku-stat-value--amber {
-  color: #d97706;
-}
-
-.tku-stat-value--emerald {
-  color: #059669;
-}
-
-/* 4. Filter Bar - Matches .tku-assignments-filter-bar */
 .tku-discussions-filter-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .tku-discussions-search-wrap {
   position: relative;
-  flex: 1;
-  min-width: 280px;
+  flex: 1.4;
+  min-width: 260px;
 }
 
 .tku-discussions-search-icon {
@@ -264,8 +140,12 @@
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont,
     'Segoe UI', Roboto, sans-serif;
   outline: none;
-  transition: all 0.2s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
   box-sizing: border-box;
+}
+
+.tku-discussions-search-input:hover {
+  border-color: #cbd5e1;
 }
 
 .tku-discussions-search-input:focus {
@@ -290,7 +170,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: 6px;
   transition: all 0.15s ease;
 }
 
@@ -305,6 +185,11 @@
   min-width: 210px;
 }
 
+.tku-discussions-custom-select--course {
+  max-width: 340px;
+  flex: 1;
+}
+
 .tku-discussions-custom-select .tku-custom-select-trigger {
   width: 100%;
   height: 42px;
@@ -314,13 +199,13 @@
   font-size: 13.5px;
   font-weight: 500;
   color: #334155;
-  transition: all 0.2s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
   box-shadow: none;
 }
 
 .tku-discussions-custom-select .tku-custom-select-trigger:hover {
   background-color: #ffffff;
-  border-color: #94a3b8;
+  border-color: #cbd5e1;
 }
 
 .tku-discussions-custom-select .tku-custom-select-trigger.is-open {
@@ -336,16 +221,9 @@
   font-weight: 600;
 }
 
-.tku-discussions-custom-select .tku-custom-select__label {
-  max-width: none;
-  overflow: visible;
-  white-space: normal;
-  text-overflow: clip;
-}
-
 .tku-discussions-custom-select .tku-custom-select-dropdown {
   min-width: 100%;
-  max-width: min(520px, calc(100vw - 32px));
+  max-width: min(540px, calc(100vw - 32px));
   border-radius: 12px;
   box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.06);
 }
@@ -353,20 +231,25 @@
 
 .tku-discussions-reset-btn {
   height: 42px;
-  padding: 0 16px;
+  padding: 0 15px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: #64748b;
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont,
     'Segoe UI', Roboto, sans-serif;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.2s ease;
+}
+
+.tku-discussions-reset-btn--empty {
+  margin-top: 8px;
 }
 
 .tku-discussions-reset-btn:hover {
@@ -385,26 +268,26 @@
 .tku-discussions-cards {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 /* 6. Discussion Question Card */
 .tku-discussion-card {
   background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border: 1px solid #eef2f6;
+  border-radius: 16px;
   padding: 20px 24px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   position: relative;
 }
 
 .tku-discussion-card:hover {
   border-color: #cbd5e1;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
 }
 
 .tku-discussion-card.is-target-highlighted {
@@ -443,8 +326,10 @@
 
 .tku-discussion-author {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
+  flex: 1;
+  min-width: 0;
 }
 
 .tku-discussion-avatar {
@@ -475,13 +360,16 @@
 .tku-discussion-author-meta {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
 }
 
 .tku-discussion-author-name-row {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .tku-discussion-author-name {
@@ -494,12 +382,13 @@
 .tku-pill-role-student {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 2px 9px;
   background-color: #eff6ff;
+  border: 1px solid #dbeafe;
   color: #1d68f2;
   font-size: 11px;
   font-weight: 700;
-  border-radius: 6px;
+  border-radius: 999px;
   letter-spacing: 0.2px;
 }
 
@@ -510,6 +399,7 @@
   font-size: 12.5px;
   color: #64748b;
   flex-wrap: wrap;
+  line-height: 1.45;
 }
 
 .tku-discussion-time {
@@ -517,32 +407,38 @@
   align-items: center;
   gap: 4px;
   color: #64748b;
-}
-
-.tku-discussion-sep {
-  color: #cbd5e1;
-  user-select: none;
+  white-space: nowrap;
 }
 
 .tku-discussion-course {
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: #2563eb;
+  align-items: flex-start;
+  gap: 5px;
+  background-color: #f0f7ff;
+  border: 1px solid #dbeafe;
+  color: #1e40af;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
   font-weight: 600;
-  max-width: 220px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.tku-discussion-course__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #1d68f2;
 }
 
 .tku-discussion-lesson {
   color: #475569;
-  font-weight: 500;
-  max-width: 240px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: normal;
+  word-break: break-word;
 }
 
 /* Header Badges & Actions (Right) */
@@ -551,19 +447,21 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .tku-pill-timestamp {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
-  border-radius: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
   background-color: #f5f3ff;
   border: 1px solid #ddd6fe;
   color: #7c3aed;
   font-size: 11.5px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .tku-pill-status {
@@ -571,9 +469,10 @@
   align-items: center;
   gap: 5px;
   padding: 5px 12px;
-  border-radius: 8px;
+  border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .tku-pill-status--unanswered {
@@ -586,27 +485,6 @@
   background-color: #ecfdf5;
   border: 1px solid #a7f3d0;
   color: #047857;
-}
-
-.tku-btn-context-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 13px;
-  border-radius: 8px;
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
-  color: #475569;
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: all 0.15s ease;
-}
-
-.tku-btn-context-link:hover {
-  background-color: #eff6ff;
-  color: #1d68f2;
-  border-color: #bfdbfe;
 }
 
 /* Question Body - Synchronized with Student Side (Clean text, no grey quote box) */
@@ -627,27 +505,28 @@
   white-space: pre-wrap;
 }
 
-/* Card Actions - Synchronized with Student Side (Image 3) */
+/* Card Actions */
 .tku-discussion-card-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding-top: 8px;
+  gap: 12px;
+  padding-top: 10px;
   border-top: 1px solid #f1f5f9;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .tku-discussion-action-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  border-radius: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
   font-size: 13px;
   font-weight: 600;
   color: #64748b;
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   cursor: pointer;
   transition: all 0.15s ease;
   font-family: inherit;
@@ -659,13 +538,29 @@
 }
 
 .tku-discussion-action-btn--reply {
-  color: #2563eb;
+  background-color: #eff6ff;
+  border-color: #dbeafe;
+  color: #1d68f2;
 }
 
 .tku-discussion-action-btn--reply:hover,
 .tku-discussion-action-btn--reply.is-active {
-  background-color: #eff6ff;
-  color: #1d4ed8;
+  background-color: #1d68f2;
+  border-color: #1d68f2;
+  color: #ffffff;
+}
+
+.tku-discussion-action-btn--toggle {
+  background-color: #f8fafc;
+  border-color: #e2e8f0;
+  color: #475569;
+}
+
+.tku-discussion-action-btn--toggle:hover,
+.tku-discussion-action-btn--toggle.is-expanded {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
 }
 
 /* 7. Replies Section */
@@ -673,8 +568,16 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-top: 6px;
-  margin-bottom: 8px;
+  margin-top: 4px;
+  margin-bottom: 4px;
+  animation: tkuComposerFadeIn 0.16s ease;
+}
+
+.tku-discussion-replies-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .tku-discussion-replies-heading {
@@ -685,6 +588,28 @@
   font-weight: 700;
   color: #475569;
   padding: 2px 0;
+}
+
+.tku-discussion-collapse-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.tku-discussion-collapse-link:hover {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #cbd5e1;
 }
 
 .tku-discussion-replies-list {
@@ -716,19 +641,6 @@
   background-color: #fffdf5;
   border-color: #fef08a;
   box-shadow: 0 2px 8px rgba(245, 158, 11, 0.08);
-}
-
-.tku-discussion-solution-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background-color: #fef9c3;
-  color: #854d0e;
-  font-size: 11px;
-  font-weight: 700;
-  width: fit-content;
 }
 
 .tku-discussion-reply-header {
@@ -880,10 +792,10 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: tkuFadeIn 0.2s ease;
+  animation: tkuComposerFadeIn 0.2s ease;
 }
 
-@keyframes tkuFadeIn {
+@keyframes tkuComposerFadeIn {
   from {
     opacity: 0;
     transform: translateY(-4px);
@@ -1118,12 +1030,6 @@
 }
 
 /* 10. Responsive Design */
-@media (max-width: 1200px) {
-  .tku-assignments-stats-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
 @media (max-width: 768px) {
   .tku-discussions-page {
     padding: 20px 16px 36px 16px;
@@ -1134,11 +1040,6 @@
     flex-direction: column;
     align-items: flex-start;
     padding: 22px 20px;
-  }
-
-  .tku-assignments-stats-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
   }
 
   .tku-discussions-filter-bar {

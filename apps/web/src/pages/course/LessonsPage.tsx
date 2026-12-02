@@ -14,7 +14,6 @@ import {
   List,
   ChevronDown,
   ArrowRight,
-  LogIn,
   AlertCircle,
   RefreshCw,
   GraduationCap,
@@ -38,7 +37,7 @@ import {
 import './coursesPage.css';
 import './lessonsPage.css';
 
-type StatusTab = 'all' | 'in_progress' | 'completed' | 'not_started' | 'bookmarked';
+type StatusTab = 'all' | 'in_progress' | 'completed' | 'not_started' | 'bookmarked' | 'preview';
 
 const PAGE_SIZE = 24;
 
@@ -55,6 +54,19 @@ const FORMAT_OPTIONS: CustomSelectOption[] = [
   { value: 'all', label: 'Tất cả hình thức' },
   { value: 'video', label: 'Video bài giảng' },
   { value: 'doc', label: 'Lý thuyết chuyên đề' },
+];
+
+const ENROLLED_STATUS_TABS: ReadonlyArray<{
+  id: StatusTab;
+  label: string;
+  icon?: React.ReactNode;
+}> = [
+  { id: 'all', label: 'Tất cả bài giảng' },
+  { id: 'in_progress', label: 'Đang học' },
+  { id: 'completed', label: 'Đã hoàn thành' },
+  { id: 'not_started', label: 'Chưa học' },
+  { id: 'bookmarked', label: 'Đã lưu', icon: <Bookmark size={13} /> },
+  { id: 'preview', label: 'Học thử khóa khác', icon: <Play size={12} fill="currentColor" /> },
 ];
 
 export const LessonsPage: React.FC = () => {
@@ -101,7 +113,7 @@ export const LessonsPage: React.FC = () => {
   }, []);
 
   // Reset pagination khi bộ lọc thay đổi
-  const [prevFilterKey, setPrevFilterKey] = useState<string>('');
+  const [prevFilterKey, setPrevFilterKey] = useState<string>('all||all|all|all');
   const currentFilterKey = `${statusTab}|${searchQuery}|${selectedCourseId}|${selectedGrade}|${selectedFormat}`;
   if (currentFilterKey !== prevFilterKey) {
     setPrevFilterKey(currentFilterKey);
@@ -160,10 +172,15 @@ export const LessonsPage: React.FC = () => {
             if (res.status === 'fulfilled') {
               const detail = res.value;
               const c = rawCourses[i];
+              const isCourseEnrolled = Boolean(isAuthenticated && c.isEnrolled);
               for (const ch of detail.chapters || []) {
                 for (const les of ch.lessons || []) {
-                  totalCount++;
-                  notStartedCount++;
+                  const isPreviewLesson = Boolean(les.isPreview);
+                  if (!isCourseEnrolled && !isPreviewLesson) continue;
+                  if (isCourseEnrolled || (!isAuthenticated && isPreviewLesson)) {
+                    totalCount++;
+                    notStartedCount++;
+                  }
                   flattened.push({
                     id: les.id,
                     title: les.title,
@@ -175,9 +192,10 @@ export const LessonsPage: React.FC = () => {
                     courseTitle: c.title,
                     courseGrade: c.grade,
                     teacher: c.teacher,
-                    hasVideo: true,
+                    hasVideo: Boolean(les.hasVideo),
+                    isPreview: isPreviewLesson,
                     hasContent: false,
-                    isEnrolled: Boolean(isAuthenticated && c.isEnrolled),
+                    isEnrolled: isCourseEnrolled,
                     isCompleted: false,
                     progressPercent: 0,
                     lastPosition: 0,
@@ -220,13 +238,13 @@ export const LessonsPage: React.FC = () => {
 
   // Danh sách khóa học khả dụng cho dropdown lọc (ưu tiên khóa đã ghi danh lên đầu, kèm toàn bộ khóa đang hiển thị)
   const availableCourses = useMemo(() => {
-    const map = new Map<string, { id: string; title: string }>();
+    const map = new Map<string, { id: string; title: string; grade: string }>();
     for (const ec of enrolledCourses) {
-      map.set(ec.id, { id: ec.id, title: ec.title });
+      map.set(ec.id, { id: ec.id, title: ec.title, grade: ec.grade });
     }
     for (const l of lessons) {
       if (!map.has(l.courseId)) {
-        map.set(l.courseId, { id: l.courseId, title: l.courseTitle });
+        map.set(l.courseId, { id: l.courseId, title: l.courseTitle, grade: l.courseGrade });
       }
     }
     return Array.from(map.values());
@@ -240,83 +258,69 @@ export const LessonsPage: React.FC = () => {
         label: c.title,
       })),
     ],
-    [availableCourses]
+    [availableCourses],
   );
 
-  const handleCourseChange = useCallback((val: string) => {
-    setSelectedCourseId(val);
-  }, []);
+  const handleCourseChange = useCallback(
+    (val: string) => {
+      setSelectedCourseId(val);
+      if (val !== 'all') {
+        const picked = availableCourses.find((c) => c.id === val);
+        if (picked && selectedGrade !== 'all' && picked.grade !== selectedGrade) {
+          setSelectedGrade('all');
+        }
+      }
+    },
+    [availableCourses, selectedGrade],
+  );
 
-  const handleGradeChange = useCallback((val: string) => {
-    setSelectedGrade(val);
-  }, []);
+  const handleGradeChange = useCallback(
+    (val: string) => {
+      setSelectedGrade(val);
+      if (val !== 'all' && selectedCourseId !== 'all') {
+        const currentCourse = availableCourses.find((c) => c.id === selectedCourseId);
+        if (currentCourse && currentCourse.grade !== val) {
+          setSelectedCourseId('all');
+        }
+      }
+    },
+    [availableCourses, selectedCourseId],
+  );
 
   const handleFormatChange = useCallback((val: string) => {
     setSelectedFormat(val as 'all' | 'video' | 'doc');
   }, []);
 
-  // Đếm số lượng theo tab trạng thái
-  const tabCounts = useMemo(() => {
-    let all = 0;
-    let inProgress = 0;
-    let completed = 0;
-    let notStarted = 0;
-    let bookmarked = 0;
+  const hasAnyActiveFilter = Boolean(
+    statusTab !== 'all' ||
+      selectedCourseId !== 'all' ||
+      selectedGrade !== 'all' ||
+      selectedFormat !== 'all' ||
+      searchQuery.trim(),
+  );
 
-    for (const l of lessons) {
-      all++;
-      if (l.isCompleted) {
-        completed++;
-      } else if (l.progressPercent > 0) {
-        inProgress++;
-      } else {
-        notStarted++;
-      }
-      if (l.isBookmarked) {
-        bookmarked++;
-      }
-    }
+  const handleResetFilters = useCallback(() => {
+    setStatusTab('all');
+    setSearchQuery('');
+    setSelectedCourseId('all');
+    setSelectedGrade('all');
+    setSelectedFormat('all');
+  }, []);
 
-    return {
-      all,
-      in_progress: inProgress,
-      completed,
-      not_started: notStarted,
-      bookmarked,
-    };
-  }, [lessons]);
-
-  // Lọc bài giảng theo tất cả điều kiện
-  const filteredLessons = useMemo(() => {
+  // Lọc cơ sở theo khóa học, khối lớp, định dạng và từ khóa để đồng bộ bộ đếm tab
+  const baseFilteredLessons = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
     return lessons.filter((lesson) => {
-      // 1. Tab trạng thái
-      if (statusTab === 'in_progress') {
-        if (lesson.isCompleted || lesson.progressPercent === 0) return false;
-      } else if (statusTab === 'completed') {
-        if (!lesson.isCompleted) return false;
-      } else if (statusTab === 'not_started') {
-        if (lesson.isCompleted || lesson.progressPercent > 0) return false;
-      } else if (statusTab === 'bookmarked') {
-        if (!lesson.isBookmarked) return false;
-      }
-
-      // 2. Khóa học
       if (selectedCourseId !== 'all' && lesson.courseId !== selectedCourseId) {
         return false;
       }
-
-      // 3. Khối lớp
       if (selectedGrade !== 'all' && lesson.courseGrade !== selectedGrade) {
         return false;
       }
-
-      // 4. Định dạng
       if (selectedFormat === 'video' && !lesson.hasVideo) return false;
       if (selectedFormat === 'doc' && lesson.hasVideo) return false;
 
-      // 5. Tìm kiếm theo tên bài, chương, khóa học
       if (q) {
         const matchTitle = lesson.title.toLowerCase().includes(q);
         const matchCourse = lesson.courseTitle.toLowerCase().includes(q);
@@ -326,7 +330,74 @@ export const LessonsPage: React.FC = () => {
 
       return true;
     });
-  }, [lessons, statusTab, selectedCourseId, selectedGrade, selectedFormat, searchQuery]);
+  }, [lessons, selectedCourseId, selectedGrade, selectedFormat, searchQuery]);
+
+  const hasEnrolledCourses = isAuthenticated && enrolledCourses.length > 0;
+
+  // Đếm số lượng theo tab trạng thái (tách bạch bài đã ghi danh vs bài học thử tiêu biểu)
+  const tabCounts = useMemo(() => {
+    let all = 0;
+    let inProgress = 0;
+    let completed = 0;
+    let notStarted = 0;
+    let bookmarked = 0;
+    let preview = 0;
+
+    for (const l of baseFilteredLessons) {
+      all++;
+      if (!l.isEnrolled && l.isPreview) {
+        preview++;
+      }
+      if (!hasEnrolledCourses || l.isEnrolled) {
+        if (l.isCompleted) {
+          completed++;
+        } else if (l.progressPercent > 0) {
+          inProgress++;
+        } else {
+          notStarted++;
+        }
+        if (l.isBookmarked) {
+          bookmarked++;
+        }
+      }
+    }
+
+    return {
+      all,
+      in_progress: inProgress,
+      completed,
+      not_started: notStarted,
+      bookmarked,
+      preview,
+    };
+  }, [baseFilteredLessons, hasEnrolledCourses]);
+
+  // Lọc bài giảng theo tab trạng thái đang chọn
+  const filteredLessons = useMemo(() => {
+    if (statusTab === 'all') return baseFilteredLessons;
+
+    return baseFilteredLessons.filter((lesson) => {
+      if (statusTab === 'preview') {
+        return !lesson.isEnrolled && Boolean(lesson.isPreview);
+      }
+      if (hasEnrolledCourses && !lesson.isEnrolled) {
+        return false;
+      }
+      if (statusTab === 'in_progress') {
+        return !lesson.isCompleted && lesson.progressPercent > 0;
+      }
+      if (statusTab === 'completed') {
+        return lesson.isCompleted;
+      }
+      if (statusTab === 'not_started') {
+        return !lesson.isCompleted && lesson.progressPercent === 0;
+      }
+      if (statusTab === 'bookmarked') {
+        return Boolean(lesson.isBookmarked);
+      }
+      return true;
+    });
+  }, [baseFilteredLessons, statusTab, hasEnrolledCourses]);
 
   // Danh sách hiển thị giới hạn theo trang để tối ưu DOM
   const displayedLessons = useMemo(() => {
@@ -380,7 +451,13 @@ export const LessonsPage: React.FC = () => {
                   </div>
                   <div className="tku-hub-glass-card__content">
                     <span className="tku-hub-glass-card__num">{stats.totalLessons}</span>
-                    <span className="tku-hub-glass-card__lbl">Bài giảng tiếp cận</span>
+                    <span className="tku-hub-glass-card__lbl">
+                      {hasEnrolledCourses
+                        ? 'Bài giảng khóa đã học'
+                        : isAuthenticated
+                          ? 'Bài giảng đã tham gia'
+                          : 'Bài giảng tiêu biểu'}
+                    </span>
                   </div>
                 </div>
 
@@ -480,30 +557,8 @@ export const LessonsPage: React.FC = () => {
             </section>
           )}
 
-          {/* Banner nhắc nhở đăng nhập nếu chưa đăng nhập */}
-          {!isAuthenticated && (
-            <div className="tku-lessons-prompt-banner">
-              <div className="tku-lessons-prompt-banner__left">
-                <div className="tku-lessons-prompt-banner__icon">
-                  <LogIn size={24} />
-                </div>
-                <div className="tku-lessons-prompt-banner__content">
-                  <h4>Đăng nhập để theo dõi bài giảng của bạn</h4>
-                  <p>
-                    Lưu tiến độ bài học, ghi nhận thời gian xem video và tiếp tục bài giảng bất cứ lúc nào trên mọi thiết bị.
-                  </p>
-                </div>
-              </div>
-              <div className="tku-lessons-prompt-banner__action">
-                <Link to="/login?redirect=/lessons" className="tku-btn tku-btn--primary">
-                  Đăng nhập tài khoản
-                </Link>
-              </div>
-            </div>
-          )}
-
           {/* Banner gợi ý khóa học nếu đã đăng nhập nhưng chưa có bài giảng nào */}
-          {isAuthenticated && stats.totalLessons === 0 && !isLoading && (
+          {isAuthenticated && !hasEnrolledCourses && !isLoading && (
             <div className="tku-lessons-prompt-banner">
               <div className="tku-lessons-prompt-banner__left">
                 <div className="tku-lessons-prompt-banner__icon">
@@ -512,7 +567,7 @@ export const LessonsPage: React.FC = () => {
                 <div className="tku-lessons-prompt-banner__content">
                   <h4>Bạn chưa tham gia khóa học nào</h4>
                   <p>
-                    Hãy khám phá các khóa học Hóa học Lớp 10, 11, 12 và Luyện thi THPT để bắt đầu học tập và theo dõi bài giảng.
+                    Hiện đang hiển thị <strong>các bài học thử tiêu biểu</strong> đại diện cho từng khóa học. Hãy tham gia và kích hoạt mã Key để xem đầy đủ chi tiết toàn bộ bài giảng trong khóa!
                   </p>
                 </div>
               </div>
@@ -530,71 +585,48 @@ export const LessonsPage: React.FC = () => {
             {/* Hàng 1: Tabs trạng thái & Ô tìm kiếm */}
             <div className="tku-lessons-toolbar__top">
               <div className="tku-lessons-status-tabs" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={statusTab === 'all'}
-                  className={`tku-lessons-tab-btn ${statusTab === 'all' ? 'is-active' : ''}`}
-                  onClick={() => setStatusTab('all')}
-                >
-                  <span>Tất cả bài giảng</span>
-                  <span className="tku-lessons-tab-count">{tabCounts.all}</span>
-                </button>
+                {hasEnrolledCourses ? (
+                  <>
+                    {ENROLLED_STATUS_TABS.map((tab) => {
+                      if (tab.id === 'preview' && tabCounts.preview === 0) return null;
+                      const isActive = statusTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          className={`tku-lessons-tab-btn ${isActive ? 'is-active' : ''}`}
+                          onClick={() => setStatusTab(tab.id)}
+                        >
+                          {tab.icon}
+                          <span>{tab.label}</span>
+                          <span className="tku-lessons-tab-count">{tabCounts[tab.id]}</span>
+                        </button>
+                      );
+                    })}
 
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={statusTab === 'in_progress'}
-                  className={`tku-lessons-tab-btn ${statusTab === 'in_progress' ? 'is-active' : ''}`}
-                  onClick={() => setStatusTab('in_progress')}
-                >
-                  <span>Đang học</span>
-                  <span className="tku-lessons-tab-count">{tabCounts.in_progress}</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={statusTab === 'completed'}
-                  className={`tku-lessons-tab-btn ${statusTab === 'completed' ? 'is-active' : ''}`}
-                  onClick={() => setStatusTab('completed')}
-                >
-                  <span>Đã hoàn thành</span>
-                  <span className="tku-lessons-tab-count">{tabCounts.completed}</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={statusTab === 'not_started'}
-                  className={`tku-lessons-tab-btn ${statusTab === 'not_started' ? 'is-active' : ''}`}
-                  onClick={() => setStatusTab('not_started')}
-                >
-                  <span>Chưa học</span>
-                  <span className="tku-lessons-tab-count">{tabCounts.not_started}</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={statusTab === 'bookmarked'}
-                  className={`tku-lessons-tab-btn ${statusTab === 'bookmarked' ? 'is-active' : ''}`}
-                  onClick={() => setStatusTab('bookmarked')}
-                >
-                  <Bookmark size={13} style={{ marginRight: 4 }} />
-                  <span>Đã lưu</span>
-                  <span className="tku-lessons-tab-count">{tabCounts.bookmarked}</span>
-                </button>
-
-                {isAuthenticated && (
-                  <Link
-                    to="/wrong-questions"
-                    className="tku-lessons-tab-btn tku-lessons-tab-btn--wrong"
-                    title="Ôn tập kho câu hỏi bạn từng làm sai"
+                    <Link
+                      to="/wrong-questions"
+                      className="tku-lessons-tab-btn tku-lessons-tab-btn--wrong"
+                      title="Ôn tập kho câu hỏi bạn từng làm sai"
+                    >
+                      <RotateCcw size={13} />
+                      <span>Kho câu sai</span>
+                    </Link>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={true}
+                    className="tku-lessons-tab-btn is-active"
+                    onClick={() => setStatusTab('all')}
                   >
-                    <RotateCcw size={13} />
-                    <span>Kho câu sai</span>
-                  </Link>
+                    <Play size={12} fill="currentColor" />
+                    <span>Bài giảng tiêu biểu (Học thử)</span>
+                    <span className="tku-lessons-tab-count">{tabCounts.all}</span>
+                  </button>
                 )}
               </div>
 
@@ -747,10 +779,12 @@ export const LessonsPage: React.FC = () => {
                 <EmptyState
                   title="Không tìm thấy bài giảng phù hợp"
                   description={
-                    searchQuery || selectedCourseId !== 'all' || selectedGrade !== 'all' || selectedFormat !== 'all' || statusTab !== 'all'
+                    hasAnyActiveFilter
                       ? 'Không có bài giảng nào khớp với các tiêu chí tìm kiếm hoặc bộ lọc hiện tại của bạn.'
                       : 'Hiện chưa có bài giảng nào sẵn sàng trong hệ thống.'
                   }
+                  actionText={hasAnyActiveFilter ? 'Đặt lại bộ lọc' : undefined}
+                  onAction={hasAnyActiveFilter ? handleResetFilters : undefined}
                 />
               )}
             </>

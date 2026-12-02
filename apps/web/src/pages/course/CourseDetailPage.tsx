@@ -31,6 +31,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { CoursePreviewModal } from '../../components/common/CoursePreviewModal';
 import { EmptyState } from '../../components/common/EmptyState';
 import { TeacherEvaluationFeed } from '../../components/common/TeacherEvaluationFeed';
 import { useAuth } from '../../context/useAuth';
@@ -41,6 +42,12 @@ import {
   type PublicCourseDetailResponse,
   type TeacherEvaluationItem,
 } from '../../services/course.service';
+import { formatDateParts } from '../../utils/dateFormat';
+import {
+  formatChapterDisplayTitle,
+  formatLessonDisplayTitle,
+} from '../../utils/courseDisplay';
+import { getInitials } from '../../utils/userDisplay';
 
 import './courseDetail.css';
 
@@ -103,9 +110,9 @@ function getCourseDefaultSubtitle(
   }
 }
 
-const clearActivateQueryParam = (): void => {
+const clearQueryParam = (param: string): void => {
   const cleanParams = new URLSearchParams(window.location.search);
-  cleanParams.delete('activate');
+  cleanParams.delete(param);
   const cleanQuery = cleanParams.toString() ? `?${cleanParams.toString()}` : '';
   window.history.replaceState({}, '', `${window.location.pathname}${cleanQuery}`);
 };
@@ -184,26 +191,62 @@ const ChapterAccordionItem: React.FC<ChapterAccordionItemProps> = React.memo(
 interface ChapterSummaryItemProps {
   chapter: PublicCourseDetailResponse['chapters'][number];
   index: number;
+  previewLesson?: PublicCourseDetailResponse['previewLesson'];
+  onOpenPreview?: () => void;
 }
 
 const ChapterSummaryItem: React.FC<ChapterSummaryItemProps> = React.memo(
-  ({ chapter, index }) => (
-    <div className="tku-cd-chapter-summary-item">
-      <div className="tku-cd-chapter-summary-left">
-        <span className="tku-cd-chapter-num-badge">
-          {index + 1 < 10 ? `0${index + 1}` : index + 1}
-        </span>
-        <span className="tku-cd-chapter-summary-title" title={chapter.title}>
-          {chapter.title}
-        </span>
-      </div>
+  ({ chapter, index, previewLesson, onOpenPreview }) => {
+    const hasChapterPreview = Boolean(
+      previewLesson && previewLesson.chapterId === chapter.id && onOpenPreview,
+    );
 
-      <div className="tku-cd-chapter-summary-right">
-        <span>{chapter.lessons.length} bài học</span>
-        <Lock size={15} className="tku-cd-chapter-lock-icon" />
+    return (
+      <div className={`tku-cd-chapter-summary-item ${hasChapterPreview ? 'has-preview' : ''}`}>
+        <div className="tku-cd-chapter-summary-main">
+          <div className="tku-cd-chapter-summary-left">
+            <span className="tku-cd-chapter-num-badge">
+              {index + 1 < 10 ? `0${index + 1}` : index + 1}
+            </span>
+            <span className="tku-cd-chapter-summary-title" title={chapter.title}>
+              {formatChapterDisplayTitle(chapter.title, chapter.sortOrder || index + 1)}
+            </span>
+          </div>
+
+          <div className="tku-cd-chapter-summary-right">
+            <span className="tku-cd-chapter-count-pill">
+              {chapter.lessons.length} bài học
+            </span>
+            {hasChapterPreview ? (
+              <span className="tku-cd-chapter-preview-badge">Có học thử</span>
+            ) : (
+              <Lock size={14} className="tku-cd-chapter-lock-icon" aria-hidden="true" />
+            )}
+          </div>
+        </div>
+
+        {hasChapterPreview && previewLesson && (
+          <div className="tku-cd-chapter-preview-row">
+            <div className="tku-cd-chapter-preview-info">
+              <PlayCircle size={15} className="tku-cd-chapter-preview-icon" />
+              <span className="tku-cd-chapter-preview-title">
+                {formatLessonDisplayTitle(previewLesson.title, previewLesson.sortOrder)}
+              </span>
+              <span className="tku-cd-chapter-free-pill">Học thử miễn phí</span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenPreview}
+              className="tku-cd-chapter-preview-btn"
+            >
+              <PlayCircle size={14} />
+              <span>Xem thử</span>
+            </button>
+          </div>
+        )}
       </div>
-    </div>
-  ),
+    );
+  },
 );
 
 interface ActivationKeyModalProps {
@@ -473,11 +516,14 @@ export const CourseDetailPage: React.FC = () => {
   const { isAuthenticated, user } = useAuth();
 
   const shouldActivate = searchParams.get('activate') === '1' || searchParams.get('activate') === 'true';
+  const shouldPreview = searchParams.get('preview') === '1' || searchParams.get('preview') === 'true';
   const focusTarget = searchParams.get('focus');
   const hasHandledActivateRef = useRef<boolean>(false);
+  const hasHandledPreviewRef = useRef<boolean>(false);
 
   const [course, setCourse] = useState<PublicCourseDetailResponse | null>(null);
   const [isLoadingState, setIsLoadingState] = useState<boolean>(true);
+  const [failedCourseId, setFailedCourseId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
@@ -513,8 +559,9 @@ export const CourseDetailPage: React.FC = () => {
   const isEnrolled = isAuthenticated && hasEnrolledKey;
   const canAccessContent = isEnrolled || isCourseOwner;
 
-  // Quản lý modal nhập mã key kích hoạt (Chỉ dành cho học sinh)
+  // Quản lý modal nhập mã key kích hoạt & modal học thử miễn phí
   const [isKeyModalOpen, setIsKeyModalOpen] = useState<boolean>(false);
+  const [isPreviewModalOpen, setIsPreviewModalOpen] = useState<boolean>(false);
 
   // Đánh giá khóa học từ học viên
   const [reviewsData, setReviewsData] = useState<CourseReviewsResponse | null>(null);
@@ -560,6 +607,9 @@ export const CourseDetailPage: React.FC = () => {
         if (res.myReview) {
           setReviewRating(res.myReview.rating);
           setReviewComment(res.myReview.comment ?? '');
+        } else {
+          setReviewRating(5);
+          setReviewComment('');
         }
       })
       .catch(() => {
@@ -576,6 +626,7 @@ export const CourseDetailPage: React.FC = () => {
       window.scrollTo(0, 0);
     }
     hasHandledActivateRef.current = false;
+    hasHandledPreviewRef.current = false;
   }, [id, focusTarget]);
 
   // Cuộn mượt tới mục Nhận xét của giảng viên khi học sinh click từ chuông thông báo
@@ -611,17 +662,31 @@ export const CourseDetailPage: React.FC = () => {
       .then((data) => {
         if (isMounted) {
           setCourse(data);
+          setFailedCourseId(null);
+          setErrorMessage(null);
+          setImageFailed(false);
+          setAvatarFailed(false);
           document.title = `${data.title} | TKU E-Learning`;
 
           // Mặc định mở chương đầu tiên khi học sinh đã ghi danh
           if (data.chapters && data.chapters.length > 0) {
             setOpenChapters({ [data.chapters[0].id]: true });
+          } else {
+            setOpenChapters({});
+          }
+
+          if (shouldPreview && data.previewLesson && !hasHandledPreviewRef.current) {
+            hasHandledPreviewRef.current = true;
+            setIsPreviewModalOpen(true);
+            clearQueryParam('preview');
           }
         }
       })
       .catch((err: unknown) => {
         if (isMounted) {
           console.error('Lỗi tải chi tiết khóa học:', err);
+          setCourse(null);
+          setFailedCourseId(id);
           setErrorMessage(
             err instanceof Error
               ? err.message
@@ -638,7 +703,7 @@ export const CourseDetailPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [id, refreshTrigger]);
+  }, [id, refreshTrigger, shouldPreview]);
 
   // Tự động chuyển hướng sang trang đăng nhập nếu người dùng truy cập link kích hoạt nhưng chưa đăng nhập
   useEffect(() => {
@@ -652,11 +717,14 @@ export const CourseDetailPage: React.FC = () => {
 
     // Nếu là Giảng viên / Quản trị viên thì CHẶN tính năng kích hoạt mã Key của học sinh
     if (shouldActivate && isAuthenticated && isStaff) {
-      toast.warning('Tài khoản Giảng viên / Quản trị viên không áp dụng kích hoạt bằng mã Key học sinh.');
-      clearActivateQueryParam();
+      if (!hasHandledActivateRef.current) {
+        hasHandledActivateRef.current = true;
+        toast.warning('Tài khoản Giảng viên / Quản trị viên không áp dụng kích hoạt bằng mã Key học sinh.');
+        clearQueryParam('activate');
+      }
 
-      if (isCourseOwner) {
-        if (course && course.lessonCount > 0) {
+      if (isCourseOwner && course) {
+        if (course.lessonCount > 0) {
           navigate(`/courses/${id}/learn`, { replace: true });
         } else {
           navigate(`/lecturer/courses/${id}/curriculum`, { replace: true });
@@ -665,82 +733,66 @@ export const CourseDetailPage: React.FC = () => {
     }
   }, [shouldActivate, isAuthenticated, isStaff, isCourseOwner, course, id, navigate]);
 
-  // Kiểm tra và đồng bộ trạng thái ghi danh thực tế từ Backend Database
+  // Nếu có cờ kích hoạt và học sinh đã ghi danh sẵn từ cache/owner -> vào phòng học
   useEffect(() => {
-    if (!id || !isAuthenticated) return;
-
-    // Nếu là giảng viên phụ trách hoặc đã có quyền ghi danh -> nhảy thẳng vào phòng học khi có cờ kích hoạt
+    if (!id || !isAuthenticated || isStaff) return;
     if (shouldActivate && canAccessContent && !hasHandledActivateRef.current) {
       hasHandledActivateRef.current = true;
       navigate(`/courses/${id}/learn`, { replace: true });
-      return;
     }
+  }, [id, isAuthenticated, isStaff, shouldActivate, canAccessContent, navigate]);
+
+  // Kiểm tra và đồng bộ trạng thái ghi danh thực tế từ Backend Database (chỉ gọi 1 lần mỗi khóa/user)
+  const hasEnrolledKeyRef = useRef(hasEnrolledKey);
+  const userId = user?.id;
+
+  useEffect(() => {
+    hasEnrolledKeyRef.current = hasEnrolledKey;
+  }, [hasEnrolledKey]);
+
+  useEffect(() => {
+    if (!id || !isAuthenticated) return;
 
     let isMounted = true;
+    const handlePostLoginActivate = (isCourseEnrolled: boolean) => {
+      if (!shouldActivate || hasHandledActivateRef.current) return;
+      hasHandledActivateRef.current = true;
+      if (isStaff) {
+        toast.warning('Tài khoản Giảng viên / Quản trị viên không áp dụng kích hoạt bằng mã Key học sinh.');
+        clearQueryParam('activate');
+        return;
+      }
+      if (isCourseEnrolled) {
+        navigate(`/courses/${id}/learn`, { replace: true });
+      } else {
+        setIsKeyModalOpen(true);
+        clearQueryParam('activate');
+      }
+    };
+
     courseService
       .checkMyEnrollment(id)
       .then((res) => {
-        if (isMounted) {
-          setEnrolledMap((prev) => ({ ...prev, [id]: res.isEnrolled }));
-          setTeacherEvaluations(res.teacherEvaluations ?? []);
-          if (res.isEnrolled) {
-            if (user?.id) localStorage.setItem(`tku_enrolled_${user.id}_${id}`, 'true');
-            localStorage.setItem(`tku_enrolled_${id}`, 'true');
-          } else {
-            if (user?.id) localStorage.removeItem(`tku_enrolled_${user.id}_${id}`);
-            localStorage.removeItem(`tku_enrolled_${id}`);
-          }
-
-          // Xử lý tự động khi có cờ ?activate=1 sau khi đăng nhập
-          if (shouldActivate && !hasHandledActivateRef.current) {
-            hasHandledActivateRef.current = true;
-            if (isStaff) {
-              toast.warning('Tài khoản Giảng viên / Quản trị viên không áp dụng kích hoạt bằng mã Key học sinh.');
-              clearActivateQueryParam();
-              return;
-            }
-            if (res.isEnrolled) {
-              // 1. Tài khoản đã vào khóa học rồi -> Nhảy thẳng vào phòng học ngay
-              navigate(`/courses/${id}/learn`, { replace: true });
-            } else {
-              // 2. Tài khoản chưa vào khóa học -> Hiển thị pop up kích hoạt và dọn URL
-              setIsKeyModalOpen(true);
-              clearActivateQueryParam();
-            }
-          }
+        if (!isMounted) return;
+        setEnrolledMap((prev) => ({ ...prev, [id]: res.isEnrolled }));
+        setTeacherEvaluations(res.teacherEvaluations ?? []);
+        if (res.isEnrolled) {
+          if (userId) localStorage.setItem(`tku_enrolled_${userId}_${id}`, 'true');
+          localStorage.setItem(`tku_enrolled_${id}`, 'true');
+        } else {
+          if (userId) localStorage.removeItem(`tku_enrolled_${userId}_${id}`);
+          localStorage.removeItem(`tku_enrolled_${id}`);
         }
+        handlePostLoginActivate(res.isEnrolled);
       })
       .catch(() => {
-        // Fallback xử lý khi có lỗi mạng
-        if (shouldActivate && !hasHandledActivateRef.current) {
-          hasHandledActivateRef.current = true;
-          if (isStaff) {
-            toast.warning('Tài khoản Giảng viên / Quản trị viên không áp dụng kích hoạt bằng mã Key học sinh.');
-            clearActivateQueryParam();
-            return;
-          }
-          if (hasEnrolledKey) {
-            navigate(`/courses/${id}/learn`, { replace: true });
-          } else {
-            setIsKeyModalOpen(true);
-            clearActivateQueryParam();
-          }
-        }
+        handlePostLoginActivate(hasEnrolledKeyRef.current);
       });
 
     return () => {
       isMounted = false;
     };
-  }, [
-    id,
-    isAuthenticated,
-    user,
-    shouldActivate,
-    hasEnrolledKey,
-    canAccessContent,
-    isStaff,
-    navigate,
-  ]);
+  }, [id, isAuthenticated, userId, shouldActivate, isStaff, navigate]);
 
   const handleRetry = useCallback(() => {
     setIsLoadingState(true);
@@ -789,10 +841,24 @@ export const CourseDetailPage: React.FC = () => {
       });
   }, []);
 
-  // Đóng / mở modal kích hoạt
+  // Đóng / mở modal kích hoạt & modal học thử
   const handleCloseModal = useCallback(() => {
     setIsKeyModalOpen(false);
   }, []);
+
+  const handleOpenPreviewModal = useCallback(() => {
+    if (!course?.previewLesson) return;
+    setIsPreviewModalOpen(true);
+  }, [course?.previewLesson]);
+
+  const handleClosePreviewModal = useCallback(() => {
+    setIsPreviewModalOpen(false);
+  }, []);
+
+  const handlePreviewRequestLogin = useCallback(() => {
+    if (!id) return;
+    navigate(`/login?redirect=${encodeURIComponent(`/courses/${id}?activate=1`)}`);
+  }, [id, navigate]);
 
   const handleOpenModal = useCallback(() => {
     if (isStaff) {
@@ -854,13 +920,10 @@ export const CourseDetailPage: React.FC = () => {
   );
 
   const teacherFullName = course?.teacher?.fullName;
-  const teacherInitials = useMemo(() => {
-    if (!teacherFullName) return 'GV';
-    const parts = teacherFullName.trim().split(/\s+/);
-    return parts.length >= 2
-      ? (parts[parts.length - 2][0] + parts[parts.length - 1][0]).toUpperCase()
-      : parts[0].slice(0, 2).toUpperCase();
-  }, [teacherFullName]);
+  const teacherInitials = useMemo(
+    () => getInitials(teacherFullName, 'GV'),
+    [teacherFullName],
+  );
 
   const hasValidThumbnail =
     Boolean(course?.thumbnailUrl?.trim()) && !imageFailed;
@@ -870,19 +933,13 @@ export const CourseDetailPage: React.FC = () => {
   const courseCreatedAt = course?.createdAt;
   const formattedCreatedDate = useMemo(() => {
     if (!courseCreatedAt) return '';
-    try {
-      return new Date(courseCreatedAt).toLocaleDateString('vi-VN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      });
-    } catch {
-      return '';
-    }
+    const datePart = formatDateParts(courseCreatedAt).date;
+    return datePart === '—' ? '' : datePart;
   }, [courseCreatedAt]);
 
-  // Trạng thái đang tải suy ra từ trạng thái fetch hoặc khi đổi id
-  const isLoading = isLoadingState || (Boolean(id) && course?.id !== id);
+  // Trạng thái đang tải suy ra từ trạng thái fetch hoặc khi đổi id (không kẹt khi lỗi)
+  const activeErrorMessage = id && failedCourseId === id ? errorMessage : null;
+  const isLoading = isLoadingState || (Boolean(id) && course?.id !== id && failedCourseId !== id);
 
   const heroThemeClass = canAccessContent
     ? 'tku-cd-hero--enrolled'
@@ -922,7 +979,7 @@ export const CourseDetailPage: React.FC = () => {
               />
             </div>
           </div>
-        ) : errorMessage ? (
+        ) : activeErrorMessage ? (
           // Error State
           <div style={{ padding: '60px 0' }}>
             <div className="tku-container tku-cd-container">
@@ -936,7 +993,7 @@ export const CourseDetailPage: React.FC = () => {
                 <h2 className="tku-empty-state__title">
                   Không thể tải thông tin khóa học
                 </h2>
-                <p className="tku-empty-state__desc">{errorMessage}</p>
+                <p className="tku-empty-state__desc">{activeErrorMessage}</p>
                 <div
                   style={{
                     display: 'flex',
@@ -1438,6 +1495,8 @@ export const CourseDetailPage: React.FC = () => {
                                   key={chapter.id}
                                   chapter={chapter}
                                   index={index}
+                                  previewLesson={course.previewLesson}
+                                  onOpenPreview={handleOpenPreviewModal}
                                 />
                               ))}
                             </div>
@@ -1458,7 +1517,7 @@ export const CourseDetailPage: React.FC = () => {
                             </div>
                           )}
 
-                          {isStaff ? (
+                          {isStaff && (
                             /* Hộp thông báo dành cho Giảng viên khác ghé xem */
                             <div className="tku-cd-locked-notice tku-cd-locked-notice--teacher">
                               <div className="tku-cd-locked-notice-icon">
@@ -1474,28 +1533,6 @@ export const CourseDetailPage: React.FC = () => {
                                 </h3>
                                 <p className="tku-cd-locked-notice-desc">
                                   Khóa học này do Giảng viên <strong>{course.teacher.fullName}</strong> phụ trách. Tính năng kích hoạt bằng mã Key chỉ dành riêng cho tài khoản Học sinh.
-                                </p>
-                              </div>
-                            </div>
-                          ) : (
-                            /* Hộp thông báo khóa bài giảng dành cho học sinh */
-                            <div className="tku-cd-locked-notice">
-                              <div className="tku-cd-locked-notice-icon">
-                                <Lock size={22} />
-                              </div>
-                              <div className="tku-cd-locked-notice-content">
-                                <div className="tku-cd-locked-notice-tag">
-                                  <Lock size={12} />
-                                  <span>Chế độ học sinh</span>
-                                </div>
-                                <h3 className="tku-cd-locked-notice-title">
-                                  Nội dung bài giảng chi tiết đang được khóa
-                                </h3>
-                                <p className="tku-cd-locked-notice-desc">
-                                  Khóa học yêu cầu mã Key từ Quản trị viên hoặc
-                                  Giảng viên để kích hoạt và mở khóa toàn bộ bài
-                                  giảng video độ nét cao, hệ thống bài tập trắc
-                                  nghiệm và tài liệu học tập của từng chương.
                                 </p>
                               </div>
                             </div>
@@ -1591,10 +1628,7 @@ export const CourseDetailPage: React.FC = () => {
                         aria-labelledby="teacher-evaluations-heading"
                       >
                         <div className="tku-cd-card__header">
-                          <div
-                            className="tku-cd-card__icon-box"
-                            style={{ background: '#eff6ff', color: '#1d68f2' }}
-                          >
+                          <div className="tku-cd-card__icon-box">
                             <MessageSquare size={20} />
                           </div>
                           <div className="tku-cd-card__header-info">
@@ -1628,10 +1662,7 @@ export const CourseDetailPage: React.FC = () => {
                       aria-labelledby="reviews-heading"
                     >
                       <div className="tku-cd-card__header">
-                        <div
-                          className="tku-cd-card__icon-box"
-                          style={{ background: '#fffbeb', color: '#d97706' }}
-                        >
+                        <div className="tku-cd-card__icon-box tku-cd-card__icon-box--amber">
                           <Star size={20} />
                         </div>
                         <div className="tku-cd-card__header-info">
@@ -1650,29 +1681,19 @@ export const CourseDetailPage: React.FC = () => {
                       </div>
 
                       {isEnrolled && !isCourseOwner && (
-                        <div
-                          style={{
-                            padding: '14px',
-                            borderRadius: '12px',
-                            background: '#f8fafc',
-                            border: '1px solid #e2e8f0',
-                            marginBottom: '16px',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '10px',
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                            <strong style={{ fontSize: '13.5px', color: '#0f172a' }}>
+                        <div className="tku-cd-review-composer">
+                          <div className="tku-cd-review-composer__top">
+                            <strong className="tku-cd-review-composer__label">
                               Đánh giá của bạn về khóa học
                             </strong>
-                            <div style={{ display: 'inline-flex', gap: 4 }}>
+                            <div className="tku-cd-review-stars" role="group" aria-label="Chọn số sao">
                               {[1, 2, 3, 4, 5].map((star) => (
                                 <button
                                   key={star}
                                   type="button"
                                   onClick={() => setReviewRating(star)}
-                                  style={{ background: 'none', border: 'none', padding: 2, cursor: 'pointer' }}
+                                  className="tku-cd-review-star-btn"
+                                  aria-label={`Đánh giá ${star} sao`}
                                 >
                                   <Star
                                     size={18}
@@ -1683,24 +1704,17 @@ export const CourseDetailPage: React.FC = () => {
                               ))}
                             </div>
                           </div>
-                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          <div className="tku-cd-review-input-row">
                             <input
                               type="text"
                               value={reviewComment}
                               onChange={(e) => setReviewComment(e.target.value)}
                               placeholder="Nhận xét về nội dung bài giảng, lộ trình hoặc giảng viên..."
-                              style={{
-                                flex: 1,
-                                minWidth: '220px',
-                                padding: '8px 12px',
-                                borderRadius: '8px',
-                                border: '1px solid #cbd5e1',
-                                fontSize: '13.5px',
-                              }}
+                              className="tku-cd-review-input"
                             />
                             <button
                               type="button"
-                              className="tku-cd-lesson-action-btn"
+                              className="tku-cd-review-submit-btn"
                               disabled={isSubmittingReview}
                               onClick={async () => {
                                 if (!id) return;
@@ -1728,25 +1742,14 @@ export const CourseDetailPage: React.FC = () => {
                       )}
 
                       {reviewsData && reviewsData.reviews.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <div className="tku-cd-reviews-list">
                           {reviewsData.reviews.slice(0, 8).map((rev) => (
-                            <div
-                              key={rev.id}
-                              style={{
-                                padding: '12px 14px',
-                                borderRadius: '10px',
-                                border: '1px solid #e2e8f0',
-                                background: '#ffffff',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '6px',
-                              }}
-                            >
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                                <strong style={{ fontSize: '13.5px', color: '#0f172a' }}>
+                            <div key={rev.id} className="tku-cd-review-card">
+                              <div className="tku-cd-review-card__top">
+                                <strong className="tku-cd-review-card__author">
                                   {rev.studentName}
                                 </strong>
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                <span className="tku-cd-review-card__stars">
                                   {[1, 2, 3, 4, 5].map((s) => (
                                     <Star
                                       key={s}
@@ -1758,7 +1761,7 @@ export const CourseDetailPage: React.FC = () => {
                                 </span>
                               </div>
                               {rev.comment && (
-                                <p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>
+                                <p className="tku-cd-review-card__comment">
                                   {rev.comment}
                                 </p>
                               )}
@@ -1766,9 +1769,10 @@ export const CourseDetailPage: React.FC = () => {
                           ))}
                         </div>
                       ) : (
-                        <p style={{ margin: 0, fontSize: '13.5px', color: '#64748b' }}>
-                          Chưa có đánh giá nào được ghi nhận cho khóa học này.
-                        </p>
+                        <div className="tku-cd-reviews-empty">
+                          <Star size={18} />
+                          <span>Chưa có đánh giá nào được ghi nhận cho khóa học này.</span>
+                        </div>
                       )}
                     </section>
                   </div>
@@ -1811,6 +1815,30 @@ export const CourseDetailPage: React.FC = () => {
                                 Khóa học chuyên đề Hóa học
                               </span>
                             </div>
+                          )}
+
+                          <div className="tku-cd-thumb-overlay">
+                            <span className="tku-cd-thumb-grade-pill">
+                              {getGradeLabel(course.grade)}
+                            </span>
+                            {isEnrolled && (
+                              <span className="tku-cd-thumb-enrolled-pill">
+                                <CheckCircle2 size={12} />
+                                <span>Đã kích hoạt</span>
+                              </span>
+                            )}
+                          </div>
+
+                          {!canAccessContent && course.previewLesson && (
+                            <button
+                              type="button"
+                              onClick={handleOpenPreviewModal}
+                              className="tku-cd-thumb-preview-trigger"
+                              title={`Xem học thử: ${course.previewLesson.title}`}
+                            >
+                              <PlayCircle size={18} />
+                              <span>Xem học thử</span>
+                            </button>
                           )}
                         </div>
 
@@ -1897,9 +1925,23 @@ export const CourseDetailPage: React.FC = () => {
                                 <span>Kích hoạt bằng mã Key</span>
                                 <ArrowRight size={18} />
                               </button>
+                              {course.previewLesson && (
+                                <button
+                                  type="button"
+                                  onClick={handleOpenPreviewModal}
+                                  className="tku-cd-enroll-btn tku-cd-enroll-btn--preview"
+                                >
+                                  <PlayCircle size={17} />
+                                  <span>Xem video học thử miễn phí</span>
+                                </button>
+                              )}
                               <div className="tku-cd-key-badge-hint">
                                 <Lock size={13} />
-                                <span>Yêu cầu mã Key để mở khóa bài học</span>
+                                <span>
+                                  {isAuthenticated
+                                    ? 'Yêu cầu mã Key để mở khóa toàn bộ bài học'
+                                    : 'Có thể xem thử miễn phí trước khi đăng nhập & kích hoạt Key'}
+                                </span>
                               </div>
                             </div>
                           )}
@@ -2070,17 +2112,46 @@ export const CourseDetailPage: React.FC = () => {
                     Vào học ngay
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={handleEnroll}
-                    className="tku-cd-mobile-btn tku-cd-mobile-btn--key"
-                  >
-                    <KeyRound size={16} />
-                    <span>Kích hoạt bằng mã Key</span>
-                  </button>
+                  <>
+                    {course.previewLesson && (
+                      <button
+                        type="button"
+                        onClick={handleOpenPreviewModal}
+                        className="tku-cd-mobile-btn tku-cd-mobile-btn--preview"
+                      >
+                        <PlayCircle size={15} />
+                        <span>Học thử</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleEnroll}
+                      className="tku-cd-mobile-btn tku-cd-mobile-btn--key"
+                    >
+                      <KeyRound size={16} />
+                      <span>Kích hoạt Key</span>
+                    </button>
+                  </>
                 )}
               </div>
             </div>
+
+            {/* MODAL HỌC THỬ VIDEO MIỄN PHÍ (KHÁCH CHƯA ĐĂNG NHẬP & HỌC SINH CHƯA KÍCH HOẠT KEY) */}
+            {isPreviewModalOpen && !canAccessContent && course.previewLesson && (
+              <CoursePreviewModal
+                courseTitle={course.title}
+                teacherName={course.teacher.fullName}
+                chapterCount={course.chapterCount}
+                lessonCount={course.lessonCount}
+                chapters={course.chapters}
+                previewLesson={course.previewLesson}
+                isAuthenticated={isAuthenticated}
+                isStaff={isStaff}
+                onClose={handleClosePreviewModal}
+                onActivateKey={handleOpenModal}
+                onRequestLogin={handlePreviewRequestLogin}
+              />
+            )}
 
             {/* MODAL NHẬP MÃ KEY KÍCH HOẠT (CHỈ DÀNH CHO HỌC SINH) */}
             {isKeyModalOpen && !isStaff && (

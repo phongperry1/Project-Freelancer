@@ -29,6 +29,8 @@ import {
   type MonitoredStudentsResponse,
 } from '../../services/lecturer.service';
 import { downloadCsvFile } from '../../utils/csvExport';
+import { formatDateParts } from '../../utils/dateFormat';
+import { getInitials } from '../../utils/userDisplay';
 import { toast } from '../../context/toastService';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
 import { useStudentMonitoringContext } from './LecturerStudentMonitoringLayout';
@@ -52,15 +54,10 @@ const StudentAvatar: React.FC<StudentAvatarProps> = React.memo(
   ({ name, avatarUrl, className = 'tku-student-avatar' }) => {
     const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-    const initials = useMemo(() => {
-      if (!name) return 'SV';
-      const clean = name.replace(/\s*\([^)]*\)/g, '').trim();
-      const words = clean.split(/\s+/).filter(Boolean);
-      if (words.length >= 2) {
-        return (words[0][0] + words[words.length - 1][0]).toUpperCase();
-      }
-      return clean.slice(0, 2).toUpperCase() || 'SV';
-    }, [name]);
+    const initials = useMemo(
+      () => getInitials(name?.replace(/\s*\([^)]*\)/g, ''), 'SV'),
+      [name],
+    );
 
     const showImg = Boolean(avatarUrl && failedUrl !== avatarUrl);
 
@@ -104,6 +101,27 @@ const SORT_OPTIONS: CustomSelectOption[] = [
   { value: 'SCORE_DESC', label: 'Điểm trung bình cao nhất' },
 ];
 
+const getProgressToneClass = (progressPercent: number): string => {
+  if (progressPercent >= 100) return 'tku-progress-fill--completed';
+  if (progressPercent >= 50) return 'tku-progress-fill--active';
+  if (progressPercent > 0) return 'tku-progress-fill--warning';
+  return 'tku-progress-fill--zero';
+};
+
+const getScoreToneClass = (averageScore: number): string => {
+  if (averageScore >= 8.0) return 'tku-score-tag--excellent';
+  if (averageScore >= 6.5) return 'tku-score-tag--good';
+  if (averageScore >= 5.0) return 'tku-score-tag--fair';
+  return 'tku-score-tag--weak';
+};
+
+const LEARNING_STATUS_CLASS: Record<MonitoredStudentItem['learningStatus'], string> = {
+  COMPLETED: 'tku-status-badge--completed',
+  ON_TRACK: 'tku-status-badge--on-track',
+  NEEDS_ATTENTION: 'tku-status-badge--needs-attention',
+  NOT_STARTED: 'tku-status-badge--not-started',
+};
+
 
 export const LecturerStudentsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -142,7 +160,6 @@ export const LecturerStudentsPage: React.FC = () => {
   // Detail Modal State
   const [selectedStudent, setSelectedStudent] = useState<MonitoredStudentItem | null>(null);
   const [studentNote, setStudentNote] = useState<string>('');
-  const [isSavingNote, setIsSavingNote] = useState<boolean>(false);
 
   // Gradebook Export Modal State
   const [showGradebookModal, setShowGradebookModal] = useState(false);
@@ -218,7 +235,6 @@ export const LecturerStudentsPage: React.FC = () => {
   // Save Student Note
   const handleSaveNote = useCallback(() => {
     if (!selectedStudent) return;
-    setIsSavingNote(true);
     try {
       localStorage.setItem(
         `tku_student_note_${selectedStudent.id}_${selectedStudent.courseId}`,
@@ -227,23 +243,24 @@ export const LecturerStudentsPage: React.FC = () => {
       toast.success(`Đã lưu ghi chú cho học sinh ${selectedStudent.fullName}`);
     } catch {
       toast.error('Có lỗi khi lưu ghi chú');
-    } finally {
-      setIsSavingNote(false);
     }
   }, [selectedStudent, studentNote]);
 
-  // Close modal on Escape
+  // Close active modal on Escape (only attach listener while a modal is open)
   useEffect(() => {
+    if (!selectedStudent && !showGradebookModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && selectedStudent) {
+      if (e.key !== 'Escape') return;
+      if (selectedStudent) {
         handleCloseDetail();
+      } else if (showGradebookModal && !isExportingGradebook) {
+        setShowGradebookModal(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedStudent, handleCloseDetail]);
+  }, [selectedStudent, showGradebookModal, isExportingGradebook, handleCloseDetail]);
 
-  // Filtered & Sorted Students
   const filteredStudents = useMemo(() => {
     let result = [...students];
 
@@ -277,12 +294,122 @@ export const LecturerStudentsPage: React.FC = () => {
       if (sortBy === 'SCORE_DESC') {
         return (b.averageScore ?? -1) - (a.averageScore ?? -1);
       }
-      // ENROLLED_DESC default (ISO 8601 string descending comparison is fast & allocation-free)
       return b.enrolledAt.localeCompare(a.enrolledAt);
     });
 
     return result;
   }, [students, searchTerm, statusFilter, sortBy]);
+
+  const handleExportProgressCsv = useCallback(() => {
+    if (filteredStudents.length === 0) {
+      toast.warning('Không có dữ liệu học sinh để xuất CSV.');
+      return;
+    }
+    const headers = [
+      'STT',
+      'Họ và tên',
+      'Email',
+      'Số điện thoại',
+      'Khóa học',
+      'Ngày tham gia',
+      'Bài đã học',
+      'Tổng bài học',
+      'Tiến độ (%)',
+      'Bài tập đã nộp',
+      'Tổng bài tập',
+      'Điểm TB',
+      'Tình trạng',
+    ];
+    const rows = filteredStudents.map((s, idx) => [
+      idx + 1,
+      s.fullName,
+      s.email,
+      s.phoneNumber || '',
+      s.courseTitle,
+      s.enrolledAtText,
+      s.completedLessonsCount,
+      s.totalLessonsCount,
+      `${s.progressPercent}%`,
+      s.assessmentsSubmitted,
+      s.totalAssessments,
+      s.averageScore !== null ? s.averageScore.toFixed(1) : 'Chưa có điểm',
+      s.learningStatusText,
+    ]);
+    const count = downloadCsvFile(headers, rows, 'bao-cao-tien-do-hoc-sinh');
+    toast.success(`Đã xuất báo cáo tiến độ ${count} học sinh ra file CSV.`);
+  }, [filteredStudents]);
+
+  const handleOpenGradebookModal = useCallback(() => {
+    const defaultCourse =
+      selectedCourseId !== 'ALL' ? selectedCourseId : courses[0]?.id || '';
+    if (!defaultCourse) {
+      toast.warning('Bạn chưa có khóa học nào để xuất bảng điểm tổng hợp.');
+      return;
+    }
+    setGradebookCourseId(defaultCourse);
+    setShowGradebookModal(true);
+  }, [selectedCourseId, courses]);
+
+  const handleExportGradebookCsv = useCallback(async () => {
+    if (!gradebookCourseId) return;
+    setIsExportingGradebook(true);
+    try {
+      const monthArg = gradebookAllMonths ? undefined : gradebookMonth;
+      const gb = await lecturerService.getCourseGradebook(
+        gradebookCourseId,
+        monthArg,
+      );
+      if (gb.students.length === 0) {
+        toast.warning('Khóa học này chưa có học sinh ghi danh để xuất.');
+        return;
+      }
+      const headers = [
+        'STT',
+        'Họ và tên',
+        'Email',
+        'SĐT',
+        'Ngày tham gia',
+        'Tiến độ bài học',
+        'Số bài nộp',
+        ...gb.assessments.map((a) => `${a.title} (/${a.totalScore})`),
+        'Điểm TB kỳ',
+        'Tình trạng',
+        'Ghi chú giảng viên',
+      ];
+      const rows = gb.students.map((st, idx) => [
+        idx + 1,
+        st.fullName,
+        st.email,
+        st.phoneNumber || '',
+        st.enrolledAtText,
+        `${st.completedLessons}/${st.totalLessons} (${st.progressPercent}%)`,
+        `${st.submittedCount}/${gb.assessments.length}`,
+        ...gb.assessments.map((a) => {
+          const cell = st.scores[a.id];
+          return cell && cell.score !== null ? cell.score.toFixed(1) : '--';
+        }),
+        st.averageScore !== null ? st.averageScore.toFixed(1) : '--',
+        st.learningStatusText,
+        st.teacherNote,
+      ]);
+      const periodTag = gb.month ? `thang-${gb.month}` : 'toan-khoa';
+      const count = downloadCsvFile(
+        headers,
+        rows,
+        `bang-diem-tong-hop-${periodTag}`,
+      );
+      toast.success(`Đã xuất bảng điểm tổng hợp của ${count} học sinh.`);
+      setShowGradebookModal(false);
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Không thể xuất bảng điểm tổng hợp.',
+      );
+    } finally {
+      setIsExportingGradebook(false);
+    }
+  }, [gradebookCourseId, gradebookAllMonths, gradebookMonth]);
 
   return (
     <div className="tku-monitoring-panel">
@@ -355,7 +482,7 @@ export const LecturerStudentsPage: React.FC = () => {
           </div>
           <div className="tku-students-kpi-info">
             <span className="tku-students-kpi-label">Cần chú ý / Nhắc nhở</span>
-            <span className="tku-students-kpi-value" style={{ color: '#e11d48' }}>
+            <span className="tku-students-kpi-value tku-students-kpi-value--danger">
               {isLoading ? (
                 <Loader2 size={20} className="tku-lecturer-spin-icon" />
               ) : (
@@ -369,35 +496,15 @@ export const LecturerStudentsPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 3. Filter & Control Card */}
+      {/* 3. Unified Filter & Search Toolbar */}
       <section className="tku-students-filter-card">
-        {/* Top: Select Course */}
-        <div className="tku-students-filter-top">
-          <div className="tku-students-select-group">
-            <label className="tku-students-select-label">
-              <BookOpen size={13} />
-              <span>Khóa học phụ trách</span>
-            </label>
-            <CustomSelect
-              value={selectedCourseId}
-              onChange={handleCourseChange}
-              options={courseOptions}
-              icon={<BookOpen size={14} />}
-              ariaLabel="Chọn khóa học phụ trách"
-              defaultValue="ALL"
-              className="tku-students-custom-select tku-students-custom-select--course"
-            />
-          </div>
-        </div>
-
-        {/* Bottom: Search & Filter Row */}
         <div className="tku-students-filters-row">
           <div className="tku-students-search">
             <Search size={15} className="tku-students-search-icon" />
             <input
               type="text"
               className="tku-students-search-input"
-              placeholder="Tìm học sinh theo họ tên, email hoặc số điện thoại..."
+              placeholder="Tìm học sinh theo họ tên, email hoặc SĐT..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
@@ -412,6 +519,16 @@ export const LecturerStudentsPage: React.FC = () => {
               </button>
             )}
           </div>
+
+          <CustomSelect
+            value={selectedCourseId}
+            onChange={handleCourseChange}
+            options={courseOptions}
+            icon={<BookOpen size={14} />}
+            ariaLabel="Chọn khóa học phụ trách"
+            defaultValue="ALL"
+            className="tku-students-custom-select"
+          />
 
           <CustomSelect
             value={statusFilter}
@@ -444,48 +561,11 @@ export const LecturerStudentsPage: React.FC = () => {
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="tku-students-toolbar-actions">
           <button
             type="button"
             className="tku-modal-footer-btn tku-modal-footer-btn--secondary"
-            onClick={() => {
-              if (filteredStudents.length === 0) {
-                toast.warning('Không có dữ liệu học sinh để xuất CSV.');
-                return;
-              }
-              const headers = [
-                'STT',
-                'Họ và tên',
-                'Email',
-                'Số điện thoại',
-                'Khóa học',
-                'Ngày tham gia',
-                'Bài đã học',
-                'Tổng bài học',
-                'Tiến độ (%)',
-                'Bài tập đã nộp',
-                'Tổng bài tập',
-                'Điểm TB',
-                'Tình trạng',
-              ];
-              const rows = filteredStudents.map((s, idx) => [
-                idx + 1,
-                s.fullName,
-                s.email,
-                s.phoneNumber || '',
-                s.courseTitle,
-                s.enrolledAtText,
-                s.completedLessonsCount,
-                s.totalLessonsCount,
-                `${s.progressPercent}%`,
-                s.assessmentsSubmitted,
-                s.totalAssessments,
-                s.averageScore !== null ? s.averageScore.toFixed(1) : 'Chưa có điểm',
-                s.learningStatusText,
-              ]);
-              const count = downloadCsvFile(headers, rows, 'bao-cao-tien-do-hoc-sinh');
-              toast.success(`Đã xuất báo cáo tiến độ ${count} học sinh ra file CSV.`);
-            }}
+            onClick={handleExportProgressCsv}
           >
             <Download size={14} />
             <span>Xuất tiến độ CSV</span>
@@ -494,16 +574,7 @@ export const LecturerStudentsPage: React.FC = () => {
           <button
             type="button"
             className="tku-modal-footer-btn tku-modal-footer-btn--primary"
-            onClick={() => {
-              const defaultCourse =
-                selectedCourseId !== 'ALL' ? selectedCourseId : courses[0]?.id || '';
-              if (!defaultCourse) {
-                toast.warning('Bạn chưa có khóa học nào để xuất bảng điểm tổng hợp.');
-                return;
-              }
-              setGradebookCourseId(defaultCourse);
-              setShowGradebookModal(true);
-            }}
+            onClick={handleOpenGradebookModal}
           >
             <FileSpreadsheet size={14} />
             <span>Bảng điểm tổng hợp theo tháng</span>
@@ -513,7 +584,7 @@ export const LecturerStudentsPage: React.FC = () => {
 
       {/* 5. Main Content: Table or Loading or Empty State */}
       {isLoading ? (
-        <div className="tku-lecturer-loading-wrapper" style={{ minHeight: '320px' }}>
+        <div className="tku-lecturer-loading-wrapper tku-students-loading">
           <Loader2 size={36} className="tku-lecturer-spin-icon" />
           <span>Đang tải danh sách học sinh tham gia khóa học...</span>
         </div>
@@ -539,58 +610,61 @@ export const LecturerStudentsPage: React.FC = () => {
             <table className="tku-students-table">
               <thead>
                 <tr>
-                  <th>Học sinh</th>
-                  <th>Khóa học tham gia</th>
-                  <th>Ngày tham gia</th>
-                  <th>Tiến độ học tập</th>
-                  <th>Bài tập & Điểm TB</th>
-                  <th>Tình trạng</th>
-                  <th style={{ textAlign: 'right' }}>Thao tác</th>
+                  <th className="tku-col-student">Học sinh</th>
+                  <th className="tku-col-course">Khóa học tham gia</th>
+                  <th className="tku-col-date">Ngày tham gia</th>
+                  <th className="tku-col-progress">Tiến độ học tập</th>
+                  <th className="tku-col-score">Bài tập & Điểm TB</th>
+                  <th className="tku-col-status">Tình trạng</th>
+                  <th className="tku-col-actions">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredStudents.map((s) => (
                   <tr key={`${s.id}_${s.courseId}`}>
                     {/* Học sinh */}
-                    <td>
-                      <div
+                    <td className="tku-col-student">
+                      <button
+                        type="button"
                         className="tku-student-profile-cell"
                         onClick={() => handleOpenDetail(s)}
-                        style={{ cursor: 'pointer' }}
                         title="Bấm để xem hồ sơ và ghi chú nhanh"
                       >
                         <StudentAvatar name={s.fullName} avatarUrl={s.avatarUrl} />
                         <div className="tku-student-info">
                           <span className="tku-student-name">{s.fullName}</span>
-                          <span className="tku-student-sub">{s.email}</span>
+                          <span className="tku-student-sub">
+                            <Mail size={11} className="tku-student-meta-icon" />
+                            <span>{s.email}</span>
+                          </span>
                           {s.phoneNumber && (
                             <span className="tku-student-phone">
-                              <Phone size={10} />
+                              <Phone size={11} className="tku-student-meta-icon" />
                               <span>{s.phoneNumber}</span>
                             </span>
                           )}
                         </div>
-                      </div>
+                      </button>
                     </td>
 
                     {/* Khóa học */}
-                    <td>
+                    <td className="tku-col-course">
                       <div className="tku-course-chip" title={s.courseTitle}>
-                        <BookOpen size={12} style={{ flexShrink: 0 }} />
-                        <span>{s.courseTitle}</span>
+                        <BookOpen size={13} className="tku-course-chip__icon" />
+                        <span className="tku-course-chip__text">{s.courseTitle}</span>
                       </div>
                     </td>
 
                     {/* Ngày tham gia */}
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#475569', fontSize: '13px' }}>
-                        <Calendar size={13} style={{ color: '#94a3b8' }} />
+                    <td className="tku-col-date">
+                      <div className="tku-date-cell">
+                        <Calendar size={13} className="tku-date-cell__icon" />
                         <span>{s.enrolledAtText}</span>
                       </div>
                     </td>
 
                     {/* Tiến độ học tập */}
-                    <td>
+                    <td className="tku-col-progress">
                       <div className="tku-progress-cell">
                         <div className="tku-progress-text">
                           <span>
@@ -600,15 +674,7 @@ export const LecturerStudentsPage: React.FC = () => {
                         </div>
                         <div className="tku-progress-track">
                           <div
-                            className={`tku-progress-fill ${
-                              s.progressPercent >= 100
-                                ? 'tku-progress-fill--completed'
-                                : s.progressPercent >= 50
-                                ? 'tku-progress-fill--active'
-                                : s.progressPercent > 0
-                                ? 'tku-progress-fill--warning'
-                                : 'tku-progress-fill--zero'
-                            }`}
+                            className={`tku-progress-fill ${getProgressToneClass(s.progressPercent)}`}
                             style={{ width: `${s.progressPercent}%` }}
                           />
                         </div>
@@ -616,45 +682,25 @@ export const LecturerStudentsPage: React.FC = () => {
                     </td>
 
                     {/* Bài tập & Điểm TB */}
-                    <td>
+                    <td className="tku-col-score">
                       <div className="tku-score-cell">
                         <span className="tku-score-sub">
                           Đã làm: <strong>{s.assessmentsSubmitted}</strong> / {s.totalAssessments} bài
                         </span>
                         {s.averageScore !== null ? (
-                          <span
-                            className={`tku-score-tag ${
-                              s.averageScore >= 8.0
-                                ? 'tku-score-tag--excellent'
-                                : s.averageScore >= 6.5
-                                ? 'tku-score-tag--good'
-                                : s.averageScore >= 5.0
-                                ? 'tku-score-tag--fair'
-                                : 'tku-score-tag--weak'
-                            }`}
-                          >
+                          <span className={`tku-score-tag ${getScoreToneClass(s.averageScore)}`}>
                             Điểm TB: {s.averageScore.toFixed(1)} / 10
                           </span>
                         ) : (
-                          <span style={{ fontSize: '12px', color: '#94a3b8', fontStyle: 'italic' }}>
-                            Chưa có điểm
-                          </span>
+                          <span className="tku-score-empty">Chưa có điểm</span>
                         )}
                       </div>
                     </td>
 
                     {/* Tình trạng học tập */}
-                    <td>
+                    <td className="tku-col-status">
                       <span
-                        className={`tku-status-badge ${
-                          s.learningStatus === 'COMPLETED'
-                            ? 'tku-status-badge--completed'
-                            : s.learningStatus === 'ON_TRACK'
-                            ? 'tku-status-badge--on-track'
-                            : s.learningStatus === 'NEEDS_ATTENTION'
-                            ? 'tku-status-badge--needs-attention'
-                            : 'tku-status-badge--not-started'
-                        }`}
+                        className={`tku-status-badge ${LEARNING_STATUS_CLASS[s.learningStatus]}`}
                       >
                         {s.learningStatus === 'COMPLETED' && <CheckCircle2 size={13} />}
                         {s.learningStatus === 'NEEDS_ATTENTION' && <AlertCircle size={13} />}
@@ -665,7 +711,7 @@ export const LecturerStudentsPage: React.FC = () => {
                     </td>
 
                     {/* Thao tác */}
-                    <td style={{ textAlign: 'right' }}>
+                    <td className="tku-col-actions">
                       <div className="tku-row-btn-group">
                         <button
                           type="button"
@@ -761,15 +807,7 @@ export const LecturerStudentsPage: React.FC = () => {
                   </strong>
                 </div>
                 <span
-                  className={`tku-status-badge ${
-                    selectedStudent.learningStatus === 'COMPLETED'
-                      ? 'tku-status-badge--completed'
-                      : selectedStudent.learningStatus === 'ON_TRACK'
-                      ? 'tku-status-badge--on-track'
-                      : selectedStudent.learningStatus === 'NEEDS_ATTENTION'
-                      ? 'tku-status-badge--needs-attention'
-                      : 'tku-status-badge--not-started'
-                  }`}
+                  className={`tku-status-badge ${LEARNING_STATUS_CLASS[selectedStudent.learningStatus]}`}
                 >
                   {selectedStudent.learningStatusText}
                 </span>
@@ -813,7 +851,7 @@ export const LecturerStudentsPage: React.FC = () => {
                   <span className="tku-modal-stat-box__label">Trạng thái hoàn thành</span>
                   <span className="tku-modal-stat-box__value" style={{ fontSize: '15px' }}>
                     {selectedStudent.completedAt
-                      ? new Date(selectedStudent.completedAt).toLocaleDateString('vi-VN')
+                      ? formatDateParts(selectedStudent.completedAt).date
                       : 'Đang theo học'}
                   </span>
                   <span className="tku-modal-stat-box__sub">
@@ -882,19 +920,9 @@ export const LecturerStudentsPage: React.FC = () => {
                   type="button"
                   className="tku-modal-footer-btn tku-modal-footer-btn--primary"
                   onClick={handleSaveNote}
-                  disabled={isSavingNote}
                 >
-                  {isSavingNote ? (
-                    <>
-                      <Loader2 size={14} className="tku-lecturer-spin-icon" />
-                      <span>Đang lưu...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send size={14} />
-                      <span>Lưu ghi chú</span>
-                    </>
-                  )}
+                  <Send size={14} />
+                  <span>Lưu ghi chú</span>
                 </button>
               </div>
             </div>
@@ -905,49 +933,50 @@ export const LecturerStudentsPage: React.FC = () => {
       {/* Modal Xuất Bảng điểm Tổng hợp Lớp theo Tháng */}
       {showGradebookModal && (
         <div
-          className="tku-student-modal-overlay"
+          className="tku-student-modal-backdrop"
           onClick={() => !isExportingGradebook && setShowGradebookModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tku-gradebook-modal-title"
         >
           <div
-            className="tku-student-modal"
-            style={{ maxWidth: '520px' }}
+            className="tku-student-modal tku-student-modal--compact"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="tku-student-modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <FileSpreadsheet size={20} style={{ color: '#1d68f2' }} />
+              <div className="tku-student-modal-summary">
+                <div className="tku-student-modal-icon">
+                  <FileSpreadsheet size={22} />
+                </div>
                 <div>
-                  <h3 className="tku-modal-student-name">
-                    Xuất Bảng điểm & Tiến độ Tổng hợp (CSV)
+                  <h3 id="tku-gradebook-modal-title" className="tku-student-modal-name">
+                    Xuất Bảng điểm & Tiến độ (CSV)
                   </h3>
-                  <p className="tku-modal-student-email">
+                  <p className="tku-student-modal-meta">
                     Tổng hợp toàn bộ bài kiểm tra theo cột để lưu trữ hoặc gửi phụ huynh.
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                className="tku-modal-close-btn"
+                className="tku-student-modal-close"
                 onClick={() => !isExportingGradebook && setShowGradebookModal(false)}
+                title="Đóng"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="tku-student-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>
+            <div className="tku-student-modal-body tku-gradebook-modal-body">
+              <div className="tku-modal-field">
+                <label className="tku-modal-field-label" htmlFor="tku-gradebook-course">
                   Chọn khóa học
                 </label>
                 <select
+                  id="tku-gradebook-course"
+                  className="tku-modal-input"
                   value={gradebookCourseId}
                   onChange={(e) => setGradebookCourseId(e.target.value)}
-                  style={{
-                    padding: '9px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '13.5px',
-                  }}
                 >
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -957,11 +986,11 @@ export const LecturerStudentsPage: React.FC = () => {
                 </select>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <label style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>
+              <div className="tku-modal-field">
+                <label className="tku-modal-field-label" htmlFor="tku-gradebook-month">
                   Kỳ báo cáo theo tháng
                 </label>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+                <label className="tku-modal-checkbox">
                   <input
                     type="checkbox"
                     checked={gradebookAllMonths}
@@ -971,15 +1000,11 @@ export const LecturerStudentsPage: React.FC = () => {
                 </label>
                 {!gradebookAllMonths && (
                   <input
+                    id="tku-gradebook-month"
                     type="month"
+                    className="tku-modal-input"
                     value={gradebookMonth}
                     onChange={(e) => setGradebookMonth(e.target.value)}
-                    style={{
-                      padding: '9px 12px',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '13.5px',
-                    }}
                   />
                 )}
               </div>
@@ -987,7 +1012,7 @@ export const LecturerStudentsPage: React.FC = () => {
 
             <div className="tku-student-modal-footer">
               <div />
-              <div style={{ display: 'flex', gap: '10px' }}>
+              <div className="tku-student-modal-actions">
                 <button
                   type="button"
                   className="tku-modal-footer-btn tku-modal-footer-btn--secondary"
@@ -1000,66 +1025,7 @@ export const LecturerStudentsPage: React.FC = () => {
                   type="button"
                   className="tku-modal-footer-btn tku-modal-footer-btn--primary"
                   disabled={isExportingGradebook || !gradebookCourseId}
-                  onClick={async () => {
-                    if (!gradebookCourseId) return;
-                    setIsExportingGradebook(true);
-                    try {
-                      const monthArg = gradebookAllMonths ? undefined : gradebookMonth;
-                      const gb = await lecturerService.getCourseGradebook(
-                        gradebookCourseId,
-                        monthArg,
-                      );
-                      if (gb.students.length === 0) {
-                        toast.warning('Khóa học này chưa có học sinh ghi danh để xuất.');
-                        return;
-                      }
-                      const headers = [
-                        'STT',
-                        'Họ và tên',
-                        'Email',
-                        'SĐT',
-                        'Ngày tham gia',
-                        'Tiến độ bài học',
-                        'Số bài nộp',
-                        ...gb.assessments.map((a) => `${a.title} (/${a.totalScore})`),
-                        'Điểm TB kỳ',
-                        'Tình trạng',
-                        'Ghi chú giảng viên',
-                      ];
-                      const rows = gb.students.map((st, idx) => [
-                        idx + 1,
-                        st.fullName,
-                        st.email,
-                        st.phoneNumber || '',
-                        st.enrolledAtText,
-                        `${st.completedLessons}/${st.totalLessons} (${st.progressPercent}%)`,
-                        `${st.submittedCount}/${gb.assessments.length}`,
-                        ...gb.assessments.map((a) => {
-                          const cell = st.scores[a.id];
-                          return cell && cell.score !== null ? cell.score.toFixed(1) : '--';
-                        }),
-                        st.averageScore !== null ? st.averageScore.toFixed(1) : '--',
-                        st.learningStatusText,
-                        st.teacherNote,
-                      ]);
-                      const periodTag = gb.month ? `thang-${gb.month}` : 'toan-khoa';
-                      const count = downloadCsvFile(
-                        headers,
-                        rows,
-                        `bang-diem-tong-hop-${periodTag}`,
-                      );
-                      toast.success(`Đã xuất bảng điểm tổng hợp của ${count} học sinh.`);
-                      setShowGradebookModal(false);
-                    } catch (err: unknown) {
-                      toast.error(
-                        err instanceof Error
-                          ? err.message
-                          : 'Không thể xuất bảng điểm tổng hợp.',
-                      );
-                    } finally {
-                      setIsExportingGradebook(false);
-                    }
-                  }}
+                  onClick={handleExportGradebookCsv}
                 >
                   {isExportingGradebook ? (
                     <Loader2 size={14} className="tku-lecturer-spin-icon" />

@@ -2,7 +2,9 @@ import {
   AlertCircle,
   BookOpen,
   CheckCircle2,
-    Clock,
+  ChevronDown,
+  ChevronUp,
+  Clock,
   CornerDownRight,
   GraduationCap,
   Inbox,
@@ -17,7 +19,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from '../../context/useToast';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
@@ -27,47 +29,98 @@ import {
 } from '../../services/lecturer.service';
 import { courseService } from '../../services/course.service';
 import { notificationService } from '../../services/notification.service';
+import { formatRelativeTime, formatVideoTime } from '../../utils/dateFormat';
+import { getInitials } from '../../utils/userDisplay';
 import './lecturerDiscussions.css';
 
-const formatVideoTime = (seconds?: number | null): string => {
-  if (typeof seconds !== 'number' || isNaN(seconds) || seconds < 0) return '00:00';
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-};
+interface DiscussionComposerProps {
+  question: LecturerDiscussionQuestion;
+  isSubmitting: boolean;
+  onClose: () => void;
+  onSend: (question: LecturerDiscussionQuestion, text: string) => Promise<boolean>;
+}
 
-const formatRelativeTime = (dateStr: string): string => {
-  try {
-    const date = new Date(dateStr);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffSec = Math.floor(diffMs / 1000);
-    const diffMin = Math.floor(diffSec / 60);
-    const diffHour = Math.floor(diffMin / 60);
-    const diffDay = Math.floor(diffHour / 24);
+const DiscussionComposer: React.FC<DiscussionComposerProps> = memo(
+  ({ question, isSubmitting, onClose, onSend }) => {
+    const [draft, setDraft] = useState('');
+    const trimmedDraft = draft.trim();
 
-    if (diffSec < 45) return 'Vừa xong';
-    if (diffMin < 60) return `${diffMin} phút trước`;
-    if (diffHour < 24) return `${diffHour} giờ trước`;
-    if (diffDay < 7) return `${diffDay} ngày trước`;
-    return date.toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-  } catch {
-    return 'Gần đây';
-  }
-};
+    const submitDraft = useCallback(async () => {
+      if (!trimmedDraft || isSubmitting) return;
+      const sent = await onSend(question, trimmedDraft);
+      if (sent) {
+        setDraft('');
+      }
+    }, [trimmedDraft, isSubmitting, onSend, question]);
 
-const getInitials = (name?: string): string => {
-  if (!name) return 'HS';
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }
-  return name.slice(0, 2).toUpperCase();
-};
+    return (
+      <div className="tku-discussion-reply-composer">
+        <div className="tku-discussion-composer-header">
+          <span className="tku-discussion-composer-reply-to">
+            Trả lời câu hỏi của <strong>{question.student.fullName}</strong>
+          </span>
+          <button
+            type="button"
+            className="tku-discussion-composer-close-btn"
+            onClick={onClose}
+            title="Đóng khung trả lời"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="tku-discussion-composer-input-row">
+          <textarea
+            className="tku-discussion-composer-textarea"
+            rows={3}
+            autoFocus
+            placeholder={`Trả lời câu hỏi của ${question.student.fullName}... (Học sinh sẽ nhận thông báo chuông ngay lập tức)`}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                void submitDraft();
+              }
+            }}
+          />
+
+          <div className="tku-discussion-composer-actions">
+            <span className="tku-discussion-composer-tip">
+              <Sparkles size={13} />
+              <span>Nhấn Ctrl+Enter để gửi nhanh</span>
+            </span>
+
+            <div className="tku-discussion-composer-btn-group">
+              <button
+                type="button"
+                className="tku-btn-cancel-reply"
+                onClick={onClose}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="tku-btn-send-reply"
+                disabled={!trimmedDraft || isSubmitting}
+                onClick={() => void submitDraft()}
+              >
+                {isSubmitting ? (
+                  <Loader2 size={14} className="tku-spin" />
+                ) : (
+                  <Send size={14} />
+                )}
+                <span>{isSubmitting ? 'Đang gửi...' : 'Gửi lời giải'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  },
+);
+
+DiscussionComposer.displayName = 'DiscussionComposer';
 
 export const LecturerDiscussionsPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -78,31 +131,34 @@ export const LecturerDiscussionsPage: React.FC = () => {
   const [questions, setQuestions] = useState<LecturerDiscussionQuestion[]>([]);
   const [courses, setCourses] = useState<Array<{ id: string; title: string }>>([]);
   const [stats, setStats] = useState({
-    totalQuestions: 0,
     unansweredCount: 0,
     answeredCount: 0,
-    timestampedCount: 0,
   });
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Filters
-  const [userSelectedCourseId, setUserSelectedCourseId] = useState<string | null>(null);
-  const [prevQueryCourseId, setPrevQueryCourseId] = useState<string | null>(queryCourseId);
+  // Filters (tự động reset khi queryCourseId đổi mà không cần setState trong render/effect)
+  const [userCourseOverride, setUserCourseOverride] = useState<{
+    forQuery: string | null;
+    value: string;
+  } | null>(null);
 
-  if (queryCourseId !== prevQueryCourseId) {
-    setPrevQueryCourseId(queryCourseId);
-    setUserSelectedCourseId(null);
-  }
-
-  const selectedCourseId = userSelectedCourseId ?? queryCourseId ?? 'all';
-  const setSelectedCourseId = (id: string) => {
-    setIsLoading(true);
-    setUserSelectedCourseId(id);
-  };
+  const selectedCourseId =
+    userCourseOverride && userCourseOverride.forQuery === queryCourseId
+      ? userCourseOverride.value
+      : (queryCourseId ?? 'all');
 
   const [selectedStatus, setSelectedStatus] = useState<'ALL' | 'UNANSWERED' | 'ANSWERED'>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, trimmed ? 220 : 0);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   const courseOptions = useMemo<CustomSelectOption[]>(() => {
     return [
@@ -122,117 +178,134 @@ export const LecturerDiscussionsPage: React.FC = () => {
     ];
   }, [stats.unansweredCount, stats.answeredCount]);
 
-  const handleCourseSelectChange = useCallback((val: string) => {
-    setSelectedCourseId(val);
-  }, []);
+  const handleCourseSelectChange = useCallback(
+    (val: string) => {
+      setIsLoading(true);
+      setUserCourseOverride({ forQuery: queryCourseId, value: val });
+    },
+    [queryCourseId],
+  );
 
   const handleStatusSelectChange = useCallback((val: string) => {
     setSelectedStatus(val as 'ALL' | 'UNANSWERED' | 'ANSWERED');
   }, []);
 
-
-  // Highlight state: quản lý ID câu hỏi hoặc câu trả lời được click từ thông báo
-  const [highlightedCommentId, setHighlightedCommentId] = useState<string | null>(() => queryCommentId);
-  const [prevQueryCommentId, setPrevQueryCommentId] = useState<string | null>(queryCommentId);
+  // Highlight state: tự động tắt sau 3.85s và tự bật lại khi queryCommentId đổi sang ID mới
+  const [clearedHighlightId, setClearedHighlightId] = useState<string | null>(null);
   const lastScrolledTargetRef = useRef<string | null>(null);
+  const highlightedCommentId =
+    queryCommentId && queryCommentId !== clearedHighlightId ? queryCommentId : null;
 
-  if (queryCommentId !== prevQueryCommentId) {
-    setPrevQueryCommentId(queryCommentId);
-    if (queryCommentId) {
-      setHighlightedCommentId(queryCommentId);
-    }
-  }
-
-  // Reply inline composer
+  // Reply inline composer & collapsed replies state
   const [activeReplyId, setActiveReplyId] = useState<string | null>(null);
-  const [replyTextMap, setReplyTextMap] = useState<Record<string, string>>({});
+  const [expandedRepliesMap, setExpandedRepliesMap] = useState<Record<string, boolean>>({});
   const [submittingReplyId, setSubmittingReplyId] = useState<string | null>(null);
   const [pinningId, setPinningId] = useState<string | null>(null);
+
+  const toggleRepliesExpanded = useCallback((questionId: string) => {
+    setExpandedRepliesMap((prev) => ({
+      ...prev,
+      [questionId]: !prev[questionId],
+    }));
+  }, []);
+
+  const handleCloseComposer = useCallback(() => {
+    setActiveReplyId(null);
+  }, []);
 
   // Check if any filter is active
   const isFiltered =
     searchQuery.trim() !== '' || selectedCourseId !== 'all' || selectedStatus !== 'ALL';
 
-  // Filter change tracking handled in loadDiscussions / useEffect
+  const requestIdRef = useRef(0);
+  const lastFetchAtRef = useRef(0);
+  const filtersRef = useRef({
+    courseId: selectedCourseId,
+    status: selectedStatus,
+    search: debouncedSearch,
+  });
 
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
-
-  // Tự động đồng bộ thời gian thực (Real-time Auto-Sync):
-  // 1) Khi tải trang lần đầu (isLoading đã khởi tạo true)
-  // 2) Tự động quét ngầm mỗi 8 giây (silent refresh, chỉ quét khi tab đang mở)
-  // 3) Khi chuyển tab quay lại cửa sổ
-  // 4) Khi chuông thông báo phát hiện có bình luận mới
   useEffect(() => {
-    let isMounted = true;
-
-    const fetchDiscussions = async () => {
-      try {
-        const res = await lecturerService.getLecturerDiscussions({
-          courseId: selectedCourseId !== 'all' ? selectedCourseId : undefined,
-          status: selectedStatus,
-          search: searchQuery.trim() || undefined,
-        });
-
-        if (isMounted) {
-          setQuestions(res.questions || []);
-          setStats(
-            res.stats || {
-              totalQuestions: 0,
-              unansweredCount: 0,
-              answeredCount: 0,
-              timestampedCount: 0,
-            }
-          );
-          setCourses(res.courses || []);
-          setError(null);
-        }
-      } catch (err) {
-        if (isMounted) {
-          const msg = err instanceof Error ? err.message : 'Không thể tải danh sách thảo luận.';
-          setError(msg);
-          toast.error(msg);
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
+    filtersRef.current = {
+      courseId: selectedCourseId,
+      status: selectedStatus,
+      search: debouncedSearch,
     };
+  }, [selectedCourseId, selectedStatus, debouncedSearch]);
 
-    fetchDiscussions();
+  useEffect(() => {
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, []);
 
-    const interval = setInterval(() => {
-      if (document.hidden) return;
-      if (isMounted) {
-        fetchDiscussions();
+  const fetchDiscussions = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    lastFetchAtRef.current = Date.now();
+    const { courseId, status, search } = filtersRef.current;
+    try {
+      const res = await lecturerService.getLecturerDiscussions({
+        courseId: courseId !== 'all' ? courseId : undefined,
+        status,
+        search: search || undefined,
+      });
+
+      if (requestId === requestIdRef.current) {
+        setQuestions(res.questions || []);
+        setStats({
+          unansweredCount: res.stats?.unansweredCount ?? 0,
+          answeredCount: res.stats?.answeredCount ?? 0,
+        });
+        setCourses(res.courses || []);
+        setError(null);
+      }
+    } catch (err) {
+      if (requestId === requestIdRef.current) {
+        const msg = err instanceof Error ? err.message : 'Không thể tải danh sách thảo luận.';
+        setError(msg);
+        toast.error(msg);
+      }
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
+
+  // Fetch ngay khi filter đổi
+  useEffect(() => {
+    void fetchDiscussions();
+  }, [fetchDiscussions, selectedCourseId, selectedStatus, debouncedSearch]);
+
+  // Đăng ký 1 lần polling 8s + focus (có cooldown) + notification listener
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (!document.hidden) {
+        void fetchDiscussions();
       }
     }, 8000);
 
     const handleFocus = () => {
-      if (isMounted && !document.hidden) {
-        fetchDiscussions();
+      if (!document.hidden && Date.now() - lastFetchAtRef.current >= 2000) {
+        void fetchDiscussions();
       }
     };
-    window.addEventListener('focus', handleFocus);
-
     const handleNewNotif = () => {
-      if (isMounted) {
-        fetchDiscussions();
-      }
+      void fetchDiscussions();
     };
+
+    window.addEventListener('focus', handleFocus);
     window.addEventListener('tku:new-notification', handleNewNotif);
 
     return () => {
-      isMounted = false;
-      clearInterval(interval);
+      window.clearInterval(interval);
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('tku:new-notification', handleNewNotif);
     };
-  }, [selectedCourseId, selectedStatus, searchQuery, refreshTrigger]);
+  }, [fetchDiscussions]);
 
   // Khi có queryCommentId (từ URL khi click thông báo):
-  // Xóa ngay param commentId khỏi URL trên thanh địa chỉ bằng window.history.replaceState
-  // để khi người dùng F5 / reload lại trang thì URL sạch sẽ, KHÔNG bị tự động nhảy lại xuống bình luận đó nữa!
+  // Xóa param commentId khỏi URL để F5 không tự động cuộn lại
   useEffect(() => {
     if (queryCommentId) {
       lastScrolledTargetRef.current = null;
@@ -248,109 +321,141 @@ export const LecturerDiscussionsPage: React.FC = () => {
     }
   }, [queryCommentId]);
 
+  const hasQuestions = questions.length > 0;
+
   // Tự động cuộn đến câu hỏi hoặc phản hồi được chọn từ thông báo (chỉ cuộn 1 lần cho mỗi ID)
   useEffect(() => {
-    if (highlightedCommentId && questions.length > 0 && lastScrolledTargetRef.current !== highlightedCommentId) {
-      lastScrolledTargetRef.current = highlightedCommentId;
-      const timer = setTimeout(() => {
-        const el =
-          document.getElementById(`comment-${highlightedCommentId}`) ||
-          document.getElementById(`question-${highlightedCommentId}`);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-
-        // Tự động gỡ bỏ viền highlight sau 3.5 giây để trả lại giao diện bình thường
-        setTimeout(() => {
-          setHighlightedCommentId(null);
-        }, 3500);
-      }, 350);
-      return () => clearTimeout(timer);
+    if (
+      !highlightedCommentId ||
+      !hasQuestions ||
+      lastScrolledTargetRef.current === highlightedCommentId
+    ) {
+      return;
     }
-  }, [highlightedCommentId, questions]);
 
-  // Tự động kiểm tra và đánh dấu đã đọc thông báo liên quan đến câu hỏi đang xem
+    lastScrolledTargetRef.current = highlightedCommentId;
+    const scrollTimer = window.setTimeout(() => {
+      const el =
+        document.getElementById(`comment-${highlightedCommentId}`) ||
+        document.getElementById(`question-${highlightedCommentId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+    };
+  }, [highlightedCommentId, hasQuestions]);
+
+  // Tự động tắt hiệu ứng highlight tách riêng để không bị reset bởi polling
+  useEffect(() => {
+    if (!highlightedCommentId) return;
+    const clearTimer = window.setTimeout(() => {
+      setClearedHighlightId(highlightedCommentId);
+    }, 3850);
+    return () => {
+      window.clearTimeout(clearTimer);
+    };
+  }, [highlightedCommentId]);
+
+  // Tự động kiểm tra và đánh dấu đã đọc thông báo liên quan (chỉ gọi 1 lần cho mỗi targetId)
+  const handledNotifIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const targetId = queryCommentId || highlightedCommentId;
-    if (targetId) {
-      notificationService
-        .getNotifications(20)
-        .then(async (res) => {
-          const unreadTargets = (res.notifications || []).filter(
-            (n) => !n.isRead && n.targetUrl && n.targetUrl.includes(targetId)
+    if (!targetId || handledNotifIdsRef.current.has(targetId)) return;
+    handledNotifIdsRef.current.add(targetId);
+
+    let isMounted = true;
+    notificationService
+      .getNotifications(20)
+      .then(async (res) => {
+        if (!isMounted) return;
+        const unreadTargets = (res.notifications || []).filter(
+          (n) => !n.isRead && n.targetUrl && n.targetUrl.includes(targetId)
+        );
+        if (unreadTargets.length > 0) {
+          await Promise.all(
+            unreadTargets.map((notif) => notificationService.markAsRead(notif.id))
           );
-          if (unreadTargets.length > 0) {
-            await Promise.all(
-              unreadTargets.map((notif) => notificationService.markAsRead(notif.id))
-            );
+          if (isMounted) {
             window.dispatchEvent(
               new CustomEvent('tku:notification-read', { detail: { id: targetId } })
             );
           }
-        })
-        .catch(() => {});
-    }
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
   }, [queryCommentId, highlightedCommentId]);
 
   const resetFilters = useCallback(() => {
-    setSelectedCourseId('all');
+    setIsLoading(true);
+    setUserCourseOverride({ forQuery: queryCourseId, value: 'all' });
     setSelectedStatus('ALL');
     setSearchQuery('');
-  }, []);
+  }, [queryCourseId]);
 
   // Handle Reply
-  const handleSendReply = async (question: LecturerDiscussionQuestion) => {
-    const text = (replyTextMap[question.id] || '').trim();
-    if (!text) {
-      toast.error('Vui lòng nhập nội dung câu trả lời.');
-      return;
-    }
+  const handleSendReply = useCallback(
+    async (question: LecturerDiscussionQuestion, text: string): Promise<boolean> => {
+      const trimmed = text.trim();
+      if (!trimmed) {
+        toast.error('Vui lòng nhập nội dung câu trả lời.');
+        return false;
+      }
 
-    setSubmittingReplyId(question.id);
-    try {
-      await lecturerService.replyDiscussion(
-        question.course.id,
-        question.lesson.id,
-        question.id,
-        text,
-        null
-      );
-      toast.success('Đã gửi phản hồi thành công và thông báo tới học sinh!');
-      // Clear reply box for this question
-      setReplyTextMap((prev) => ({ ...prev, [question.id]: '' }));
-      setActiveReplyId(null);
-      // Reload discussions list
-      setRefreshTrigger((prev) => prev + 1);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Không thể gửi phản hồi.';
-      toast.error(msg);
-    } finally {
-      setSubmittingReplyId(null);
-    }
-  };
+      setSubmittingReplyId(question.id);
+      try {
+        await lecturerService.replyDiscussion(
+          question.course.id,
+          question.lesson.id,
+          question.id,
+          trimmed,
+          null,
+        );
+        toast.success('Đã gửi phản hồi thành công và thông báo tới học sinh!');
+        setActiveReplyId(null);
+        setExpandedRepliesMap((prev) => ({ ...prev, [question.id]: true }));
+        void fetchDiscussions();
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Không thể gửi phản hồi.';
+        toast.error(msg);
+        return false;
+      } finally {
+        setSubmittingReplyId(null);
+      }
+    },
+    [fetchDiscussions],
+  );
 
   // Handle Pin/Unpin
-  const handleTogglePin = async (
-    question: LecturerDiscussionQuestion,
-    commentId: string,
-    currentPinned: boolean
-  ) => {
-    setPinningId(commentId);
-    try {
-      await courseService.togglePinComment(
-        question.course.id,
-        question.lesson.id,
-        commentId
-      );
-      toast.success(currentPinned ? 'Đã bỏ ghim câu trả lời.' : 'Đã ghim câu trả lời chuẩn xác!');
-      setRefreshTrigger((prev) => prev + 1);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Thao tác ghim thất bại.';
-      toast.error(msg);
-    } finally {
-      setPinningId(null);
-    }
-  };
+  const handleTogglePin = useCallback(
+    async (question: LecturerDiscussionQuestion, commentId: string, currentPinned: boolean) => {
+      setPinningId(commentId);
+      try {
+        await courseService.togglePinComment(
+          question.course.id,
+          question.lesson.id,
+          commentId,
+        );
+        toast.success(
+          currentPinned ? 'Đã bỏ ghim câu trả lời.' : 'Đã ghim câu trả lời chuẩn xác!',
+        );
+        void fetchDiscussions();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Thao tác ghim thất bại.';
+        toast.error(msg);
+      } finally {
+        setPinningId(null);
+      }
+    },
+    [fetchDiscussions],
+  );
 
   return (
     <div className="tku-discussions-page">
@@ -370,48 +475,62 @@ export const LecturerDiscussionsPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 2. Filter Bar - Synchronized with Assignments Filter Bar */}
-      <section className="tku-discussions-filter-bar">
-        <div className="tku-discussions-search-wrap">
-          <Search size={18} className="tku-discussions-search-icon" />
-          <input
-            type="text"
-            className="tku-discussions-search-input"
-            placeholder="Tìm kiếm theo nội dung câu hỏi, tên học sinh, bài học..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+      {/* 2. Filter Bar - Synchronized Unified Toolbar */}
+      <section className="tku-discussions-filter-card">
+        <div className="tku-discussions-filter-bar">
+          <div className="tku-discussions-search-wrap">
+            <Search size={16} className="tku-discussions-search-icon" />
+            <input
+              type="text"
+              className="tku-discussions-search-input"
+              placeholder="Tìm kiếm theo nội dung câu hỏi, tên học sinh, bài học..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="tku-discussions-search-clear"
+                onClick={() => setSearchQuery('')}
+                title="Xóa tìm kiếm"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+
+          <CustomSelect
+            value={selectedCourseId}
+            onChange={handleCourseSelectChange}
+            options={courseOptions}
+            icon={<BookOpen size={14} />}
+            ariaLabel="Lọc theo khóa học"
+            defaultValue="all"
+            className="tku-discussions-custom-select tku-discussions-custom-select--course"
           />
-          {searchQuery && (
+
+          <CustomSelect
+            value={selectedStatus}
+            onChange={handleStatusSelectChange}
+            options={statusOptions}
+            icon={<MessageSquare size={14} />}
+            ariaLabel="Lọc theo trạng thái câu hỏi"
+            defaultValue="ALL"
+            className="tku-discussions-custom-select"
+          />
+
+          {isFiltered && (
             <button
               type="button"
-              className="tku-discussions-search-clear"
-              onClick={() => setSearchQuery('')}
-              title="Xóa tìm kiếm"
+              className="tku-discussions-reset-btn"
+              onClick={resetFilters}
+              title="Xóa tất cả bộ lọc"
             >
-              <X size={15} />
+              <RotateCcw size={14} />
+              <span>Đặt lại</span>
             </button>
           )}
         </div>
-
-        <CustomSelect
-          value={selectedCourseId}
-          onChange={handleCourseSelectChange}
-          options={courseOptions}
-          icon={<BookOpen size={14} />}
-          ariaLabel="Lọc theo khóa học"
-          defaultValue="all"
-          className="tku-discussions-custom-select"
-        />
-
-        <CustomSelect
-          value={selectedStatus}
-          onChange={handleStatusSelectChange}
-          options={statusOptions}
-          icon={<MessageSquare size={14} />}
-          ariaLabel="Lọc theo trạng thái câu hỏi"
-          defaultValue="ALL"
-          className="tku-discussions-custom-select"
-        />
       </section>
 
       {/* 4. DISCUSSIONS LIST */}
@@ -430,7 +549,7 @@ export const LecturerDiscussionsPage: React.FC = () => {
               className="tku-btn-primary"
               onClick={() => {
                 setIsLoading(true);
-                setRefreshTrigger((prev) => prev + 1);
+                void fetchDiscussions();
               }}
             >
               Thử lại
@@ -450,8 +569,7 @@ export const LecturerDiscussionsPage: React.FC = () => {
             {isFiltered && (
               <button
                 type="button"
-                className="tku-discussions-reset-btn"
-                style={{ marginTop: 8 }}
+                className="tku-discussions-reset-btn tku-discussions-reset-btn--empty"
                 onClick={resetFilters}
               >
                 <RotateCcw size={15} />
@@ -462,15 +580,20 @@ export const LecturerDiscussionsPage: React.FC = () => {
         ) : (
           <div className="tku-discussions-cards">
             {questions.map((q) => {
-              const currentReplyText = replyTextMap[q.id] || '';
               const isReplying = submittingReplyId === q.id;
+              const replyCount = q.replies?.length ?? 0;
+              const hasHighlightedReply = Boolean(
+                highlightedCommentId && q.replies?.some((r) => r.id === highlightedCommentId),
+              );
+              const isRepliesExpanded =
+                replyCount > 0 && (Boolean(expandedRepliesMap[q.id]) || hasHighlightedReply);
 
               return (
                 <article
                   key={q.id}
                   id={`question-${q.id}`}
                   className={`tku-discussion-card ${
-                    highlightedCommentId === q.id || q.replies.some((r) => r.id === highlightedCommentId)
+                    highlightedCommentId === q.id || hasHighlightedReply
                       ? 'is-target-highlighted'
                       : ''
                   }`}
@@ -500,12 +623,10 @@ export const LecturerDiscussionsPage: React.FC = () => {
                             <Clock size={12.5} />
                             <span>{formatRelativeTime(q.createdAt)}</span>
                           </span>
-                          <span className="tku-discussion-sep">•</span>
                           <span className="tku-discussion-course" title={q.course.title}>
-                            <BookOpen size={12.5} />
+                            <BookOpen size={12} className="tku-discussion-course__icon" />
                             <span>{q.course.title}</span>
                           </span>
-                          <span className="tku-discussion-sep">•</span>
                           <span className="tku-discussion-lesson" title={q.lesson.title}>
                             {q.lesson.title}
                           </span>
@@ -540,7 +661,7 @@ export const LecturerDiscussionsPage: React.FC = () => {
                     <p>{q.content}</p>
                   </div>
 
-                  {/* Card Actions - Synchronized with Student Side */}
+                  {/* Card Actions */}
                   <div className="tku-discussion-card-actions">
                     <button
                       type="button"
@@ -552,18 +673,45 @@ export const LecturerDiscussionsPage: React.FC = () => {
                       }}
                     >
                       <CornerDownRight size={13} />
-                      <span>
-                        Trả lời {q.replies && q.replies.length > 0 ? `(${q.replies.length})` : ''}
-                      </span>
+                      <span>Trả lời</span>
                     </button>
+
+                    {replyCount > 0 && (
+                      <button
+                        type="button"
+                        className={`tku-discussion-action-btn tku-discussion-action-btn--toggle ${
+                          isRepliesExpanded ? 'is-expanded' : ''
+                        }`}
+                        onClick={() => toggleRepliesExpanded(q.id)}
+                        aria-expanded={isRepliesExpanded}
+                      >
+                        <MessageSquare size={13} />
+                        <span>
+                          {isRepliesExpanded
+                            ? `Thu gọn phản hồi (${replyCount})`
+                            : `Xem phản hồi (${replyCount})`}
+                        </span>
+                        {isRepliesExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
+                    )}
                   </div>
 
-                  {/* Nested Replies Section */}
-                  {q.replies && q.replies.length > 0 && (
+                  {/* Collapsible Nested Replies Section */}
+                  {isRepliesExpanded && (
                     <div className="tku-discussion-replies-section">
-                      <div className="tku-discussion-replies-heading">
-                        <MessageSquare size={14} />
-                        <span>Các phản hồi đã có ({q.replies.length}):</span>
+                      <div className="tku-discussion-replies-heading-row">
+                        <div className="tku-discussion-replies-heading">
+                          <MessageSquare size={14} />
+                          <span>Các phản hồi đã có ({replyCount}):</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="tku-discussion-collapse-link"
+                          onClick={() => toggleRepliesExpanded(q.id)}
+                        >
+                          <ChevronUp size={13} />
+                          <span>Thu gọn</span>
+                        </button>
                       </div>
 
                       <div className="tku-discussion-replies-list">
@@ -650,72 +798,12 @@ export const LecturerDiscussionsPage: React.FC = () => {
 
                   {/* Inline Quick Reply Composer - Opens when clicking "Trả lời" */}
                   {activeReplyId === q.id && (
-                    <div className="tku-discussion-reply-composer">
-                      <div className="tku-discussion-composer-header">
-                        <span className="tku-discussion-composer-reply-to">
-                          Trả lời câu hỏi của <strong>{q.student.fullName}</strong>
-                        </span>
-                        <button
-                          type="button"
-                          className="tku-discussion-composer-close-btn"
-                          onClick={() => setActiveReplyId(null)}
-                          title="Đóng khung trả lời"
-                        >
-                          <X size={15} />
-                        </button>
-                      </div>
-
-                      <div className="tku-discussion-composer-input-row">
-                        <textarea
-                          className="tku-discussion-composer-textarea"
-                          rows={3}
-                          autoFocus
-                          placeholder={`Trả lời câu hỏi của ${q.student.fullName}... (Học sinh sẽ nhận thông báo chuông ngay lập tức)`}
-                          value={currentReplyText}
-                          onChange={(e) =>
-                            setReplyTextMap((prev) => ({ ...prev, [q.id]: e.target.value }))
-                          }
-                          onKeyDown={(e) => {
-                            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                              e.preventDefault();
-                              if (currentReplyText.trim() && !isReplying) {
-                                handleSendReply(q);
-                              }
-                            }
-                          }}
-                        />
-
-                        <div className="tku-discussion-composer-actions">
-                          <span className="tku-discussion-composer-tip">
-                            <Sparkles size={13} />
-                            <span>Nhấn Ctrl+Enter để gửi nhanh</span>
-                          </span>
-
-                          <div className="tku-discussion-composer-btn-group">
-                            <button
-                              type="button"
-                              className="tku-btn-cancel-reply"
-                              onClick={() => setActiveReplyId(null)}
-                            >
-                              Hủy
-                            </button>
-                            <button
-                              type="button"
-                              className="tku-btn-send-reply"
-                              disabled={!currentReplyText.trim() || isReplying}
-                              onClick={() => handleSendReply(q)}
-                            >
-                              {isReplying ? (
-                                <Loader2 size={14} className="tku-spin" />
-                              ) : (
-                                <Send size={14} />
-                              )}
-                              <span>{isReplying ? 'Đang gửi...' : 'Gửi lời giải'}</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                    <DiscussionComposer
+                      question={q}
+                      isSubmitting={isReplying}
+                      onClose={handleCloseComposer}
+                      onSend={handleSendReply}
+                    />
                   )}
                 </article>
               );

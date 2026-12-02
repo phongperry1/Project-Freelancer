@@ -18,14 +18,20 @@ import {
   KeyRound,
   Video,
   Users,
+  FlaskConical,
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
-import { StudyEngagementBanner } from '../../components/common/StudyEngagementBanner';
 import {
   courseService,
   type PublicCourseItem,
   type StudentLessonsOverviewResponse,
 } from '../../services/course.service';
+import {
+  getCourseGradeLabel,
+  isStudentCourseEnrolled,
+  normalizeCourseGrade,
+  type NormalizedCourseGrade,
+} from '../../utils/courseDisplay';
 import '../course/coursesPage.css';
 import './roadmapPage.css';
 
@@ -93,10 +99,12 @@ const ROADMAP_TABS: TabDefinition[] = [
 /**
  * Phân loại khóa học vào đúng tab dựa trên grade hoặc tiêu đề khóa học
  */
-const getCourseGrade = (course: PublicCourseItem): RoadmapTab => {
-  const g = String(course.grade || '').toLowerCase().trim();
-  if (g === '10' || g === '11' || g === '12' || g === 'exam') {
-    return g as RoadmapTab;
+const getCourseGrade = (course: PublicCourseItem): NormalizedCourseGrade => {
+  if (course.grade) {
+    const explicit = normalizeCourseGrade(course.grade);
+    if (explicit !== 'other') {
+      return explicit;
+    }
   }
   const text = `${course.title || ''} ${course.description || ''}`.toLowerCase();
   if (
@@ -121,48 +129,28 @@ const getCourseGrade = (course: PublicCourseItem): RoadmapTab => {
   return 'other';
 };
 
-const getGradeBadgeLabel = (grade: string | undefined): string => {
-  const g = String(grade || '').toLowerCase().trim();
-  switch (g) {
-    case '10':
-      return 'Lớp 10';
-    case '11':
-      return 'Lớp 11';
-    case '12':
-      return 'Lớp 12';
-    case 'exam':
-      return 'Luyện thi THPT & ĐGNL';
-    case 'other':
-      return 'Chuyên đề Hóa học';
-    default:
-      return 'Chuyên đề Hóa học';
-  }
+const getGradeBadgeLabel = (normalized: NormalizedCourseGrade): string => {
+  return normalized === 'other'
+    ? 'Chuyên đề Hóa học'
+    : getCourseGradeLabel(normalized, 'short');
 };
 
-const getGradeBadgeClass = (grade: string | undefined): string => {
-  const g = String(grade || '').toLowerCase().trim();
-  switch (g) {
-    case '10':
-      return 'tku-academic-badge--10';
-    case '11':
-      return 'tku-academic-badge--11';
-    case '12':
-      return 'tku-academic-badge--12';
-    case 'exam':
-      return 'tku-academic-badge--exam';
-    default:
-      return 'tku-academic-badge--other';
-  }
-};
+const getGradeBadgeClass = (normalized: NormalizedCourseGrade): string =>
+  `tku-academic-badge--${normalized}`;
+
+const VALID_ROADMAP_TABS = new Set<string>(ROADMAP_TABS.map((t) => t.key));
 
 export const RoadmapPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isAuthenticated, user } = useAuth();
 
-  // Tab đang hoạt động
-  const initialTab = (searchParams.get('tab') as RoadmapTab) || 'all';
-  const [activeTab, setActiveTab] = useState<RoadmapTab>(initialTab);
+  // Tab đang hoạt động (đồng bộ trực tiếp với URL ?tab= và xác thực hợp lệ)
+  const rawTabParam = searchParams.get('tab');
+  const activeTab: RoadmapTab =
+    rawTabParam && VALID_ROADMAP_TABS.has(rawTabParam)
+      ? (rawTabParam as RoadmapTab)
+      : 'all';
 
   // Danh sách toàn bộ khóa học thật từ cơ sở dữ liệu (khởi tạo ngay từ cache nếu đã có)
   const [allCourses, setAllCourses] = useState<PublicCourseItem[]>(
@@ -173,15 +161,18 @@ export const RoadmapPage: React.FC = () => {
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const isStaff = user?.role === 'TEACHER' || user?.role === 'ADMIN';
+  const isStudentUser = isAuthenticated && user?.role === 'STUDENT';
+
   // Dữ liệu tiến độ thực tế của học sinh nếu đã đăng nhập
   const [studentProgress, setStudentProgress] = useState<StudentLessonsOverviewResponse | null>(
-    () => (isAuthenticated ? courseService.peekStudentLessonsOverview() : null),
+    () => (isStudentUser ? courseService.peekStudentLessonsOverview() : null),
   );
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
 
   // Đồng bộ URL query khi chuyển tab
   const handleTabChange = useCallback(
     (tab: RoadmapTab) => {
-      setActiveTab(tab);
       setSearchParams({ tab }, { replace: true });
     },
     [setSearchParams],
@@ -191,7 +182,7 @@ export const RoadmapPage: React.FC = () => {
     (forceRefresh: boolean, isCancelled?: () => boolean) =>
       Promise.all([
         courseService.getPublicCourses(undefined, { forceRefresh }),
-        isAuthenticated
+        isStudentUser
           ? courseService
               .getStudentLessonsOverview(undefined, { forceRefresh })
               .catch(() => null)
@@ -200,9 +191,7 @@ export const RoadmapPage: React.FC = () => {
         .then(([coursesRes, progressRes]) => {
           if (isCancelled?.()) return;
           setAllCourses(coursesRes.courses || []);
-          if (progressRes) {
-            setStudentProgress(progressRes);
-          }
+          setStudentProgress(isStudentUser ? progressRes : null);
         })
         .catch((err: unknown) => {
           if (isCancelled?.()) return;
@@ -218,7 +207,7 @@ export const RoadmapPage: React.FC = () => {
             setIsLoadingCourses(false);
           }
         }),
-    [isAuthenticated],
+    [isStudentUser],
   );
 
   // Tải danh sách khóa học thật từ Database
@@ -231,15 +220,21 @@ export const RoadmapPage: React.FC = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
     let isMounted = true;
-    void syncRoadmapData(false, () => !isMounted);
+    void syncRoadmapData(isAuthenticated, () => !isMounted);
 
     return () => {
       isMounted = false;
     };
-  }, [syncRoadmapData]);
+  }, [syncRoadmapData, isAuthenticated]);
 
-  // Bộ đếm số lượng khóa học cố định theo từng tab (không bao giờ nhảy về 0)
-  const tabCounts = useMemo(() => {
+  // Tính toán 1 lượt duy nhất cho tabCounts, coursesByTab, courseGradeById, totalLessons và totalChapters
+  const {
+    tabCounts,
+    coursesByTab,
+    courseGradeById,
+    totalLessons,
+    totalChapters,
+  } = useMemo(() => {
     const counts: Record<RoadmapTab, number> = {
       all: allCourses.length,
       exam: 0,
@@ -248,51 +243,61 @@ export const RoadmapPage: React.FC = () => {
       '10': 0,
       other: 0,
     };
-    allCourses.forEach((c) => {
+    const grouped: Record<RoadmapTab, PublicCourseItem[]> = {
+      all: allCourses,
+      exam: [],
+      '12': [],
+      '11': [],
+      '10': [],
+      other: [],
+    };
+    const gradeMap: Record<string, NormalizedCourseGrade> = {};
+    let lessons = 0;
+    let chapters = 0;
+
+    for (const c of allCourses) {
       const g = getCourseGrade(c);
-      counts[g] = (counts[g] || 0) + 1;
-    });
-    return counts;
+      gradeMap[c.id] = g;
+      counts[g] += 1;
+      grouped[g].push(c);
+      lessons += c.lessonCount || 0;
+      chapters += c.chapterCount || 0;
+    }
+
+    return {
+      tabCounts: counts,
+      coursesByTab: grouped,
+      courseGradeById: gradeMap,
+      totalLessons: lessons,
+      totalChapters: chapters,
+    };
   }, [allCourses]);
 
   // Danh sách khóa học thuộc Tab đang chọn
-  const activeCourses = useMemo(() => {
-    if (activeTab === 'all') return allCourses;
-    return allCourses.filter((c) => getCourseGrade(c) === activeTab);
-  }, [allCourses, activeTab]);
+  const activeCourses = coursesByTab[activeTab];
 
-  // Thống kê tổng hợp toàn hệ thống
-  const totalLessons = useMemo(
-    () => allCourses.reduce((acc, c) => acc + (c.lessonCount || 0), 0),
-    [allCourses],
-  );
-  const totalChapters = useMemo(
-    () => allCourses.reduce((acc, c) => acc + (c.chapterCount || 0), 0),
-    [allCourses],
-  );
-
-  // Thống kê riêng cho Tab đang chọn
+  // Thống kê riêng cho Tab đang chọn (chỉ 1 vòng lặp)
   const activeTabMeta = useMemo(() => {
     const found = ROADMAP_TABS.find((t) => t.key === activeTab);
     return found || ROADMAP_TABS[0];
   }, [activeTab]);
 
   const activeTabStats = useMemo(() => {
-    const coursesCount = activeCourses.length;
-    const chaptersCount = activeCourses.reduce((sum, c) => sum + (c.chapterCount || 0), 0);
-    const lessonsCount = activeCourses.reduce((sum, c) => sum + (c.lessonCount || 0), 0);
-
-    // Thu thập danh sách giảng viên phụ trách thực tế
+    let chaptersCount = 0;
+    let lessonsCount = 0;
     const teachersMap = new Map<string, string>();
-    activeCourses.forEach((c) => {
+
+    for (const c of activeCourses) {
+      chaptersCount += c.chapterCount || 0;
+      lessonsCount += c.lessonCount || 0;
       if (c.teacher?.fullName) {
         teachersMap.set(c.teacher.id, c.teacher.fullName);
       }
-    });
-    const teachersList = Array.from(teachersMap.values());
+    }
 
+    const teachersList = Array.from(teachersMap.values());
     return {
-      coursesCount,
+      coursesCount: activeCourses.length,
       chaptersCount,
       lessonsCount,
       teachers: teachersList.length > 0 ? teachersList.join(', ') : 'Đội ngũ Giảng viên TKU',
@@ -301,14 +306,13 @@ export const RoadmapPage: React.FC = () => {
 
   // Bản đồ tra cứu tiến độ O(1) cho từng khóa học
   const enrolledProgressMap = useMemo(() => {
+    if (!isStudentUser || !studentProgress?.enrolledCourses) return {};
     const map: Record<string, number> = {};
-    if (studentProgress?.enrolledCourses) {
-      for (const ec of studentProgress.enrolledCourses) {
-        map[ec.id] = ec.progressPercent ?? 0;
-      }
+    for (const ec of studentProgress.enrolledCourses) {
+      map[ec.id] = ec.progressPercent ?? 0;
     }
     return map;
-  }, [studentProgress]);
+  }, [isStudentUser, studentProgress]);
 
   return (
     <div className="tku-app tku-courses-page-wrapper">
@@ -395,11 +399,6 @@ export const RoadmapPage: React.FC = () => {
             </div>
           </div>
         </section>
-
-        {/* ================================================================
-            1.5 PERSONALIZED STUDY STREAK & CONTINUE LEARNING
-            ================================================================ */}
-        <StudyEngagementBanner />
 
         {/* ================================================================
             2. TOOLBAR: TABS CHỌN LỘ TRÌNH THEO KHỐI LỚP (BỘ ĐẾM CHÍNH XÁC)
@@ -572,26 +571,35 @@ export const RoadmapPage: React.FC = () => {
               <div className="tku-roadmap-stepper-list">
                 {activeCourses.map((course, index) => {
                   const chapters = course.chapters || [];
-                  const isStaff = user?.role === 'TEACHER' || user?.role === 'ADMIN';
-                  const isEnrolled = Boolean(isAuthenticated && course.isEnrolled);
+                  const courseGrade = courseGradeById[course.id] ?? 'other';
+                  const isCourseOwner = Boolean(isStaff && course.teacher?.id === user?.id);
                   const progressPct = enrolledProgressMap[course.id] ?? 0;
+                  const isEnrolled =
+                    enrolledProgressMap[course.id] !== undefined ||
+                    isStudentCourseEnrolled({
+                      courseId: course.id,
+                      isEnrolled: course.isEnrolled,
+                      isAuthenticated,
+                      user,
+                    });
+                  const canEnterRoom = isEnrolled || isCourseOwner;
 
                   return (
                     <article
                       key={course.id}
-                      className={`tku-roadmap-stage-block ${isEnrolled ? 'is-enrolled' : ''}`}
-                      onClick={() => navigate(isEnrolled ? `/courses/${course.id}/learn` : `/courses/${course.id}`)}
+                      className={`tku-roadmap-stage-block ${canEnterRoom ? 'is-enrolled' : ''}`}
+                      onClick={() => navigate(canEnterRoom ? `/courses/${course.id}/learn` : `/courses/${course.id}`)}
                       role="link"
                       tabIndex={0}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          navigate(isEnrolled ? `/courses/${course.id}/learn` : `/courses/${course.id}`);
+                          navigate(canEnterRoom ? `/courses/${course.id}/learn` : `/courses/${course.id}`);
                         }
                       }}
                       aria-label={
-                        isEnrolled
-                          ? `Khóa học ${course.title} - ${isStaff ? 'Khóa học của bạn' : `Đang theo học (${progressPct}%)`}, bấm để vào phòng học`
+                        canEnterRoom
+                          ? `Khóa học ${course.title} - ${isCourseOwner ? 'Khóa học của bạn' : `Đang theo học (${progressPct}%)`}, bấm để vào phòng học`
                           : `Khóa học ${course.title} - Bấm để xem chi tiết khóa học`
                       }
                     >
@@ -600,17 +608,17 @@ export const RoadmapPage: React.FC = () => {
                         <div className="tku-roadmap-stage-badges-left">
                           <span className="tku-roadmap-stage-num-badge">
                             <Compass size={12} />
-                            <span>Chặng 0{index + 1}</span>
+                            <span>Chặng {index + 1 < 10 ? `0${index + 1}` : index + 1}</span>
                           </span>
 
-                          <span className={`tku-roadmap-stage-grade-badge ${getGradeBadgeClass(course.grade)}`}>
-                            {getGradeBadgeLabel(course.grade)}
+                          <span className={`tku-roadmap-stage-grade-badge ${getGradeBadgeClass(courseGrade)}`}>
+                            {getGradeBadgeLabel(courseGrade)}
                           </span>
 
-                          {isEnrolled ? (
+                          {canEnterRoom ? (
                             <span className="tku-roadmap-stage-enrolled-badge">
                               <CheckCircle2 size={13} />
-                              <span>{isStaff ? 'Khóa học của bạn' : `Đang theo học (${progressPct}%)`}</span>
+                              <span>{isCourseOwner ? 'Khóa học của bạn' : `Đang theo học (${progressPct}%)`}</span>
                             </span>
                           ) : isStaff ? (
                             <span className="tku-roadmap-stage-key-badge">
@@ -637,8 +645,27 @@ export const RoadmapPage: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Nội dung chính của chặng */}
+                      {/* Nội dung chính của chặng (Thumbnail khóa học + Thông tin chi tiết) */}
                       <div className="tku-roadmap-stage-main">
+                        <div className="tku-roadmap-stage-thumb">
+                          {course.thumbnailUrl && !failedThumbIds[course.id] ? (
+                            <img
+                              src={course.thumbnailUrl}
+                              alt={course.title}
+                              loading="lazy"
+                              className="tku-roadmap-stage-thumb-img"
+                              onError={() =>
+                                setFailedThumbIds((prev) => ({ ...prev, [course.id]: true }))
+                              }
+                            />
+                          ) : (
+                            <div className="tku-roadmap-stage-thumb-fallback" aria-hidden="true">
+                              <FlaskConical size={26} />
+                              <span>TKU E-Learning</span>
+                            </div>
+                          )}
+                        </div>
+
                         <div className="tku-roadmap-stage-info">
                           <h4 className="tku-roadmap-stage-title" title={course.title}>
                             {course.title}
@@ -657,7 +684,7 @@ export const RoadmapPage: React.FC = () => {
 
                             <span className="tku-roadmap-stage-meta-item tku-roadmap-stage-meta-item--lessons">
                               <Video size={13} />
-                              <span>{course.lessonCount || 0} Bài giảng & Video</span>
+                              <span>{course.lessonCount || 0} Bài giảng &amp; Video</span>
                             </span>
 
                             <span className="tku-roadmap-stage-meta-item tku-roadmap-stage-meta-item--students">
@@ -665,49 +692,58 @@ export const RoadmapPage: React.FC = () => {
                               <span>{course.studentCount || 0} Học sinh tham gia</span>
                             </span>
                           </div>
-
-                          {/* Cấu trúc Chương học thực tế từ Cơ sở dữ liệu */}
-                          {chapters.length > 0 ? (
-                            <div className="tku-roadmap-chapters-wrap">
-                              <div className="tku-roadmap-chapters-label">
-                                <Layers size={13} />
-                                <span>Khung chương trình then chốt ({chapters.length} chương):</span>
-                              </div>
-
-                              <div className="tku-roadmap-chapters-grid">
-                                {chapters.map((ch, chIdx) => (
-                                  <div key={ch.id} className="tku-roadmap-chapter-card">
-                                    <div className="tku-roadmap-chapter-left">
-                                      <span className="tku-roadmap-chapter-num">
-                                        {chIdx + 1 < 10 ? `0${chIdx + 1}` : chIdx + 1}
-                                      </span>
-                                      <span className="tku-roadmap-chapter-name" title={ch.title}>
-                                        {ch.title}
-                                      </span>
-                                    </div>
-                                    <span
-                                      className={`tku-roadmap-chapter-count ${
-                                        (ch.lessonCount || 0) > 0 ? 'has-lessons' : ''
-                                      }`}
-                                    >
-                                      {ch.lessonCount || 0} bài
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="tku-roadmap-chapters-empty">
-                              <Clock size={13} />
-                              <span>Chương trình học đang được đồng bộ bài giảng video và tài liệu mới</span>
-                            </div>
-                          )}
                         </div>
                       </div>
 
+                      {/* Cấu trúc Chương học thực tế từ Cơ sở dữ liệu */}
+                      {chapters.length > 0 ? (
+                        <div className="tku-roadmap-chapters-wrap">
+                          <div className="tku-roadmap-chapters-label">
+                            <Layers size={13} />
+                            <span>Khung chương trình then chốt ({chapters.length} chương):</span>
+                          </div>
+
+                          <div className="tku-roadmap-chapters-grid">
+                            {chapters.map((ch, chIdx) => (
+                              <div key={ch.id} className="tku-roadmap-chapter-card">
+                                <div className="tku-roadmap-chapter-left">
+                                  <span className="tku-roadmap-chapter-num">
+                                    {chIdx + 1 < 10 ? `0${chIdx + 1}` : chIdx + 1}
+                                  </span>
+                                  <span className="tku-roadmap-chapter-name" title={ch.title}>
+                                    {ch.title}
+                                  </span>
+                                </div>
+                                <span
+                                  className={`tku-roadmap-chapter-count ${
+                                    (ch.lessonCount || 0) > 0 ? 'has-lessons' : ''
+                                  }`}
+                                >
+                                  {ch.lessonCount || 0} bài
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="tku-roadmap-chapters-empty">
+                          <Clock size={13} />
+                          <span>Chương trình học đang được đồng bộ bài giảng video và tài liệu mới</span>
+                        </div>
+                      )}
+
                       {/* Thanh tiến độ học tập nếu đã ghi danh */}
                       {isEnrolled && (
-                        <div className="tku-roadmap-stage-progress-bar-wrap" title={`Đã hoàn thành ${progressPct}%`}>
+                        <div
+                          className={`tku-roadmap-stage-progress-bar-wrap ${
+                            progressPct >= 100
+                              ? 'is-complete'
+                              : progressPct > 0
+                                ? 'is-active'
+                                : 'is-idle'
+                          }`}
+                          title={`Đã hoàn thành ${progressPct}%`}
+                        >
                           <div className="tku-roadmap-stage-progress-meta">
                             <span className="tku-roadmap-stage-progress-label">
                               <CheckCircle2 size={13} />

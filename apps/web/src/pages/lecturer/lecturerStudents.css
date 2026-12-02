@@ -7,7 +7,7 @@
   padding: 28px 36px 48px 36px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
   max-width: 1600px;
   margin: 0 auto;
   width: 100%;
@@ -20,7 +20,7 @@
 .tku-monitoring-panel {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
   width: 100%;
   min-width: 0;
 }
@@ -111,10 +111,11 @@
 .tku-students-nav-tabs {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
   background: #f1f5f9;
-  padding: 6px;
-  border-radius: 14px;
+  padding: 5px;
+  border-radius: 12px;
   border: 1px solid #e2e8f0;
   width: fit-content;
 }
@@ -123,60 +124,60 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 20px;
-  border-radius: 10px;
+  padding: 8px 18px;
+  border-radius: 8px;
   font-size: 13.5px;
   font-weight: 600;
   color: #64748b;
   background: transparent;
   border: none;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
   font-family: inherit;
   text-decoration: none;
 }
 
 .tku-students-nav-tab:hover {
-  color: #1e293b;
-  background: rgba(255, 255, 255, 0.65);
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.55);
 }
 
 .tku-students-nav-tab--active {
   color: #1d68f2 !important;
   background: #ffffff !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.07);
   font-weight: 700;
 }
 
 /* 2. KPI Summary Grid */
 .tku-students-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 18px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
 }
 
 .tku-students-kpi-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 20px 22px;
+  border: 1px solid #eef2f6;
+  border-radius: 14px;
+  padding: 18px 20px;
   display: flex;
   align-items: center;
-  gap: 16px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-  transition: all 0.2s ease;
+  gap: 14px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .tku-students-kpi-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
   border-color: #cbd5e1;
 }
 
 .tku-students-kpi-icon {
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -189,18 +190,18 @@
 }
 
 .tku-students-kpi-icon--emerald {
-  background: #f0fdf4;
-  color: #10b981;
+  background: #ecfdf5;
+  color: #059669;
 }
 
 .tku-students-kpi-icon--cyan {
-  background: #ecfeff;
-  color: #06b6d4;
+  background: #f0f9ff;
+  color: #0284c7;
 }
 
 .tku-students-kpi-icon--rose {
-  background: #fff1f2;
-  color: #f43f5e;
+  background: #fef2f2;
+  color: #dc2626;
 }
 
 .tku-students-kpi-info {
@@ -214,8 +215,6 @@
   font-size: 12.5px;
   font-weight: 600;
   color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
 }
 
 .tku-students-kpi-value {
@@ -223,77 +222,59 @@
   font-weight: 800;
   color: #0f172a;
   letter-spacing: -0.02em;
-  line-height: 1.2;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.tku-students-kpi-value--danger {
+  color: #dc2626;
 }
 
 .tku-students-kpi-sub {
   font-size: 12px;
-  color: #94a3b8;
+  color: #64748b;
   font-weight: 500;
-  margin-top: 2px;
 }
 
 /* 3. Filter Card */
 .tku-students-filter-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #eef2f6;
   border-radius: 16px;
-  padding: 18px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  padding: 16px 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
 }
 
-.tku-students-filter-top {
-  display: flex;
+/* Unified Filter Row (matches LecturerQuestionBank & LecturerAssignments) */
+.tku-students-filters-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.35fr) minmax(240px, 1.35fr) minmax(190px, 1fr) minmax(175px, 0.9fr);
+  gap: 10px;
   align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
 }
 
-.tku-students-select-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1;
-  min-width: 240px;
-}
-
-.tku-students-select-label {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #64748b;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* Custom Selects Integration for Students Page */
 .tku-students-custom-select {
   position: relative;
-  flex: 1;
-  min-width: 210px;
+  width: 100%;
+  min-width: 0;
 }
 
 .tku-students-custom-select .tku-custom-select-trigger {
   width: 100%;
   height: 42px;
-  background-color: #f8fafc;
-  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 500;
   color: #1e293b;
-  transition: all 0.18s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
   box-shadow: none;
 }
 
 .tku-students-custom-select .tku-custom-select-trigger:hover {
   background-color: #ffffff;
-  border-color: #94a3b8;
+  border-color: #cbd5e1;
 }
 
 .tku-students-custom-select .tku-custom-select-trigger.is-open {
@@ -306,53 +287,26 @@
   border-color: #93c5fd;
   background-color: #eff6ff;
   color: #1d4ed8;
-}
-
-.tku-students-custom-select--course {
-  width: 100%;
-  flex: none;
-}
-
-.tku-students-custom-select--course .tku-custom-select-trigger {
-  width: 100%;
-  height: 44px;
-  font-size: 14px;
-}
-
-.tku-students-custom-select--course .tku-custom-select__label {
-  max-width: none;
-  overflow: visible;
-  white-space: normal;
-  text-overflow: clip;
-}
-
-.tku-students-custom-select--course .tku-custom-select-dropdown {
-  min-width: 100%;
-  max-width: 650px;
+  font-weight: 600;
 }
 
 .tku-students-custom-select .tku-custom-select-dropdown {
+  min-width: 100%;
+  max-width: min(560px, calc(100vw - 32px));
   border-radius: 12px;
   box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.06);
 }
 
-/* Secondary Filter Row */
-.tku-students-filters-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
 .tku-students-search {
   position: relative;
-  flex: 2;
-  min-width: 260px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .tku-students-search-icon {
   position: absolute;
-  left: 12px;
+  left: 13px;
   top: 50%;
   transform: translateY(-50%);
   color: #94a3b8;
@@ -361,17 +315,22 @@
 
 .tku-students-search-input {
   width: 100%;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
+  height: 42px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
-  padding: 9px 36px 9px 36px;
+  padding: 0 36px 0 38px;
   font-size: 13.5px;
   font-weight: 500;
   color: #0f172a;
   outline: none;
-  transition: all 0.18s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
   font-family: inherit;
   box-sizing: border-box;
+}
+
+.tku-students-search-input:hover {
+  border-color: #cbd5e1;
 }
 
 .tku-students-search-input:focus {
@@ -382,19 +341,21 @@
 
 .tku-students-search-clear {
   position: absolute;
-  right: 12px;
+  right: 10px;
   top: 50%;
   transform: translateY(-50%);
   background: none;
   border: none;
   color: #94a3b8;
   cursor: pointer;
-  padding: 2px;
+  padding: 4px;
+  border-radius: 6px;
   display: flex;
 }
 
 .tku-students-search-clear:hover {
   color: #0f172a;
+  background: #f1f5f9;
 }
 
 
@@ -408,36 +369,51 @@
   flex-wrap: wrap;
 }
 
+.tku-students-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tku-students-loading {
+  min-height: 320px;
+}
+
 .tku-students-count-badge {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #475569;
+  font-size: 14px;
+  font-weight: 700;
+  color: #334155;
 }
 
 .tku-students-count-number {
   background: #eff6ff;
   color: #1d68f2;
-  padding: 2px 10px;
-  border-radius: 12px;
+  border: 1px solid #dbeafe;
+  padding: 3px 11px;
+  border-radius: 999px;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 5. Main Table Card */
 .tku-students-table-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #eef2f6;
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
 }
 
 .tku-students-table-responsive {
   width: 100%;
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
 }
 
 .tku-students-table {
@@ -450,24 +426,75 @@
 .tku-students-table thead th {
   background: #f8fafc;
   color: #64748b;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  padding: 14px 18px;
+  padding: 13px 12px;
   border-bottom: 1px solid #e2e8f0;
   white-space: nowrap;
 }
 
 .tku-students-table tbody td {
-  padding: 15px 18px;
+  padding: 15px 12px;
   border-bottom: 1px solid #f1f5f9;
   vertical-align: middle;
   color: #1e293b;
 }
 
+.tku-students-table th:first-child,
+.tku-students-table td:first-child {
+  padding-left: 20px;
+}
+
+.tku-students-table th:last-child,
+.tku-students-table td:last-child {
+  padding-right: 20px;
+}
+
+.tku-col-student {
+  min-width: 220px;
+}
+
+.tku-col-course {
+  min-width: 220px;
+  max-width: 320px;
+}
+
+.tku-col-date {
+  width: 122px;
+  white-space: nowrap;
+}
+
+.tku-col-progress {
+  width: 156px;
+}
+
+.tku-col-score {
+  min-width: 138px;
+}
+
+.tku-col-status {
+  width: 138px;
+  white-space: nowrap;
+}
+
+.tku-col-actions {
+  width: 184px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tku-students-table thead th.tku-col-actions {
+  text-align: right;
+}
+
+.tku-students-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
 .tku-students-table tbody tr:hover {
-  background: #f8fafc;
+  background: #f8faff;
 }
 
 .tku-students-table tbody tr:last-child td {
@@ -479,6 +506,20 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.tku-student-profile-cell:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 4px;
+  border-radius: 10px;
 }
 
 .tku-student-avatar {
@@ -493,12 +534,12 @@
   flex-shrink: 0;
   overflow: hidden;
   user-select: none;
+  box-shadow: 0 0 0 2px #f1f5f9;
 }
 
 .tku-student-avatar--has-img {
   background: transparent !important;
   border: none !important;
-  box-shadow: none !important;
 }
 
 .tku-student-avatar--initials {
@@ -527,39 +568,80 @@
   font-weight: 700;
   color: #0f172a;
   font-size: 14px;
+  line-height: 1.3;
+  transition: color 0.15s ease;
 }
 
-.tku-student-sub {
-  font-size: 12px;
-  color: #64748b;
-  font-weight: 450;
+.tku-student-profile-cell:hover .tku-student-name {
+  color: #1d68f2;
 }
 
+.tku-student-sub,
 .tku-student-phone {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-  color: #94a3b8;
-  margin-top: 1px;
+  gap: 5px;
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
-/* Course Tag */
+.tku-student-phone {
+  font-size: 11.5px;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.tku-student-meta-icon {
+  flex-shrink: 0;
+  color: #94a3b8;
+}
+
+/* Course Tag (wraps cleanly across lines with zero mid-letter clipping) */
 .tku-course-chip {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  background: #f0f7ff;
+  color: #1e40af;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.42;
+  border: 1px solid #dbeafe;
+  max-width: 100%;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.tku-course-chip__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #1d68f2;
+}
+
+.tku-course-chip__text {
+  min-width: 0;
+}
+
+/* Join Date Cell */
+.tku-date-cell {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  padding: 4px 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  border: 1px solid #bfdbfe;
-  max-width: 320px;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.tku-date-cell__icon {
+  color: #94a3b8;
+  flex-shrink: 0;
 }
 
 /* Progress Cell */
@@ -567,8 +649,8 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 130px;
-  max-width: 180px;
+  min-width: 124px;
+  max-width: 165px;
 }
 
 .tku-progress-text {
@@ -577,6 +659,7 @@
   align-items: center;
   font-size: 12px;
   color: #475569;
+  font-variant-numeric: tabular-nums;
 }
 
 .tku-progress-pct {
@@ -618,37 +701,60 @@
 .tku-score-cell {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  align-items: flex-start;
+  gap: 5px;
 }
 
 .tku-score-tag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
   font-weight: 700;
-  font-size: 13px;
-  color: #0f172a;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .tku-score-tag--excellent {
-  color: #10b981;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
 }
 
 .tku-score-tag--good {
-  color: #1d68f2;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
 }
 
 .tku-score-tag--fair {
-  color: #06b6d4;
+  background: #ecfeff;
+  color: #0e7490;
+  border: 1px solid #a5f3fc;
 }
 
 .tku-score-tag--weak {
-  color: #ef4444;
+  background: #fff1f2;
+  color: #be123c;
+  border: 1px solid #fecdd3;
 }
 
 .tku-score-sub {
   font-size: 12px;
   color: #64748b;
+  white-space: nowrap;
+}
+
+.tku-score-sub strong {
+  color: #0f172a;
+}
+
+.tku-score-empty {
+  font-size: 12px;
+  color: #94a3b8;
+  font-style: italic;
 }
 
 /* Learning Status Badges */
@@ -656,8 +762,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 10px;
-  border-radius: 8px;
+  padding: 4px 11px;
+  border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -682,14 +788,14 @@
 }
 
 .tku-status-badge--not-started {
-  background: #f1f5f9;
+  background: #f8fafc;
   color: #64748b;
   border: 1px solid #e2e8f0;
 }
 
 /* Row Action Buttons */
 .tku-row-btn-group {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -698,21 +804,24 @@
 .tku-student-action-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 6px 12px;
+  height: 32px;
+  padding: 0 11px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 8px;
+  border-radius: 9px;
   font-size: 12.5px;
   font-weight: 600;
   color: #334155;
+  font-family: inherit;
   cursor: pointer;
   transition: all 0.15s ease;
   white-space: nowrap;
 }
 
 .tku-student-action-btn:hover {
-  background: #f1f5f9;
+  background: #f8fafc;
   color: #0f172a;
   border-color: #94a3b8;
 }
@@ -804,6 +913,74 @@
   box-shadow: 0 20px 40px rgba(15, 23, 42, 0.2);
   overflow: hidden;
   animation: tkuModalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tku-student-modal--compact {
+  max-width: 520px;
+}
+
+.tku-student-modal-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-gradebook-modal-body {
+  gap: 16px;
+}
+
+.tku-modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tku-modal-field-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.tku-modal-input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 13.5px;
+  font-family: inherit;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.tku-modal-input:focus {
+  background: #ffffff;
+  border-color: #1d68f2;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
+}
+
+.tku-modal-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #475569;
+  cursor: pointer;
+}
+
+.tku-student-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 @keyframes tkuModalPop {
@@ -1023,9 +1200,34 @@
 }
 
 /* Responsive Media Queries */
+@media (max-width: 1380px) {
+  .tku-students-table thead th,
+  .tku-students-table tbody td {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .tku-students-table th:first-child,
+  .tku-students-table td:first-child {
+    padding-left: 16px;
+  }
+  .tku-students-table th:last-child,
+  .tku-students-table td:last-child {
+    padding-right: 16px;
+  }
+  .tku-col-student {
+    min-width: 200px;
+  }
+  .tku-col-course {
+    min-width: 190px;
+  }
+}
+
 @media (max-width: 1200px) {
   .tku-students-kpi-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .tku-students-filters-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1046,18 +1248,13 @@
     padding: 16px;
   }
   .tku-students-filters-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .tku-students-search,
-  .tku-students-custom-select {
-    width: 100%;
-    min-width: 100%;
-  }
-  .tku-students-custom-select .tku-custom-select-trigger {
-    width: 100%;
+    grid-template-columns: 1fr;
   }
   .tku-modal-stats-grid {
     grid-template-columns: 1fr;
+  }
+  .tku-student-modal-footer {
+    flex-wrap: wrap;
+    padding: 14px 18px;
   }
 }

@@ -1,15 +1,21 @@
 import {
   ArrowRight,
+  Award,
   Bell,
   BellOff,
+  Check,
   CheckCheck,
+  CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Clock,
   FileCheck,
   Home,
   Loader2,
   MessageSquare,
+  Search,
   Sparkles,
+  X,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -18,42 +24,52 @@ import {
   notificationService,
   type NotificationItem,
 } from '../../services/notification.service';
+import { formatRelativeTime } from '../../utils/dateFormat';
 import '../course/coursesPage.css';
 import './studentNotifications.css';
 
-type TabType = 'ALL' | 'UNREAD' | 'EXAM' | 'QA';
+type TabType = 'ALL' | 'UNREAD' | 'QA' | 'EVALUATION' | 'EXAM';
+type NotificationCategory = 'EXAM' | 'QA' | 'EVALUATION' | 'GENERAL';
 
-const formatRelativeTime = (dateStr: string): string => {
-  try {
-    const date = new Date(dateStr);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffSec = Math.floor(diffMs / 1000);
-    const diffMin = Math.floor(diffSec / 60);
-    const diffHour = Math.floor(diffMin / 60);
-    const diffDay = Math.floor(diffHour / 24);
+const INITIAL_VISIBLE_COUNT = 10;
 
-    if (diffSec < 45) return 'Vừa xong';
-    if (diffMin < 60) return `${diffMin} phút trước`;
-    if (diffHour < 24) return `${diffHour} giờ trước`;
-    if (diffDay === 1) return 'Hôm qua';
-    if (diffDay < 7) return `${diffDay} ngày trước`;
-    return date.toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-  } catch {
-    return 'Gần đây';
-  }
+const getStartOfTodayMs = (): number => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+};
+
+const formatDateGroupLabel = (dateStr: string, startOfToday: number): string => {
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return 'Gần đây';
+  const startOfItem = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diffDays = Math.floor((startOfToday - startOfItem) / 86_400_000);
+
+  if (diffDays <= 0) return 'Hôm nay';
+  if (diffDays === 1) return 'Hôm qua';
+  if (diffDays < 7) return '7 ngày qua';
+  return 'Trước đó';
+};
+
+type CategorizedNotification = {
+  item: NotificationItem;
+  category: NotificationCategory;
 };
 
 const getNotificationCategory = (
   item: NotificationItem,
-): 'EXAM' | 'QA' | 'GENERAL' => {
+): NotificationCategory => {
   const t = (item.title || '').toLowerCase();
   const c = (item.content || '').toLowerCase();
   const url = (item.targetUrl || '').toLowerCase();
+
+  if (
+    url.includes('focus=teacher-evaluations') ||
+    t.includes('nhận xét học tập') ||
+    t.includes('đánh giá') ||
+    c.includes('đánh giá học tập')
+  ) {
+    return 'EVALUATION';
+  }
 
   if (
     t.includes('kiểm tra') ||
@@ -86,13 +102,62 @@ const getNotificationCategory = (
   return 'GENERAL';
 };
 
+const CATEGORY_META: Record<
+  NotificationCategory,
+  {
+    label: string;
+    badgeClass: string;
+    iconClass: string;
+    Icon: React.ComponentType<{ size?: number }>;
+  }
+> = {
+  QA: {
+    label: 'Hỏi đáp & Thảo luận',
+    badgeClass: 'is-qa',
+    iconClass: 'tku-notif-card__icon-box--qa',
+    Icon: MessageSquare,
+  },
+  EVALUATION: {
+    label: 'Đánh giá giảng viên',
+    badgeClass: 'is-evaluation',
+    iconClass: 'tku-notif-card__icon-box--evaluation',
+    Icon: Award,
+  },
+  EXAM: {
+    label: 'Bài kiểm tra',
+    badgeClass: 'is-exam',
+    iconClass: 'tku-notif-card__icon-box--exam',
+    Icon: FileCheck,
+  },
+  GENERAL: {
+    label: 'Tin học vụ',
+    badgeClass: 'is-general',
+    iconClass: 'tku-notif-card__icon-box--general',
+    Icon: Bell,
+  },
+};
+
+const FILTER_TAB_CONFIG: Array<{
+  key: TabType;
+  label: string;
+  Icon: React.ComponentType<{ size?: number }>;
+}> = [
+  { key: 'ALL', label: 'Tất cả', Icon: Sparkles },
+  { key: 'UNREAD', label: 'Chưa đọc', Icon: Bell },
+  { key: 'QA', label: 'Hỏi đáp & Thảo luận', Icon: MessageSquare },
+  { key: 'EVALUATION', label: 'Đánh giá giảng viên', Icon: Award },
+  { key: 'EXAM', label: 'Bài kiểm tra', Icon: FileCheck },
+];
+
 export const StudentNotificationsPage: React.FC = () => {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<TabType>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [isMarkingAll, setIsMarkingAll] = useState<boolean>(false);
+  const [visibleLimit, setVisibleLimit] = useState<number>(INITIAL_VISIBLE_COUNT);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -109,9 +174,9 @@ export const StudentNotificationsPage: React.FC = () => {
   }, []);
 
   const fetchNotifications = useCallback(
-    (isInitialLoad: boolean) => {
+    (isInitialLoad: boolean, bypassCooldown = false) => {
       const now = Date.now();
-      if (!isInitialLoad && now - lastRefreshAtRef.current < 1500) {
+      if (!isInitialLoad && !bypassCooldown && now - lastRefreshAtRef.current < 1500) {
         return Promise.resolve();
       }
       lastRefreshAtRef.current = now;
@@ -139,25 +204,67 @@ export const StudentNotificationsPage: React.FC = () => {
   );
 
   useEffect(() => {
-    void fetchNotifications(true);
+    void fetchNotifications(true, true);
   }, [fetchNotifications]);
 
   // Đồng bộ tự động danh sách khi nhận thông báo mới hoặc quay lại tab
   useEffect(() => {
-    const handleLiveRefresh = () => {
+    const handleNewNotification = () => {
       if (!document.hidden) {
-        void fetchNotifications(false);
+        void fetchNotifications(false, true);
       }
     };
-    window.addEventListener('tku:new-notification', handleLiveRefresh);
-    window.addEventListener('focus', handleLiveRefresh);
-    document.addEventListener('visibilitychange', handleLiveRefresh);
+    const handleTabReturn = () => {
+      if (!document.hidden) {
+        void fetchNotifications(false, false);
+      }
+    };
+    window.addEventListener('tku:new-notification', handleNewNotification);
+    window.addEventListener('focus', handleTabReturn);
+    document.addEventListener('visibilitychange', handleTabReturn);
     return () => {
-      window.removeEventListener('tku:new-notification', handleLiveRefresh);
-      window.removeEventListener('focus', handleLiveRefresh);
-      document.removeEventListener('visibilitychange', handleLiveRefresh);
+      window.removeEventListener('tku:new-notification', handleNewNotification);
+      window.removeEventListener('focus', handleTabReturn);
+      document.removeEventListener('visibilitychange', handleTabReturn);
     };
   }, [fetchNotifications]);
+
+  const handleSelectTab = (tab: TabType) => {
+    setActiveTab(tab);
+    setVisibleLimit(INITIAL_VISIBLE_COUNT);
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    setVisibleLimit(INITIAL_VISIBLE_COUNT);
+  };
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setActiveTab('ALL');
+    setVisibleLimit(INITIAL_VISIBLE_COUNT);
+  };
+
+  const unreadCountRef = useRef(unreadCount);
+  useEffect(() => {
+    unreadCountRef.current = unreadCount;
+  }, [unreadCount]);
+
+  const markSingleAsReadLocally = useCallback((item: NotificationItem) => {
+    if (item.isRead) return;
+    const nextCount = Math.max(0, unreadCountRef.current - 1);
+    unreadCountRef.current = nextCount;
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)),
+    );
+    setUnreadCount(nextCount);
+    window.dispatchEvent(
+      new CustomEvent('tku:notification-read', {
+        detail: { id: item.id, count: nextCount },
+      }),
+    );
+    void notificationService.markAsRead(item.id).catch(() => {});
+  }, []);
 
   const handleMarkAllAsRead = async () => {
     if (unreadCount === 0 || isMarkingAll) return;
@@ -180,74 +287,103 @@ export const StudentNotificationsPage: React.FC = () => {
   };
 
   const handleNotificationClick = (item: NotificationItem) => {
-    if (!item.isRead) {
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)),
-      );
-      setUnreadCount((prev) => {
-        const nextCount = Math.max(0, prev - 1);
-        window.dispatchEvent(
-          new CustomEvent('tku:notification-read', {
-            detail: { id: item.id, count: nextCount },
-          }),
-        );
-        return nextCount;
-      });
-      void notificationService.markAsRead(item.id);
-    }
-
+    markSingleAsReadLocally(item);
     if (item.targetUrl) {
       navigate(item.targetUrl);
     }
   };
 
-  // Filtered Notifications based on Active Tab
+  const handleQuickMarkRead = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    item: NotificationItem,
+  ) => {
+    e.stopPropagation();
+    markSingleAsReadLocally(item);
+  };
+
+  // Phân loại danh mục 1 lần cho mỗi lần danh sách notifications thay đổi
+  const categorizedNotifications = useMemo<CategorizedNotification[]>(
+    () =>
+      notifications.map((item) => ({
+        item,
+        category: getNotificationCategory(item),
+      })),
+    [notifications],
+  );
+
+  // Thống kê danh mục
+  const categoryStats = useMemo(() => {
+    let exam = 0;
+    let qa = 0;
+    let evaluation = 0;
+
+    for (const { category } of categorizedNotifications) {
+      if (category === 'EXAM') exam++;
+      else if (category === 'QA') qa++;
+      else if (category === 'EVALUATION') evaluation++;
+    }
+
+    return { exam, qa, evaluation };
+  }, [categorizedNotifications]);
+
+  // Lọc theo Tab & Từ khóa tìm kiếm
   const filteredNotifications = useMemo(() => {
-    switch (activeTab) {
-      case 'UNREAD':
-        return notifications.filter((n) => !n.isRead);
-      case 'EXAM':
-        return notifications.filter((n) => getNotificationCategory(n) === 'EXAM');
-      case 'QA':
-        return notifications.filter((n) => getNotificationCategory(n) === 'QA');
-      case 'ALL':
-      default:
-        return notifications;
-    }
-  }, [notifications, activeTab]);
+    const q = searchQuery.trim().toLowerCase();
 
-  const examCount = useMemo(
-    () => notifications.filter((n) => getNotificationCategory(n) === 'EXAM').length,
-    [notifications],
+    return categorizedNotifications.filter(({ item, category }) => {
+      if (activeTab === 'UNREAD' && item.isRead) return false;
+      if (activeTab === 'EXAM' && category !== 'EXAM') return false;
+      if (activeTab === 'QA' && category !== 'QA') return false;
+      if (activeTab === 'EVALUATION' && category !== 'EVALUATION') return false;
+
+      if (q) {
+        const title = (item.title || '').toLowerCase();
+        const content = (item.content || '').toLowerCase();
+        return title.includes(q) || content.includes(q);
+      }
+
+      return true;
+    });
+  }, [categorizedNotifications, activeTab, searchQuery]);
+
+  const displayedNotifications = useMemo(
+    () => filteredNotifications.slice(0, visibleLimit),
+    [filteredNotifications, visibleLimit],
   );
 
-  const qaCount = useMemo(
-    () => notifications.filter((n) => getNotificationCategory(n) === 'QA').length,
-    [notifications],
-  );
-
-  const renderCategoryIcon = (category: 'EXAM' | 'QA' | 'GENERAL') => {
-    switch (category) {
-      case 'EXAM':
-        return (
-          <div className="tku-notif-card__icon-box tku-notif-card__icon-box--exam">
-            <FileCheck size={20} />
-          </div>
-        );
-      case 'QA':
-        return (
-          <div className="tku-notif-card__icon-box tku-notif-card__icon-box--qa">
-            <MessageSquare size={20} />
-          </div>
-        );
-      case 'GENERAL':
-      default:
-        return (
-          <div className="tku-notif-card__icon-box tku-notif-card__icon-box--general">
-            <Bell size={20} />
-          </div>
-        );
+  const groupedNotifications = useMemo(() => {
+    const startOfToday = getStartOfTodayMs();
+    const groupsMap = new Map<string, CategorizedNotification[]>();
+    for (const entry of displayedNotifications) {
+      const label = formatDateGroupLabel(entry.item.createdAt, startOfToday);
+      const bucket = groupsMap.get(label);
+      if (bucket) {
+        bucket.push(entry);
+      } else {
+        groupsMap.set(label, [entry]);
+      }
     }
+    return Array.from(groupsMap.entries()).map(([label, items]) => ({
+      label,
+      items,
+    }));
+  }, [displayedNotifications]);
+
+  const hasMore = filteredNotifications.length > displayedNotifications.length;
+  const remainingCount = filteredNotifications.length - displayedNotifications.length;
+
+  const resolveActionLabel = (
+    item: NotificationItem,
+    category: NotificationCategory,
+  ): string => {
+    if (category === 'EXAM') return 'Vào làm bài kiểm tra';
+    if (category === 'QA') {
+      return (item.title || '').toLowerCase().includes('ghim')
+        ? 'Xem lời giải được ghim'
+        : 'Xem phản hồi thảo luận';
+    }
+    if (category === 'EVALUATION') return 'Xem nhận xét từ giảng viên';
+    return 'Xem chi tiết';
   };
 
   return (
@@ -258,7 +394,6 @@ export const StudentNotificationsPage: React.FC = () => {
             ================================================================ */}
         <section className="tku-courses-hub-hero">
           <div className="tku-container">
-            {/* Breadcrumb Trail */}
             <nav className="tku-hero-breadcrumbs" aria-label="Đường dẫn điều hướng">
               <Link to="/" className="tku-hero-breadcrumb-link">
                 <Home size={14} />
@@ -269,7 +404,6 @@ export const StudentNotificationsPage: React.FC = () => {
             </nav>
 
             <div className="tku-courses-hub-hero__grid">
-              {/* Cột Trái: Tiêu đề & Thông tin */}
               <div className="tku-courses-hub-hero__main">
                 <div className="tku-courses-hub-hero__tag-wrap">
                   <span className="tku-courses-hub-hero__tag">
@@ -286,11 +420,10 @@ export const StudentNotificationsPage: React.FC = () => {
                 </h1>
 
                 <p className="tku-courses-hub-hero__desc">
-                  Cập nhật kịp thời mọi phản hồi thảo luận bài học, bài kiểm tra mới và tin tức quan trọng từ giảng viên.
+                  Theo dõi kịp thời phản hồi thảo luận bài học, đánh giá học tập từ giảng viên, bài kiểm tra mới và tin tức học vụ quan trọng.
                 </p>
               </div>
 
-              {/* Cột Phải: 4 Thẻ Thống Kê Học Thuật Glassmorphism */}
               <div className="tku-courses-hub-stats-grid">
                 <div className="tku-hub-glass-card">
                   <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--blue">
@@ -313,22 +446,24 @@ export const StudentNotificationsPage: React.FC = () => {
                 </div>
 
                 <div className="tku-hub-glass-card">
-                  <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--emerald">
-                    <FileCheck size={20} />
-                  </div>
-                  <div className="tku-hub-glass-card__content">
-                    <span className="tku-hub-glass-card__num">{examCount}</span>
-                    <span className="tku-hub-glass-card__lbl">Bài kiểm tra</span>
-                  </div>
-                </div>
-
-                <div className="tku-hub-glass-card">
                   <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--purple">
                     <MessageSquare size={20} />
                   </div>
                   <div className="tku-hub-glass-card__content">
-                    <span className="tku-hub-glass-card__num">{qaCount}</span>
+                    <span className="tku-hub-glass-card__num">{categoryStats.qa}</span>
                     <span className="tku-hub-glass-card__lbl">Hỏi đáp & Thảo luận</span>
+                  </div>
+                </div>
+
+                <div className="tku-hub-glass-card">
+                  <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--emerald">
+                    <Award size={20} />
+                  </div>
+                  <div className="tku-hub-glass-card__content">
+                    <span className="tku-hub-glass-card__num">
+                      {categoryStats.evaluation + categoryStats.exam}
+                    </span>
+                    <span className="tku-hub-glass-card__lbl">Đánh giá & Kiểm tra</span>
                   </div>
                 </div>
               </div>
@@ -337,81 +472,109 @@ export const StudentNotificationsPage: React.FC = () => {
         </section>
 
         {/* ================================================================
-            2. BODY CONTENT (ĐỒNG BỘ 100% CONTAINER & BỘ LỌC)
+            2. BODY CONTENT (ĐỒNG BỘ TOOLBAR & CARD CHUẨN QAPage / LessonsPage)
             ================================================================ */}
         <div className="tku-container tku-notif-container">
-          {/* Thanh công cụ: Tabs phân loại + Nút Đánh dấu tất cả đã đọc */}
-          <div className="tku-notif-toolbar">
-            <div className="tku-notif-tabs" role="tablist" aria-label="Phân loại thông báo">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'ALL'}
-                onClick={() => setActiveTab('ALL')}
-                className={`tku-notif-tab ${activeTab === 'ALL' ? 'is-active' : ''}`}
-              >
-                <Sparkles size={14} />
-                <span>Tất cả</span>
-                <span className="tku-notif-tab__badge">{notifications.length}</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'UNREAD'}
-                onClick={() => setActiveTab('UNREAD')}
-                className={`tku-notif-tab ${activeTab === 'UNREAD' ? 'is-active' : ''}`}
-              >
-                <Bell size={14} />
-                <span>Chưa đọc</span>
-                {unreadCount > 0 && (
-                  <span className="tku-notif-tab__badge tku-notif-tab__badge--unread">
-                    {unreadCount}
-                  </span>
+          {/* Unified Toolbar Card */}
+          <div className="tku-courses-hub__toolbar tku-notif-toolbar-card">
+            <div className="tku-notif-toolbar-top">
+              {/* Ô tìm kiếm */}
+              <div className="tku-courses-search-wrap">
+                <Search size={18} className="tku-courses-search-icon" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  placeholder="Tìm kiếm thông báo theo tiêu đề, bài giảng, khóa học..."
+                  className="tku-courses-search-input"
+                  aria-label="Tìm kiếm thông báo"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => handleSearchChange('')}
+                    className="tku-courses-search-clear"
+                    aria-label="Xóa từ khóa tìm kiếm"
+                  >
+                    <X size={16} />
+                  </button>
                 )}
-              </button>
+              </div>
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'EXAM'}
-                onClick={() => setActiveTab('EXAM')}
-                className={`tku-notif-tab ${activeTab === 'EXAM' ? 'is-active' : ''}`}
-              >
-                <FileCheck size={14} />
-                <span>Bài kiểm tra</span>
-                <span className="tku-notif-tab__badge">{examCount}</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'QA'}
-                onClick={() => setActiveTab('QA')}
-                className={`tku-notif-tab ${activeTab === 'QA' ? 'is-active' : ''}`}
-              >
-                <MessageSquare size={14} />
-                <span>Hỏi đáp & Thảo luận</span>
-                <span className="tku-notif-tab__badge">{qaCount}</span>
-              </button>
+              {/* Trạng thái & nút Đánh dấu tất cả đã đọc */}
+              <div className="tku-notif-toolbar-actions">
+                {unreadCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleMarkAllAsRead}
+                    disabled={isMarkingAll}
+                    className="tku-notif-mark-all-btn"
+                    title="Đánh dấu tất cả thông báo là đã đọc"
+                  >
+                    {isMarkingAll ? (
+                      <Loader2 size={15} className="tku-notif-spinner" />
+                    ) : (
+                      <CheckCheck size={15} />
+                    )}
+                    <span>Đánh dấu tất cả đã đọc ({unreadCount})</span>
+                  </button>
+                ) : notifications.length > 0 ? (
+                  <span className="tku-notif-all-read-pill">
+                    <CheckCircle2 size={14} />
+                    <span>Đã xem tất cả thông báo</span>
+                  </span>
+                ) : null}
+              </div>
             </div>
 
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAllAsRead}
-                disabled={isMarkingAll}
-                className="tku-notif-mark-all-btn"
-                title="Đánh dấu tất cả thông báo là đã đọc"
+            {/* Hàng chip lọc đồng bộ QAPage */}
+            <div className="tku-notif-filter-row">
+              <div
+                className="tku-notif-filter-chips"
+                role="tablist"
+                aria-label="Phân loại thông báo"
               >
-                {isMarkingAll ? (
-                  <Loader2 size={15} className="tku-notif-spinner" />
-                ) : (
-                  <CheckCheck size={15} />
-                )}
-                <span>Đánh dấu tất cả đã đọc</span>
-              </button>
-            )}
+                {FILTER_TAB_CONFIG.map(({ key, label, Icon }) => {
+                  const isActive = activeTab === key;
+                  const count =
+                    key === 'ALL'
+                      ? notifications.length
+                      : key === 'UNREAD'
+                      ? unreadCount
+                      : key === 'QA'
+                      ? categoryStats.qa
+                      : key === 'EVALUATION'
+                      ? categoryStats.evaluation
+                      : categoryStats.exam;
+                  const unreadHighlight = key === 'UNREAD' && unreadCount > 0 && !isActive;
+
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => handleSelectTab(key)}
+                      className={`tku-notif-filter-chip ${isActive ? 'is-active' : ''}`}
+                    >
+                      <Icon size={14} />
+                      <span>{label}</span>
+                      <span
+                        className={`tku-notif-chip-count ${
+                          unreadHighlight ? 'is-unread' : ''
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="tku-notif-summary-count">
+                {filteredNotifications.length} thông báo phù hợp
+              </span>
+            </div>
           </div>
 
           {/* Danh sách thông báo */}
@@ -426,102 +589,135 @@ export const StudentNotificationsPage: React.FC = () => {
                 <BellOff size={32} />
               </div>
               <h3 className="tku-notif-empty-title">
-                {activeTab === 'UNREAD'
+                {searchQuery.trim()
+                  ? 'Không tìm thấy thông báo phù hợp'
+                  : activeTab === 'UNREAD'
                   ? 'Bạn đã đọc hết tất cả thông báo!'
                   : 'Chưa có thông báo nào trong mục này.'}
               </h3>
               <p className="tku-notif-empty-desc">
-                {activeTab === 'UNREAD'
+                {searchQuery.trim()
+                  ? `Không có thông báo nào khớp với từ khóa "${searchQuery.trim()}".`
+                  : activeTab === 'UNREAD'
                   ? 'Tuyệt vời! Hiện không còn thông báo học tập nào chưa được xử lý.'
-                  : 'Mọi thông báo về bài kiểm tra mới và phản hồi câu hỏi sẽ hiển thị tại đây.'}
+                  : 'Mọi thông báo về bài kiểm tra mới, đánh giá giảng viên và phản hồi thảo luận sẽ hiển thị tại đây.'}
               </p>
+              {(searchQuery.trim() || activeTab !== 'ALL') && (
+                <button
+                  type="button"
+                  className="tku-notif-empty-reset-btn"
+                  onClick={handleResetFilters}
+                >
+                  Xem tất cả thông báo
+                </button>
+              )}
             </div>
           ) : (
-            <div className="tku-notif-list">
-              {filteredNotifications.map((item) => {
-                const category = getNotificationCategory(item);
-                const isTeacherEvaluation = (item.targetUrl || '')
-                  .toLowerCase()
-                  .includes('focus=teacher-evaluations');
-                return (
-                  <article
-                    key={item.id}
-                    className={`tku-notif-card ${!item.isRead ? 'is-unread' : ''}`}
-                    onClick={() => handleNotificationClick(item)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleNotificationClick(item);
-                      }
-                    }}
-                    aria-label={`Thông báo: ${item.title}`}
+            <>
+              <div className="tku-notif-groups">
+                {groupedNotifications.map((group) => (
+                  <section key={group.label} className="tku-notif-group">
+                    <div className="tku-notif-group__header">
+                      <span className="tku-notif-group__label">{group.label}</span>
+                      <span className="tku-notif-group__count">{group.items.length}</span>
+                    </div>
+
+                    <div className="tku-notif-list">
+                      {group.items.map(({ item, category }) => {
+                        const categoryMeta = CATEGORY_META[category];
+                        const CategoryIcon = categoryMeta.Icon;
+
+                        return (
+                          <article
+                            key={item.id}
+                            className={`tku-notif-card ${!item.isRead ? 'is-unread' : ''}`}
+                            onClick={() => handleNotificationClick(item)}
+                          >
+                            {/* Cột Trái: Icon + Nội dung ngắn gọn, cân đối */}
+                            <div className="tku-notif-card__main">
+                              <div className={`tku-notif-card__icon-box ${categoryMeta.iconClass}`}>
+                                <CategoryIcon size={20} />
+                              </div>
+
+                              <div className="tku-notif-card__body">
+                                <div className="tku-notif-card__top-line">
+                                  <h3 className="tku-notif-card__title">{item.title}</h3>
+                                  {!item.isRead && (
+                                    <span className="tku-notif-status-badge">
+                                      <span className="tku-notif-unread-dot" />
+                                      <span>Mới</span>
+                                    </span>
+                                  )}
+                                  <span className={`tku-notif-cat-badge ${categoryMeta.badgeClass}`}>
+                                    {categoryMeta.label}
+                                  </span>
+                                  <span className="tku-notif-time-inline">
+                                    <Clock size={12} />
+                                    <span>{formatRelativeTime(item.createdAt)}</span>
+                                  </span>
+                                  {item.isRead && (
+                                    <span className="tku-notif-read-indicator">
+                                      <Check size={12} />
+                                      <span>Đã xem</span>
+                                    </span>
+                                  )}
+                                </div>
+
+                                <p className="tku-notif-card__content">{item.content}</p>
+                              </div>
+                            </div>
+
+                            {/* Cột Phải: Nút đánh dấu đã đọc nhanh + Nút hành động */}
+                            <div className="tku-notif-card__actions">
+                              {!item.isRead && (
+                                <button
+                                  type="button"
+                                  className="tku-notif-quick-read-btn"
+                                  onClick={(e) => handleQuickMarkRead(e, item)}
+                                  title="Đánh dấu đã đọc"
+                                >
+                                  <Check size={13} />
+                                  <span>Đã đọc</span>
+                                </button>
+                              )}
+
+                              {item.targetUrl && (
+                                <button
+                                  type="button"
+                                  className="tku-notif-cta-pill"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleNotificationClick(item);
+                                  }}
+                                >
+                                  <span>{resolveActionLabel(item, category)}</span>
+                                  <ArrowRight size={14} className="tku-notif-card__arrow" />
+                                </button>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
+              </div>
+
+              {hasMore && (
+                <div className="tku-notif-load-more-wrap">
+                  <button
+                    type="button"
+                    className="tku-notif-load-more-btn"
+                    onClick={() => setVisibleLimit((prev) => prev + INITIAL_VISIBLE_COUNT)}
                   >
-                    {/* Icon danh mục */}
-                    <div className="tku-notif-card__icon-col">
-                      {renderCategoryIcon(category)}
-                    </div>
-
-                    {/* Nội dung thông báo */}
-                    <div className="tku-notif-card__body">
-                      <div className="tku-notif-card__meta-row">
-                        <div className="tku-notif-card__badges">
-                          <span className={`tku-notif-cat-badge is-${category.toLowerCase()}`}>
-                            {category === 'EXAM'
-                              ? 'Bài kiểm tra'
-                              : category === 'QA'
-                              ? 'Hỏi đáp & Thảo luận'
-                              : isTeacherEvaluation
-                              ? 'Đánh giá giảng viên'
-                              : 'Tin học vụ'}
-                          </span>
-                          {!item.isRead && (
-                            <span className="tku-notif-status-badge">
-                              <span className="tku-notif-unread-dot" />
-                              Mới
-                            </span>
-                          )}
-                        </div>
-
-                        <span className="tku-notif-card__time">
-                          <Clock size={12} />
-                          <span>{formatRelativeTime(item.createdAt)}</span>
-                        </span>
-                      </div>
-
-                      <h3 className="tku-notif-card__title">
-                        {item.title}
-                      </h3>
-
-                      <p className="tku-notif-card__content">
-                        {item.content}
-                      </p>
-
-                      <div className="tku-notif-card__footer">
-                        <span className="tku-notif-card__action-text">
-                          {category === 'EXAM'
-                            ? 'Vào làm bài kiểm tra'
-                            : category === 'QA'
-                            ? (item.title || '').toLowerCase().includes('ghim')
-                              ? 'Xem lời giải được ghim'
-                              : 'Xem phản hồi thảo luận'
-                            : isTeacherEvaluation
-                            ? 'Xem nhận xét từ giảng viên'
-                            : 'Xem chi tiết'}
-                        </span>
-                        <ArrowRight size={14} className="tku-notif-card__arrow" />
-                      </div>
-                    </div>
-
-                    {/* Chevron icon ở góc phải */}
-                    <div className="tku-notif-card__arrow-col" aria-hidden="true">
-                      <ChevronRight size={18} className="tku-notif-card__chevron" />
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+                    <span>
+                      Xem thêm {Math.min(remainingCount, INITIAL_VISIBLE_COUNT)} thông báo ({remainingCount} còn lại)
+                    </span>
+                    <ChevronDown size={16} />
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </main>

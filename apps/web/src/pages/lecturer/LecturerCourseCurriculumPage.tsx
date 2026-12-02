@@ -42,6 +42,11 @@ import {
   parseAttachmentsFromContent,
   type ParsedLessonAttachmentItem,
 } from '../../utils/lessonAttachments';
+import {
+  getYouTubeEmbedUrl,
+  getYouTubeVideoId,
+  isDirectVideoUrl,
+} from '../../utils/videoUrl';
 import './lecturerCurriculum.css';
 
 export type LessonAttachmentItem = ParsedLessonAttachmentItem;
@@ -70,27 +75,16 @@ const getLessonAttachmentCount = (lesson: LessonSummary): number => {
   return parseAttachmentsFromContent(lesson.content).attachments.length;
 };
 
-const getYouTubeVideoId = (url: string | null | undefined): string | null => {
-  if (!url) return null;
-  const clean = url.trim();
-  if (/^[a-zA-Z0-9_-]{11}$/.test(clean)) {
-    return clean;
+const findLessonInChapters = (
+  chapters: LecturerCourseItem['chapters'],
+  deleteTarget: DeleteTarget | null,
+) => {
+  if (deleteTarget?.type !== 'lesson' || !chapters) return null;
+  for (const ch of chapters) {
+    const found = ch.lessons?.find((l) => l.id === deleteTarget.id);
+    if (found) return { lesson: found, chapter: ch };
   }
-  const match = clean.match(
-    /(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?|shorts|live)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/,
-  );
-  return match?.[1] || null;
-};
-
-const getYouTubeEmbedUrl = (url: string | null | undefined): string | null => {
-  const videoId = getYouTubeVideoId(url);
-  if (!videoId) return null;
-  return `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`;
-};
-
-const isDirectVideoUrl = (url: string | null | undefined): boolean => {
-  if (!url) return false;
-  return /\.(mp4|webm|ogg|mov)($|\?)/i.test(url) || url.includes('cloudinary');
+  return null;
 };
 
 export const LecturerCourseCurriculumPage: React.FC = () => {
@@ -228,98 +222,129 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
   }, [flashcardLesson, flashcardsDraft]);
 
 
-  // 1. Fetch Course Detail
+  // 1. Fetch Course Detail (dùng chung cho mount ban đầu & refresh)
+  const loadCurriculum = useCallback(
+    (options?: {
+      markLoaded?: boolean;
+      resetOpenAll?: boolean;
+      isCancelled?: () => boolean;
+    }) => {
+      if (!courseId) return Promise.resolve();
+      const { markLoaded = false, resetOpenAll = false, isCancelled } = options || {};
+      return lecturerService
+        .getCourseDetail(courseId)
+        .then((data) => {
+          if (isCancelled?.()) return;
+          setCourse(data);
+
+          if (data.chapters && data.chapters.length > 0) {
+            setOpenChapterIds((prev) => {
+              if (resetOpenAll) {
+                const initialOpen: Record<string, boolean> = {};
+                data.chapters?.forEach((ch) => {
+                  initialOpen[ch.id] = true;
+                });
+                return initialOpen;
+              }
+              const nextOpen = { ...prev };
+              data.chapters?.forEach((ch) => {
+                if (nextOpen[ch.id] === undefined) {
+                  nextOpen[ch.id] = true;
+                }
+              });
+              return nextOpen;
+            });
+          }
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Không thể tải thông tin khóa học và giáo trình.',
+          );
+        })
+        .finally(() => {
+          if (!isCancelled?.() && (markLoaded || resetOpenAll)) {
+            setIsLoading(false);
+          }
+        });
+    },
+    [courseId],
+  );
+
   const fetchCurriculum = useCallback(
-    async (showLoading = false) => {
-      if (!courseId) return;
+    (showLoading = false) => {
       if (showLoading) {
         setIsLoading(true);
       }
-      try {
-        const data = await lecturerService.getCourseDetail(courseId);
-        setCourse(data);
-
-        // Open all chapters by default for best UX
-        if (data.chapters && data.chapters.length > 0) {
-          setOpenChapterIds((prev) => {
-            const nextOpen = { ...prev };
-            data.chapters?.forEach((ch) => {
-              if (nextOpen[ch.id] === undefined) {
-                nextOpen[ch.id] = true;
-              }
-            });
-            return nextOpen;
-          });
-        }
-        setError(null);
-      } catch (err: unknown) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải thông tin khóa học và giáo trình.',
-        );
-      } finally {
-        if (showLoading) {
-          setIsLoading(false);
-        }
-      }
+      return loadCurriculum({ markLoaded: showLoading });
     },
-    [courseId],
+    [loadCurriculum],
   );
 
   useEffect(() => {
     if (!courseId) return;
     let isMounted = true;
-
-    lecturerService
-      .getCourseDetail(courseId)
-      .then((data) => {
-        if (!isMounted) return;
-        setCourse(data);
-        if (data.chapters && data.chapters.length > 0) {
-          const initialOpen: Record<string, boolean> = {};
-          data.chapters.forEach((ch) => {
-            initialOpen[ch.id] = true;
-          });
-          setOpenChapterIds(initialOpen);
-        }
-        setError(null);
-      })
-      .catch((err: unknown) => {
-        if (!isMounted) return;
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải thông tin khóa học và giáo trình.',
-        );
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      });
-
+    void loadCurriculum({ resetOpenAll: true, isCancelled: () => !isMounted });
     return () => {
       isMounted = false;
     };
-  }, [courseId]);
+  }, [courseId, loadCurriculum]);
 
-  // Modal keyboard listeners (Escape key) & scroll lock
+  // Modal keyboard listeners (Escape key) & scroll lock (chỉ re-run khi đóng/mở modal, không chạy lại khi gõ phím)
+  const hasPreviewModal = Boolean(previewVideoUrl);
+  const hasDeleteModal = Boolean(deleteTarget);
+  const hasFlashcardModal = Boolean(flashcardLesson);
+  const hasLessonModal = Boolean(lessonForm);
+  const isModalOpen =
+    hasPreviewModal || hasDeleteModal || hasFlashcardModal || hasLessonModal;
+
+  const modalCloseGuardsRef = useRef({
+    hasPreviewModal,
+    hasDeleteModal,
+    hasFlashcardModal,
+    hasLessonModal,
+    isDeleting,
+    isSavingFlashcards,
+    isSubmittingLesson,
+  });
+
   useEffect(() => {
-    const isModalOpen = Boolean(lessonForm || previewVideoUrl || deleteTarget || flashcardLesson);
+    modalCloseGuardsRef.current = {
+      hasPreviewModal,
+      hasDeleteModal,
+      hasFlashcardModal,
+      hasLessonModal,
+      isDeleting,
+      isSavingFlashcards,
+      isSubmittingLesson,
+    };
+  }, [
+    hasPreviewModal,
+    hasDeleteModal,
+    hasFlashcardModal,
+    hasLessonModal,
+    isDeleting,
+    isSavingFlashcards,
+    isSubmittingLesson,
+  ]);
+
+  useEffect(() => {
     if (!isModalOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (previewVideoUrl) {
-          setPreviewVideoUrl(null);
-        } else if (deleteTarget && !isDeleting) {
-          setDeleteTarget(null);
-        } else if (flashcardLesson && !isSavingFlashcards) {
-          setFlashcardLesson(null);
-        } else if (lessonForm && !isSubmittingLesson) {
-          setLessonForm(null);
-        }
+      if (e.key !== 'Escape') return;
+      const guards = modalCloseGuardsRef.current;
+      if (guards.hasPreviewModal) {
+        setPreviewVideoUrl(null);
+      } else if (guards.hasDeleteModal && !guards.isDeleting) {
+        setDeleteTarget(null);
+      } else if (guards.hasFlashcardModal && !guards.isSavingFlashcards) {
+        setFlashcardLesson(null);
+      } else if (guards.hasLessonModal && !guards.isSubmittingLesson) {
+        setLessonForm(null);
       }
     };
 
@@ -331,7 +356,7 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = prevOverflow;
     };
-  }, [lessonForm, previewVideoUrl, deleteTarget, flashcardLesson, isDeleting, isSavingFlashcards, isSubmittingLesson]);
+  }, [isModalOpen]);
 
   // Accordion toggle
   const toggleChapter = useCallback((chapterId: string) => {
@@ -340,6 +365,22 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
       [chapterId]: prev[chapterId] !== undefined ? !prev[chapterId] : false,
     }));
   }, []);
+
+  const areAllChaptersExpanded = useMemo(() => {
+    const chapters = course?.chapters || [];
+    return chapters.length > 0 && chapters.every((ch) => Boolean(openChapterIds[ch.id]));
+  }, [course?.chapters, openChapterIds]);
+
+  const toggleAllChapters = useCallback(() => {
+    const chapters = course?.chapters || [];
+    if (chapters.length === 0) return;
+    const nextOpen = !areAllChaptersExpanded;
+    const nextMap: Record<string, boolean> = {};
+    chapters.forEach((ch) => {
+      nextMap[ch.id] = nextOpen;
+    });
+    setOpenChapterIds(nextMap);
+  }, [course?.chapters, areAllChaptersExpanded]);
 
   // 2. Chapter CRUD
   const handleCreateChapter = async () => {
@@ -653,31 +694,39 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
   }, [course]);
 
   // Target Chapter and Lesson Lookups for Delete Confirmation Modal
-  const targetChapter =
-    deleteTarget?.type === 'chapter'
-      ? course?.chapters?.find((c) => c.id === deleteTarget.id) || null
-      : null;
+  const courseChapters = course?.chapters;
+  const lessonFormVideoUrl = lessonForm?.videoUrl;
 
-  const targetLessonInfo =
-    deleteTarget?.type === 'lesson'
-      ? (() => {
-          for (const ch of course?.chapters || []) {
-            const found = ch.lessons?.find((l) => l.id === deleteTarget.id);
-            if (found) return { lesson: found, chapter: ch };
-          }
-          return null;
-        })()
-      : null;
+  const targetChapter = useMemo(() => {
+    if (deleteTarget?.type !== 'chapter') return null;
+    return courseChapters?.find((c) => c.id === deleteTarget.id) || null;
+  }, [deleteTarget, courseChapters]);
+
+  const targetLessonInfo = useMemo(
+    () => findLessonInChapters(courseChapters, deleteTarget),
+    [courseChapters, deleteTarget],
+  );
+
+  const lessonFormEmbedUrl = useMemo(
+    () => (lessonFormVideoUrl ? getYouTubeEmbedUrl(lessonFormVideoUrl) : null),
+    [lessonFormVideoUrl],
+  );
+
+  const previewEmbedUrl = useMemo(
+    () => (previewVideoUrl ? getYouTubeEmbedUrl(previewVideoUrl) : null),
+    [previewVideoUrl],
+  );
 
   return (
     <div className="tku-curriculum-page">
-      {/* 1. Academic Header Card (Tối giản, chuẩn học thuật TKU) */}
-      <header className="tku-curriculum-academic-card">
-        <div className="tku-curriculum-academic-card__body">
-          <div className="tku-curriculum-academic-card__title-row">
-            <h1 className="tku-curriculum-course-title">
-              {course?.title || 'Đang tải thông tin khóa học...'}
-            </h1>
+      {/* 1. Academic Hero Banner (Synchronized with Lecturer Portal) */}
+      <header className="tku-curriculum-banner">
+        <div className="tku-curriculum-banner__content">
+          <div className="tku-curriculum-banner__top-meta">
+            <span className="tku-curriculum-banner__pill">
+              <BookOpen size={13} />
+              <span>Quản lý giáo trình &amp; Bài giảng</span>
+            </span>
             <span
               className={`tku-curriculum-status-pill ${
                 course?.status === 'ACTIVE'
@@ -690,43 +739,93 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
             </span>
           </div>
 
-          {course?.description && (
-            <p className="tku-curriculum-course-desc">{course.description}</p>
-          )}
+          <h1 className="tku-curriculum-banner__title">
+            {course?.title || 'Đang tải thông tin khóa học...'}
+          </h1>
 
-          {/* Dòng chỉ số học thuật đồng bộ thiết kế TKU */}
-          <div className="tku-curriculum-metrics-bar">
-            <div className="tku-curriculum-stat-tag tku-curriculum-stat-tag--chapters">
-              <Layers size={14} className="tku-curriculum-stat-tag__icon" />
-              <span><strong>{stats.totalChapters}</strong> chương học</span>
-            </div>
-            <div className="tku-curriculum-stat-tag tku-curriculum-stat-tag--lessons">
-              <FileText size={14} className="tku-curriculum-stat-tag__icon" />
-              <span><strong>{stats.totalLessons}</strong> bài giảng</span>
-            </div>
-            <div className="tku-curriculum-stat-tag tku-curriculum-stat-tag--videos">
-              <Video size={14} className="tku-curriculum-stat-tag__icon" />
-              <span><strong>{stats.videoLessons}</strong> bài có video</span>
-            </div>
-            <div className="tku-curriculum-stat-tag tku-curriculum-stat-tag--students">
-              <Users size={14} className="tku-curriculum-stat-tag__icon" />
-              <span><strong>{stats.studentsCount}</strong> học viên</span>
-            </div>
-          </div>
+          {course?.description && (
+            <p className="tku-curriculum-banner__desc">{course.description}</p>
+          )}
         </div>
+
+        <button
+          type="button"
+          className="tku-curriculum-banner-btn"
+          onClick={() => setIsAddingChapter(true)}
+        >
+          <Plus size={16} />
+          <span>Thêm chương mới</span>
+        </button>
       </header>
 
-      {/* 2. Focused Curriculum Builder (Giao diện tập trung, đơn giản, thoáng đãng) */}
+      {/* 2. KPI Metrics Strip (Synchronized 4-Card Grid) */}
+      <section className="tku-curriculum-stats" aria-label="Thống kê giáo trình">
+        <div className="tku-curriculum-stat-card">
+          <div className="tku-curriculum-stat-card__icon tku-curriculum-stat-card__icon--blue">
+            <Layers size={21} />
+          </div>
+          <div className="tku-curriculum-stat-card__info">
+            <span className="tku-curriculum-stat-card__label">Chương học</span>
+            <span className="tku-curriculum-stat-card__value">{stats.totalChapters}</span>
+          </div>
+        </div>
+
+        <div className="tku-curriculum-stat-card">
+          <div className="tku-curriculum-stat-card__icon tku-curriculum-stat-card__icon--sky">
+            <FileText size={21} />
+          </div>
+          <div className="tku-curriculum-stat-card__info">
+            <span className="tku-curriculum-stat-card__label">Tổng bài giảng</span>
+            <span className="tku-curriculum-stat-card__value">{stats.totalLessons}</span>
+          </div>
+        </div>
+
+        <div className="tku-curriculum-stat-card">
+          <div className="tku-curriculum-stat-card__icon tku-curriculum-stat-card__icon--emerald">
+            <Video size={21} />
+          </div>
+          <div className="tku-curriculum-stat-card__info">
+            <span className="tku-curriculum-stat-card__label">Bài có video</span>
+            <span className="tku-curriculum-stat-card__value tku-curriculum-stat-card__value--emerald">
+              {stats.videoLessons}
+            </span>
+          </div>
+        </div>
+
+        <div className="tku-curriculum-stat-card">
+          <div className="tku-curriculum-stat-card__icon tku-curriculum-stat-card__icon--purple">
+            <Users size={21} />
+          </div>
+          <div className="tku-curriculum-stat-card__info">
+            <span className="tku-curriculum-stat-card__label">Học viên tham gia</span>
+            <span className="tku-curriculum-stat-card__value tku-curriculum-stat-card__value--primary">
+              {stats.studentsCount}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Focused Curriculum Builder */}
       <main className="tku-curriculum-builder-container">
         <div className="tku-curriculum-section-bar">
           <div className="tku-curriculum-section-title-wrap">
-            <h2 className="tku-curriculum-section-title">Cấu trúc chương & bài giảng</h2>
+            <h2 className="tku-curriculum-section-title">Cấu trúc chương &amp; bài giảng</h2>
             <span className="tku-curriculum-section-badge">
-              {stats.totalChapters} chương ({stats.totalLessons} bài học)
+              {stats.totalChapters} chương • {stats.totalLessons} bài học
             </span>
           </div>
 
-          <div>
+          <div className="tku-curriculum-section-actions">
+            {stats.totalChapters > 1 && (
+              <button
+                type="button"
+                className="tku-curriculum-btn-secondary tku-curriculum-btn-secondary--sm"
+                onClick={toggleAllChapters}
+              >
+                {areAllChaptersExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                <span>{areAllChaptersExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}</span>
+              </button>
+            )}
             <button
               type="button"
               className="tku-curriculum-btn-primary tku-curriculum-btn-primary--sm"
@@ -785,7 +884,7 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
           )}
 
           {/* Loading State */}
-          {isLoading ? (
+          {isLoading || Boolean(courseId && course?.id && course.id !== courseId && !error) ? (
             <div className="tku-curriculum-card" style={{ padding: '60px 24px', textAlign: 'center', alignItems: 'center' }}>
               <Loader2 size={32} className="animate-spin" color="#1d68f2" />
               <span style={{ fontSize: '14px', fontWeight: 600, color: '#64748b' }}>
@@ -956,7 +1055,11 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                             </div>
                           </div>
                         ) : (
-                          ch.lessons.map((lesson, lIdx) => (
+                          ch.lessons.map((lesson, lIdx) => {
+                            const isYouTubeVideo = Boolean(getYouTubeVideoId(lesson.videoUrl));
+                            const attachmentCount = getLessonAttachmentCount(lesson);
+
+                            return (
                             <div key={lesson.id} className="tku-curriculum-lesson-row">
                               <div className="tku-curriculum-lesson-left">
                                 <span className="tku-curriculum-lesson-num">
@@ -988,20 +1091,18 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                                 {lesson.videoUrl ? (
                                   <span
                                     className={`tku-curriculum-media-badge ${
-                                      getYouTubeVideoId(lesson.videoUrl)
+                                      isYouTubeVideo
                                         ? 'tku-curriculum-media-badge--youtube'
                                         : 'tku-curriculum-media-badge--video'
                                     }`}
                                     title={
-                                      getYouTubeVideoId(lesson.videoUrl)
+                                      isYouTubeVideo
                                         ? 'Bài giảng video YouTube Unlisted'
                                         : 'Bài giảng video'
                                     }
                                   >
                                     <Video size={11} />
-                                    <span>
-                                      {getYouTubeVideoId(lesson.videoUrl) ? 'YouTube' : 'Video'}
-                                    </span>
+                                    <span>{isYouTubeVideo ? 'YouTube' : 'Video'}</span>
                                   </span>
                                 ) : (
                                   <span
@@ -1013,13 +1114,13 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                                   </span>
                                 )}
 
-                                {getLessonAttachmentCount(lesson) > 0 && (
+                                {attachmentCount > 0 && (
                                   <span
                                     className="tku-curriculum-media-badge tku-curriculum-media-badge--attachment"
-                                    title={`Có ${getLessonAttachmentCount(lesson)} tệp tài liệu / slide đính kèm`}
+                                    title={`Có ${attachmentCount} tệp tài liệu / slide đính kèm`}
                                   >
                                     <Paperclip size={11} />
-                                    <span>{getLessonAttachmentCount(lesson)} tài liệu</span>
+                                    <span>{attachmentCount} tài liệu</span>
                                   </span>
                                 )}
 
@@ -1071,7 +1172,8 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                                 </button>
                               </div>
                             </div>
-                          ))
+                            );
+                          })
                         )}
                       </div>
                     )}
@@ -1110,6 +1212,7 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
               <button
                 type="button"
                 className="tku-lesson-modal-close-btn"
+                disabled={isSubmittingLesson}
                 onClick={() => setLessonForm(null)}
                 title="Đóng cửa sổ"
               >
@@ -1247,9 +1350,9 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                   {/* Form Video Preview khi nhập link */}
                   {lessonForm.videoUrl && (
                     <div className="tku-video-preview-box">
-                      {getYouTubeEmbedUrl(lessonForm.videoUrl) ? (
+                      {lessonFormEmbedUrl ? (
                         <iframe
-                          src={getYouTubeEmbedUrl(lessonForm.videoUrl)!}
+                          src={lessonFormEmbedUrl}
                           title="Xem trước video bài giảng"
                           className="tku-video-preview-iframe"
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -1259,7 +1362,6 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                         <video
                           src={lessonForm.videoUrl}
                           controls
-                          className="tku-video-preview-player"
                         />
                       ) : (
                         <div className="tku-video-preview-link-fallback">
@@ -1566,19 +1668,26 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
             </div>
             <div className="tku-video-modal-body">
               <div className="tku-video-modal-player-wrap">
-                {getYouTubeEmbedUrl(previewVideoUrl) ? (
+                {previewEmbedUrl ? (
                   <iframe
-                    src={getYouTubeEmbedUrl(previewVideoUrl)!}
+                    src={previewEmbedUrl}
                     title="Video bài giảng"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                     allowFullScreen
                   />
-                ) : (
+                ) : isDirectVideoUrl(previewVideoUrl) ? (
                   <video
                     src={previewVideoUrl}
                     controls
                     autoPlay
                   />
+                ) : (
+                  <div className="tku-video-preview-link-fallback">
+                    <a href={previewVideoUrl} target="_blank" rel="noreferrer">
+                      <ExternalLink size={14} />
+                      <span>Mở liên kết video bài giảng trong tab mới</span>
+                    </a>
+                  </div>
                 )}
               </div>
             </div>

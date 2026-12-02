@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -18,12 +18,28 @@ import {
   type LecturerFeedbackAnalyticsResponse,
 } from '../../services/lecturer.service';
 import { toast } from '../../context/toastService';
+import { formatDateTime } from '../../utils/dateFormat';
 import './lecturerFeedbacks.css';
+
+interface FeedbackEmptyStateProps {
+  icon: React.ReactNode;
+  message: string;
+}
+
+const FeedbackEmptyState: React.FC<FeedbackEmptyStateProps> = ({ icon, message }) => (
+  <div className="tku-fb-empty">
+    <div className="tku-fb-empty__icon" aria-hidden="true">
+      {icon}
+    </div>
+    <p className="tku-fb-empty__text">{message}</p>
+  </div>
+);
 
 export const LecturerFeedbacksPage: React.FC = () => {
   const [courses, setCourses] = useState<LecturerCourseItem[]>([]);
   const [data, setData] = useState<LecturerFeedbackAnalyticsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const analyticsReqIdRef = useRef(0);
 
   const [activeTab, setActiveTab] = useState<'LESSONS' | 'COMMENTS' | 'REVIEWS'>('LESSONS');
   const [courseFilter, setCourseFilter] = useState<string>('ALL');
@@ -44,34 +60,41 @@ export const LecturerFeedbacksPage: React.FC = () => {
       });
     return () => {
       mounted = false;
+      analyticsReqIdRef.current += 1;
     };
   }, []);
 
   useEffect(() => {
-    let mounted = true;
+    const requestId = ++analyticsReqIdRef.current;
     lecturerService
       .getFeedbackAnalytics({
         courseId: courseFilter,
         understanding: understandingFilter,
       })
       .then((analyticsRes) => {
-        if (!mounted) return;
+        if (requestId !== analyticsReqIdRef.current) return;
         setData(analyticsRes);
       })
       .catch((err: unknown) => {
-        if (!mounted) return;
+        if (requestId !== analyticsReqIdRef.current) return;
         toast.error(
           err instanceof Error ? err.message : 'Không thể tải dữ liệu phản hồi.',
         );
       })
       .finally(() => {
-        if (mounted) setIsLoading(false);
+        if (requestId === analyticsReqIdRef.current) {
+          setIsLoading(false);
+        }
       });
-
-    return () => {
-      mounted = false;
-    };
   }, [courseFilter, understandingFilter]);
+
+  const handleCourseFilterChange = useCallback((val: string) => {
+    setCourseFilter(val);
+  }, []);
+
+  const handleUnderstandingChange = useCallback((val: string) => {
+    setUnderstandingFilter(val as 'ALL' | 'EASY' | 'NEED_EXPLANATION');
+  }, []);
 
   const stats = data?.stats;
 
@@ -125,7 +148,7 @@ export const LecturerFeedbacksPage: React.FC = () => {
           </div>
           <div className="tku-fb-stat-card__info">
             <span className="tku-fb-stat-card__label">Tỷ lệ Dễ hiểu</span>
-            <span className="tku-fb-stat-card__value" style={{ color: '#059669' }}>
+            <span className="tku-fb-stat-card__value tku-fb-stat-card__value--emerald">
               {stats?.easyPercent ?? 0}%
             </span>
           </div>
@@ -136,7 +159,7 @@ export const LecturerFeedbacksPage: React.FC = () => {
           </div>
           <div className="tku-fb-stat-card__info">
             <span className="tku-fb-stat-card__label">Lượt cần giải thích thêm</span>
-            <span className="tku-fb-stat-card__value" style={{ color: '#d97706' }}>
+            <span className="tku-fb-stat-card__value tku-fb-stat-card__value--amber">
               {stats?.needExplanationCount ?? 0}
             </span>
           </div>
@@ -147,7 +170,7 @@ export const LecturerFeedbacksPage: React.FC = () => {
           </div>
           <div className="tku-fb-stat-card__info">
             <span className="tku-fb-stat-card__label">Điểm đánh giá khóa học</span>
-            <span className="tku-fb-stat-card__value" style={{ color: '#1d68f2' }}>
+            <span className="tku-fb-stat-card__value tku-fb-stat-card__value--primary">
               {stats?.averageCourseRating !== null && stats?.averageCourseRating !== undefined
                 ? `${stats.averageCourseRating} / 5 (${stats.totalCourseReviews})`
                 : 'Chưa có'}
@@ -184,7 +207,7 @@ export const LecturerFeedbacksPage: React.FC = () => {
         <div className="tku-fb-filter-selects">
           <CustomSelect
             value={courseFilter}
-            onChange={setCourseFilter}
+            onChange={handleCourseFilterChange}
             options={courseOptions}
             icon={<BookOpen size={14} />}
             ariaLabel="Lọc theo khóa học"
@@ -195,11 +218,7 @@ export const LecturerFeedbacksPage: React.FC = () => {
           {activeTab !== 'REVIEWS' && (
             <CustomSelect
               value={understandingFilter}
-              onChange={(val) =>
-                setUnderstandingFilter(
-                  val as 'ALL' | 'EASY' | 'NEED_EXPLANATION',
-                )
-              }
+              onChange={handleUnderstandingChange}
               options={understandingOptions}
               icon={<Filter size={14} />}
               ariaLabel="Lọc mức độ hiểu bài"
@@ -211,55 +230,66 @@ export const LecturerFeedbacksPage: React.FC = () => {
       </section>
 
       {isLoading && !data ? (
-        <div className="tku-lecturer-loading-wrapper" style={{ minHeight: '260px' }}>
+        <div className="tku-lecturer-loading-wrapper tku-fb-loading">
           <Loader2 size={32} className="tku-lecturer-spin-icon" />
           <span>Đang tải dữ liệu phản hồi học sinh...</span>
         </div>
       ) : activeTab === 'LESSONS' ? (
         <section className="tku-fb-card">
           {!data?.lessonBreakdown.length ? (
-            <div className="tku-fb-empty">
-              Chưa có phản hồi bài giảng nào khớp bộ lọc hiện tại.
-            </div>
+            <FeedbackEmptyState
+              icon={<MessageSquareHeart size={26} />}
+              message="Chưa có phản hồi bài giảng nào khớp bộ lọc hiện tại."
+            />
           ) : (
             <div className="tku-fb-table-wrap">
               <table className="tku-fb-table">
                 <thead>
                   <tr>
-                    <th>Bài giảng & Chương</th>
-                    <th>Khóa học</th>
-                    <th>Dễ hiểu</th>
-                    <th>Cần giải thích thêm</th>
-                    <th>Tỷ lệ cần hỗ trợ</th>
-                    <th style={{ textAlign: 'right' }}>Điều hướng</th>
+                    <th className="tku-fb-col-lesson">Bài giảng &amp; Chương</th>
+                    <th className="tku-fb-col-course">Khóa học</th>
+                    <th className="tku-fb-col-metric">Dễ hiểu</th>
+                    <th className="tku-fb-col-metric">Cần giải thích thêm</th>
+                    <th className="tku-fb-col-rate">Tỷ lệ cần hỗ trợ</th>
+                    <th className="tku-fb-col-action">Điều hướng</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.lessonBreakdown.map((item) => (
                     <tr key={item.lessonId}>
-                      <td>
-                        <strong>{item.lessonTitle}</strong>
-                        <div style={{ fontSize: '12px', color: '#64748b', marginTop: 2 }}>
-                          {item.chapterTitle}
-                        </div>
+                      <td className="tku-fb-col-lesson">
+                        <div className="tku-fb-lesson-title">{item.lessonTitle}</div>
+                        <div className="tku-fb-lesson-chapter">{item.chapterTitle}</div>
                       </td>
-                      <td>{item.courseTitle}</td>
-                      <td>
+                      <td className="tku-fb-col-course">
+                        <span className="tku-fb-course-tag" title={item.courseTitle}>
+                          <BookOpen size={12} className="tku-fb-course-tag__icon" />
+                          <span>{item.courseTitle}</span>
+                        </span>
+                      </td>
+                      <td className="tku-fb-col-metric">
                         <span className="tku-fb-pill tku-fb-pill--easy">
                           <ThumbsUp size={12} />
                           <span>{item.easyCount}</span>
                         </span>
                       </td>
-                      <td>
+                      <td className="tku-fb-col-metric">
                         <span className="tku-fb-pill tku-fb-pill--need">
                           <AlertCircle size={12} />
                           <span>{item.needExplanationCount}</span>
                         </span>
                       </td>
-                      <td>
-                        <strong>{item.needRate}%</strong> ({item.totalCount} lượt)
+                      <td className="tku-fb-col-rate">
+                        <span
+                          className={`tku-fb-rate ${
+                            item.needRate > 0 ? 'tku-fb-rate--alert' : ''
+                          }`}
+                        >
+                          <strong>{item.needRate}%</strong>{' '}
+                          <span className="tku-fb-rate-count">({item.totalCount} lượt)</span>
+                        </span>
                       </td>
-                      <td style={{ textAlign: 'right' }}>
+                      <td className="tku-fb-col-action">
                         <Link
                           to={`/lecturer/courses/${item.courseId}/curriculum`}
                           className="tku-fb-curriculum-link"
@@ -278,21 +308,22 @@ export const LecturerFeedbacksPage: React.FC = () => {
       ) : activeTab === 'COMMENTS' ? (
         <section className="tku-fb-card">
           {!data?.recentFeedbacks.length ? (
-            <div className="tku-fb-empty">
-              Chưa có góp ý chi tiết nào từ học sinh cho bộ lọc này.
-            </div>
+            <FeedbackEmptyState
+              icon={<MessageSquare size={26} />}
+              message="Chưa có góp ý chi tiết nào từ học sinh cho bộ lọc này."
+            />
           ) : (
             <div className="tku-fb-list">
               {data.recentFeedbacks.map((fb) => (
                 <div key={fb.id} className="tku-fb-item">
                   <div className="tku-fb-item__head">
-                    <div>
-                      <strong>{fb.studentName}</strong>{' '}
-                      <span style={{ color: '#64748b', fontSize: '12.5px' }}>
+                    <div className="tku-fb-item-author">
+                      <strong>{fb.studentName}</strong>
+                      <span className="tku-fb-item-context">
                         • {fb.courseTitle} → {fb.lessonTitle}
                       </span>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div className="tku-fb-item-meta">
                       <span
                         className={`tku-fb-pill ${
                           fb.understanding === 'EASY'
@@ -312,21 +343,18 @@ export const LecturerFeedbacksPage: React.FC = () => {
                           </>
                         )}
                       </span>
-                      <span style={{ fontSize: '12px', color: '#94a3b8' }}>
-                        {new Date(fb.updatedAt).toLocaleString('vi-VN')}
+                      <span className="tku-fb-item-date">
+                        {formatDateTime(fb.updatedAt)}
                       </span>
                     </div>
                   </div>
                   {fb.comment ? (
                     <p className="tku-fb-comment">
-                      <MessageSquare
-                        size={13}
-                        style={{ verticalAlign: 'middle', marginRight: 6, color: '#64748b' }}
-                      />
-                      {fb.comment}
+                      <MessageSquare size={13} className="tku-fb-comment__icon" />
+                      <span>{fb.comment}</span>
                     </p>
                   ) : (
-                    <span style={{ fontSize: '12.5px', color: '#94a3b8', fontStyle: 'italic' }}>
+                    <span className="tku-fb-no-comment">
                       Học sinh chỉ gửi đánh giá nhanh, không kèm lời nhắn.
                     </span>
                   )}
@@ -338,21 +366,20 @@ export const LecturerFeedbacksPage: React.FC = () => {
       ) : (
         <section className="tku-fb-card">
           {!data?.courseReviews.length ? (
-            <div className="tku-fb-empty">
-              Chưa có học sinh nào đánh giá khóa học.
-            </div>
+            <FeedbackEmptyState
+              icon={<Star size={26} />}
+              message="Chưa có học sinh nào đánh giá khóa học."
+            />
           ) : (
             <div className="tku-fb-list">
               {data.courseReviews.map((rev) => (
                 <div key={rev.id} className="tku-fb-item">
                   <div className="tku-fb-item__head">
-                    <div>
-                      <strong>{rev.studentName}</strong>{' '}
-                      <span style={{ color: '#64748b', fontSize: '12.5px' }}>
-                        • {rev.courseTitle}
-                      </span>
+                    <div className="tku-fb-item-author">
+                      <strong>{rev.studentName}</strong>
+                      <span className="tku-fb-item-context">• {rev.courseTitle}</span>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div className="tku-fb-item-meta">
                       <div className="tku-fb-stars" aria-label={`${rev.rating} sao`}>
                         {[1, 2, 3, 4, 5].map((s) => (
                           <Star
@@ -362,8 +389,8 @@ export const LecturerFeedbacksPage: React.FC = () => {
                           />
                         ))}
                       </div>
-                      <span style={{ fontSize: '12px', color: '#94a3b8' }}>
-                        {new Date(rev.updatedAt).toLocaleString('vi-VN')}
+                      <span className="tku-fb-item-date">
+                        {formatDateTime(rev.updatedAt)}
                       </span>
                     </div>
                   </div>
