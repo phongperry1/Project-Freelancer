@@ -12,11 +12,15 @@
     "build:api": "npm --prefix apps/api run build",
     "build:web": "npm --prefix apps/web run build",
     "build": "npm run build:api && npm run build:web",
+    "lint:api": "npm --prefix apps/api run lint",
+    "lint:web": "npm --prefix apps/web run lint",
+    "lint": "npm run lint:api && npm run lint:web",
     "test:api": "npm --prefix apps/api run test",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
     "prisma:generate": "npm --prefix apps/api run prisma:generate",
     "prisma:migrate": "npm --prefix apps/api run prisma:migrate",
+    "prisma:deploy": "npm --prefix apps/api run prisma:deploy",
     "prisma:studio": "npm --prefix apps/api run prisma:studio"
   }
 }
