@@ -1,15 +1,6 @@
 /* ==========================================================================
-   LAYOUT & CONTAINER
+   LAYOUT & SECTION HEADER
    ========================================================================== */
-.tku-container {
-  width: 100%;
-  max-width: 100%;
-  margin-left: auto;
-  margin-right: auto;
-  padding-left: clamp(20px, 4vw, 64px);
-  padding-right: clamp(20px, 4vw, 64px);
-}
-
 .tku-section {
   padding: 80px 0;
 }
@@ -41,10 +32,6 @@
 
 .text-primary {
   color: var(--color-primary);
-}
-
-.w-full {
-  width: 100%;
 }
 
 /* ==========================================================================
@@ -201,20 +188,147 @@
    ========================================================================== */
 .tku-courses-section {
   background-color: var(--color-bg-page);
+  position: relative;
 }
 
-.tku-courses-tabs {
+/* Toolbar & Filters */
+.tku-courses-toolbar {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+}
+
+.tku-landing-filter-panel {
+  align-items: stretch;
+  background-color: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: 20px 24px;
+  box-shadow: 0 6px 24px -6px rgba(15, 23, 42, 0.06);
+  gap: 18px;
   margin-bottom: 40px;
 }
 
-.tku-tab-btn {
-  padding: 10px 22px;
+.tku-landing-filter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.tku-landing-discovery-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tku-landing-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tku-landing-meta-pill--discover {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.tku-landing-meta-pill--enrolled {
+  background-color: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  text-decoration: none;
+  transition: all var(--transition-fast);
+}
+
+.tku-landing-meta-pill--enrolled:hover {
+  background-color: #d1fae5;
+  border-color: #6ee7b7;
+  transform: translateY(-1px);
+}
+
+.tku-courses-toolbar .tku-courses-search-wrap {
+  flex: 1 1 340px;
+  max-width: 540px;
+  position: relative;
+}
+
+.tku-courses-toolbar .tku-courses-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 46px;
+  padding: 0 44px 0 46px;
   font-size: 14.5px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background-color: #f8fafc;
+  color: var(--color-text-main);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: all var(--transition-fast);
+  outline: none;
+}
+
+.tku-courses-toolbar .tku-courses-search-input:focus {
+  background-color: #ffffff;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.15);
+}
+
+.tku-courses-toolbar .tku-courses-search-icon {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-light);
+  pointer-events: none;
+}
+
+.tku-courses-toolbar .tku-courses-search-clear {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background-color: #f1f5f9;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.tku-courses-toolbar .tku-courses-search-clear:hover {
+  background-color: #e2e8f0;
+  color: var(--color-text-main);
+}
+
+.tku-landing-filter-panel .tku-courses-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.tku-courses-toolbar .tku-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 20px;
+  font-size: 14px;
   font-weight: 600;
   border-radius: var(--radius-pill);
   border: 1px solid var(--color-border);
@@ -222,25 +336,647 @@
   color: var(--color-text-body);
   cursor: pointer;
   transition: all var(--transition-fast);
+  user-select: none;
 }
 
-.tku-tab-btn:hover {
+.tku-courses-toolbar .tku-tab-btn:hover {
   background-color: var(--color-bg-subtle);
   border-color: var(--color-primary-border);
   color: var(--color-primary);
+  transform: translateY(-1px);
 }
 
-.tku-tab-btn.is-active {
+.tku-courses-toolbar .tku-tab-btn.is-active {
+  background-color: var(--color-primary);
+  color: #ffffff;
+  border-color: var(--color-primary);
+  box-shadow: 0 4px 12px rgba(29, 104, 242, 0.28);
+}
+
+.tku-courses-toolbar .tku-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: #f1f5f9;
+  color: var(--color-text-muted);
+  transition: all var(--transition-fast);
+}
+
+.tku-courses-toolbar .tku-tab-btn.is-active .tku-tab-count {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* Search Result Bar & Categorized Landing Catalog */
+.tku-landing-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.tku-landing-search-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background-color: #ffffff;
+  border: 1px solid var(--color-border);
+}
+
+.tku-landing-search-bar__text {
+  font-size: 14px;
+  color: var(--color-text-body);
+}
+
+.tku-landing-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+.tku-landing-cat-group {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-bottom: 44px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.tku-landing-cat-group:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.tku-landing-cat-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.tku-landing-cat-header__left {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex: 1 1 420px;
+  min-width: 0;
+}
+
+.tku-landing-cat-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-landing-cat-icon--10 {
+  background-color: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.tku-landing-cat-icon--11 {
+  background-color: #f0f9ff;
+  color: #0284c7;
+  border: 1px solid #bae6fd;
+}
+
+.tku-landing-cat-icon--12 {
+  background-color: #eef2ff;
+  color: #4f46e5;
+  border: 1px solid #c7d2fe;
+}
+
+.tku-landing-cat-icon--exam {
+  background-color: #fffbeb;
+  color: #d97706;
+  border: 1px solid #fde68a;
+}
+
+.tku-landing-cat-icon--other {
+  background-color: #f8fafc;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.tku-landing-cat-header__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tku-landing-cat-header__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.tku-landing-cat-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+}
+
+.tku-landing-cat-badge--10 {
+  background-color: #059669;
+}
+
+.tku-landing-cat-badge--11 {
+  background-color: #0284c7;
+}
+
+.tku-landing-cat-badge--12 {
+  background-color: #4f46e5;
+}
+
+.tku-landing-cat-badge--exam {
+  background-color: #d97706;
+}
+
+.tku-landing-cat-badge--other {
+  background-color: #334155;
+}
+
+.tku-landing-cat-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background-color: #f1f5f9;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.tku-landing-cat-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--color-text-main);
+  line-height: 1.35;
+}
+
+.tku-landing-cat-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+  line-height: 1.55;
+  max-width: 780px;
+}
+
+.tku-landing-cat-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary);
+  background-color: var(--color-primary-light);
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.tku-landing-cat-filter-btn:hover {
+  background-color: var(--color-primary);
+  color: #ffffff;
+  border-color: var(--color-primary);
+}
+
+/* Courses Grid */
+.tku-courses-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+}
+
+/* Nút Xem tất cả khóa học trên Landing Page */
+.tku-courses-view-all-wrap {
+  margin-top: 44px;
+  display: flex;
+  justify-content: center;
+}
+
+.tku-courses-view-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 28px;
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(135deg, #1d68f2 0%, #2563eb 100%);
+  color: #ffffff;
+  text-decoration: none;
+  box-shadow: 0 4px 16px rgba(29, 104, 242, 0.28);
+  transition: all 0.25s ease;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.tku-courses-view-all-btn:hover {
+  background: linear-gradient(135deg, #1754c5 0%, #1d68f2 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(29, 104, 242, 0.38);
+}
+
+.tku-courses-view-all-btn svg:last-child {
+  transition: transform 0.25s ease;
+}
+
+.tku-courses-view-all-btn:hover svg:last-child {
+  transform: translateX(4px);
+}
+
+/* Modern Student Course Card */
+.tku-course-card {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.28s ease;
+  position: relative;
+}
+
+.tku-course-card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 20px 32px -8px rgba(29, 104, 242, 0.12);
+  border-color: var(--color-primary-border);
+}
+
+/* Thumbnail */
+.tku-course-card__thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background-color: #0f172a;
+}
+
+.tku-course-card__thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.45s ease;
+}
+
+.tku-course-card:hover .tku-course-card__thumb-img {
+  transform: scale(1.05);
+}
+
+/* Fallback Gradient Thumbnail */
+.tku-course-card__thumb-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #2563eb 100%);
+  color: #ffffff;
+  position: relative;
+  overflow: hidden;
+  padding: 16px;
+  text-align: center;
+}
+
+.tku-course-card__thumb-fallback::before {
+  content: '';
+  position: absolute;
+  top: -30%;
+  right: -20%;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.25) 0%, rgba(255, 255, 255, 0) 70%);
+  pointer-events: none;
+}
+
+.tku-course-card__fallback-icon {
+  margin-bottom: 8px;
+  color: #93c5fd;
+  opacity: 0.9;
+}
+
+.tku-course-card__fallback-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffffff;
+  opacity: 0.95;
+}
+
+.tku-course-card__fallback-sub {
+  font-size: 11.5px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+/* Floating Grade Badge */
+.tku-course-card__badge {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: var(--radius-pill);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 2;
+}
+
+.tku-course-card__badge--10 {
+  background-color: rgba(5, 150, 105, 0.9);
+  color: #ffffff;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.tku-course-card__badge--11 {
+  background-color: rgba(2, 132, 199, 0.9);
+  color: #ffffff;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.tku-course-card__badge--12 {
+  background-color: rgba(99, 102, 241, 0.9);
+  color: #ffffff;
+  border: 1px solid rgba(129, 140, 248, 0.4);
+}
+
+.tku-course-card__badge--exam {
+  background-color: rgba(217, 119, 6, 0.92);
+  color: #ffffff;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.tku-course-card__badge--other {
+  background-color: rgba(30, 41, 59, 0.88);
+  color: #ffffff;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+/* Card Body */
+.tku-course-card__body {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+
+.tku-course-card__meta-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  margin-bottom: 12px;
+}
+
+.tku-course-card__meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tku-course-card__meta-item svg {
+  color: var(--color-primary);
+}
+
+.tku-course-card__title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text-main);
+  line-height: 1.4;
+  margin: 0 0 8px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-height: 50px;
+  transition: color var(--transition-fast);
+}
+
+.tku-course-card:hover .tku-course-card__title {
+  color: var(--color-primary);
+}
+
+.tku-course-card__desc {
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+  line-height: 1.55;
+  margin: 0 0 18px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-height: 42px;
+}
+
+/* Teacher Info */
+.tku-course-card__teacher {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px dashed var(--color-border);
+  margin-top: auto;
+}
+
+.tku-course-card__teacher-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  background-color: var(--color-primary-light);
+  flex-shrink: 0;
+}
+
+.tku-course-card__teacher-fallback {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1d68f2 0%, #3b82f6 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(29, 104, 242, 0.25);
+}
+
+.tku-course-card__teacher-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tku-course-card__teacher-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tku-course-card__teacher-role {
+  font-size: 11.5px;
+  color: var(--color-text-light);
+}
+
+/* Card Footer */
+.tku-course-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border-subtle);
+  margin-top: 4px;
+}
+
+.tku-course-card__students {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-body);
+}
+
+.tku-course-card__students svg {
+  color: #10b981;
+}
+
+.tku-course-card__action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary-border);
+  transition: all var(--transition-fast);
+  cursor: pointer;
+}
+
+.tku-course-card__action-btn svg {
+  transition: transform var(--transition-fast);
+}
+
+.tku-course-card:hover .tku-course-card__action-btn {
   background-color: var(--color-primary);
   color: #ffffff;
   border-color: var(--color-primary);
   box-shadow: 0 4px 10px rgba(29, 104, 242, 0.25);
 }
 
-.tku-courses-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 30px;
+.tku-course-card:hover .tku-course-card__action-btn svg {
+  transform: translateX(3px);
+}
+
+/* Skeleton Loading State */
+.tku-course-skeleton {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+}
+
+.tku-skeleton-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: tku-shimmer 1.5s infinite;
+}
+
+.tku-skeleton-body {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tku-skeleton-line {
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: tku-shimmer 1.5s infinite;
+}
+
+.tku-skeleton-line--title {
+  height: 22px;
+  width: 80%;
+}
+
+.tku-skeleton-line--desc {
+  width: 95%;
+}
+
+.tku-skeleton-line--half {
+  width: 50%;
+}
+
+.tku-skeleton-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border-subtle);
+  margin-top: 8px;
+}
+
+@keyframes tku-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 /* ==========================================================================
@@ -326,6 +1062,39 @@
   box-shadow: 0 24px 50px -10px rgba(15, 23, 42, 0.12), 0 0 1px 1px rgba(29, 104, 242, 0.08);
 }
 
+.tku-chat-lesson-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 20px;
+  background: var(--color-bg-subtle);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+  gap: 10px;
+}
+
+.tku-chat-lesson-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-body);
+  font-weight: 600;
+}
+
+.tku-chat-lesson-badge svg {
+  color: var(--color-primary);
+}
+
+.tku-chat-timestamp {
+  font-size: 11.5px;
+  color: var(--color-primary);
+  font-weight: 600;
+  background: var(--color-primary-light);
+  border: 1px solid var(--color-primary-border);
+  padding: 2px 9px;
+  border-radius: var(--radius-sm);
+}
+
 .tku-chat-header {
   display: flex;
   align-items: center;
@@ -383,19 +1152,6 @@
   flex-direction: column;
   gap: 18px;
   background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
-}
-
-.tku-chat-body::-webkit-scrollbar {
-  width: 6px;
-}
-
-.tku-chat-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.tku-chat-body::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
 }
 
 .tku-message-wrapper {
@@ -467,6 +1223,7 @@
   font-size: 14.5px;
   line-height: 1.6;
   margin: 0;
+  white-space: pre-line;
 }
 
 .tku-message-time {
@@ -524,6 +1281,14 @@
 
   .tku-courses-grid {
     grid-template-columns: 1fr;
+  }
+
+  .tku-landing-filter-panel {
+    padding: 16px;
+  }
+
+  .tku-landing-cat-title {
+    font-size: 18px;
   }
 
   .tku-message-bubble {

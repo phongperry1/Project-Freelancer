@@ -1,0 +1,695 @@
+.tku-wq-page {
+  min-height: calc(100vh - 140px);
+  background: #f8fafc;
+  padding-bottom: 56px;
+}
+
+.tku-wq-hero {
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #1d4ed8 100%);
+  color: #ffffff;
+  padding: 28px 0 32px;
+  margin-bottom: 24px;
+}
+
+.tku-wq-hero__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.tku-wq-hero__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.tku-wq-hero__title {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.tku-wq-hero__desc {
+  margin: 0;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.85);
+  max-width: 640px;
+  line-height: 1.55;
+}
+
+.tku-wq-hero__stats {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tku-wq-stat-pill {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  padding: 12px 18px;
+  min-width: 120px;
+}
+
+.tku-wq-stat-pill span {
+  display: block;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.tku-wq-stat-pill strong {
+  display: block;
+  font-size: 22px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.tku-wq-toolbar {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+
+.tku-wq-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 260px;
+  flex-wrap: wrap;
+}
+
+.tku-wq-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 220px;
+}
+
+.tku-wq-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.tku-wq-search-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 34px 0 36px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 13.5px;
+  color: #0f172a;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tku-wq-search-input:focus {
+  border-color: #1d68f2;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
+}
+
+.tku-wq-search-clear {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tku-wq-search-clear:hover {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.tku-wq-course-select {
+  min-width: 210px;
+}
+
+/* Empty State Card đồng bộ hoàn toàn UI học viên TKU */
+.tku-wq-empty-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 48px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+
+.tku-wq-empty-card__icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.tku-wq-empty-card__icon.is-info {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d68f2;
+}
+
+.tku-wq-empty-card__icon.is-success {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #059669;
+}
+
+.tku-wq-empty-card__icon.is-muted {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+}
+
+.tku-wq-empty-card__title {
+  margin: 0 0 8px;
+  font-size: 17.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tku-wq-empty-card__desc {
+  margin: 0 0 20px;
+  font-size: 13.5px;
+  color: #64748b;
+  max-width: 520px;
+  line-height: 1.6;
+}
+
+.tku-wq-practice-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tku-wq-shuffle-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.tku-wq-start-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: none;
+  background: #1d68f2;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(29, 104, 242, 0.25);
+  transition: all 0.15s ease;
+}
+
+.tku-wq-start-btn:hover:not(:disabled) {
+  background: #1557d4;
+  transform: translateY(-1px);
+}
+
+.tku-wq-start-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tku-wq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tku-wq-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #ef4444;
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.tku-wq-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.tku-wq-card__tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-wq-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.tku-wq-tag--wrong {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.tku-wq-card__content {
+  font-size: 15px;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+
+.tku-wq-practice-banner {
+  background: #ffffff;
+  border: 1.5px solid #bfdbfe;
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.tku-wq-practice-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tku-wq-practice-score-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 700;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.tku-wq-ai-card {
+  background: linear-gradient(180deg, #fcfaff 0%, #ffffff 72px);
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 20px 22px;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tku-wq-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.tku-wq-panel-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+}
+
+.tku-wq-panel-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-wq-panel-icon--ai {
+  background: #f3e8ff;
+  border: 1px solid #e9d5ff;
+  color: #7c3aed;
+}
+
+.tku-wq-panel-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-wq-panel-title {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.tku-wq-panel-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.tku-wq-ai-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  color: #6d28d9;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tku-wq-ai-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.tku-wq-ai-refresh-btn:hover:not(:disabled) {
+  border-color: #c4b5fd;
+  background: #faf5ff;
+  color: #6d28d9;
+}
+
+.tku-wq-ai-refresh-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.tku-wq-ai-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  transition: opacity 0.2s ease;
+}
+
+.tku-wq-ai-body.is-refreshing {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.tku-wq-ai-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.tku-wq-skel-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tku-wq-skel-block {
+  display: block;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #f1f5f9 25%, #e9eef5 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: tkuWqShimmer 1.3s ease-in-out infinite;
+}
+
+.tku-wq-skel-stat {
+  height: 54px;
+}
+
+.tku-wq-skel-summary {
+  height: 68px;
+  border-radius: 12px;
+}
+
+.tku-wq-skel-line {
+  height: 18px;
+  border-radius: 8px;
+}
+
+.tku-wq-skel-line.is-short {
+  width: 72%;
+}
+
+@keyframes tkuWqShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.tku-wq-ai-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tku-wq-ai-stat {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tku-wq-ai-stat span {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.tku-wq-ai-stat strong {
+  font-size: 14.5px;
+  color: #0f172a;
+  font-weight: 800;
+}
+
+.tku-wq-ai-summary {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f5f3ff 0%, #faf5ff 100%);
+  border: 1px solid #e9d5ff;
+  border-left: 3.5px solid #7c3aed;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #3b0764;
+  font-weight: 600;
+}
+
+.tku-wq-ai-summary.is-neutral {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  border-left-color: #1d68f2;
+  color: #1e3a8a;
+}
+
+.tku-wq-ai-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tku-wq-ai-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.tku-wq-ai-step__num {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.tku-wq-weak-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tku-wq-weak-item {
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tku-wq-weak-item__info {
+  min-width: 0;
+  flex: 1;
+}
+
+.tku-wq-weak-item__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tku-wq-weak-item__meta {
+  font-size: 11.5px;
+  color: #dc2626;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.tku-wq-weak-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.tku-wq-weak-link:hover {
+  background: #dbeafe;
+}
+
+@media (max-width: 560px) {
+  .tku-wq-ai-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tku-wq-ai-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.tku-wq-ai-error strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 13.5px;
+}
+
+.tku-wq-ai-error p {
+  margin: 0;
+  color: #991b1b;
+}
+
+@keyframes tkuWqSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tku-wq-spinner {
+  animation: tkuWqSpin 0.85s linear infinite;
+}

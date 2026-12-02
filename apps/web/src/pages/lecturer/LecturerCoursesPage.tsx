@@ -7,8 +7,8 @@ import {
   Layers,
   Search,
   X,
-  RotateCcw,
-  ChevronDown,
+  Filter,
+  ArrowUpDown,
   AlertCircle,
   RotateCw,
   Pencil,
@@ -17,7 +17,43 @@ import {
   lecturerService,
   type LecturerCoursesResponse,
 } from '../../services/lecturer.service';
+import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
 import './lecturerCourses.css';
+
+const STATUS_OPTIONS: CustomSelectOption[] = [
+  { value: 'ALL', label: 'Tất cả trạng thái' },
+  { value: 'ACTIVE', label: 'Đang hoạt động' },
+  { value: 'HIDDEN', label: 'Đã ẩn' },
+];
+
+const SORT_OPTIONS: CustomSelectOption[] = [
+  { value: 'newest', label: 'Mới nhất' },
+  { value: 'students', label: 'Nhiều học viên nhất' },
+  { value: 'lessons', label: 'Nhiều bài học nhất' },
+];
+
+function normalizeVietnameseSearch(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
+function getCourseSortTimestamp(createdAt: string, updatedAt: string): number {
+  const match = updatedAt.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (match) {
+    const [, dd, mm, yyyy] = match;
+    const parsedDay = new Date(Number(yyyy), Number(mm) - 1, Number(dd)).getTime();
+    if (!Number.isNaN(parsedDay)) {
+      return parsedDay;
+    }
+  }
+  const createdMs = Date.parse(createdAt);
+  return Number.isNaN(createdMs) ? 0 : createdMs;
+}
 
 export const LecturerCoursesPage: React.FC = () => {
   const navigate = useNavigate();
@@ -77,43 +113,62 @@ export const LecturerCoursesPage: React.FC = () => {
 
   // Filtered & Sorted Courses
   const coursesList = data?.courses;
+
   const filteredCourses = useMemo(() => {
     if (!coursesList) return [];
 
-    const result = coursesList.filter((c) => {
-      const matchKeyword =
-        !searchKeyword.trim() ||
-        c.title.toLowerCase().includes(searchKeyword.trim().toLowerCase()) ||
-        (c.description &&
-          c.description.toLowerCase().includes(searchKeyword.trim().toLowerCase()));
+    const normalizedQuery = normalizeVietnameseSearch(searchKeyword);
 
-      const matchStatus =
-        statusFilter === 'ALL' || c.status === statusFilter;
-
-      return matchKeyword && matchStatus;
+    const filtered = coursesList.filter((course) => {
+      if (normalizedQuery) {
+        const normalizedTitle = normalizeVietnameseSearch(course.title);
+        if (!normalizedTitle.includes(normalizedQuery)) {
+          return false;
+        }
+      }
+      if (statusFilter !== 'ALL' && course.status !== statusFilter) {
+        return false;
+      }
+      if (sortBy === 'students' && course.studentCount <= 0) {
+        return false;
+      }
+      if (sortBy === 'lessons' && course.lessonCount <= 0) {
+        return false;
+      }
+      return true;
     });
 
-    // Sorting (result is a new array from filter, safe to sort in-place)
-    result.sort((a, b) => {
+    return [...filtered].sort((a, b) => {
       if (sortBy === 'students') {
-        return b.studentCount - a.studentCount;
+        const diff = b.studentCount - a.studentCount;
+        if (diff !== 0) return diff;
+      } else if (sortBy === 'lessons') {
+        const diff = b.lessonCount - a.lessonCount;
+        if (diff !== 0) return diff;
+      } else {
+        const timeDiff =
+          getCourseSortTimestamp(b.createdAt, b.updatedAt) -
+          getCourseSortTimestamp(a.createdAt, a.updatedAt);
+        if (timeDiff !== 0) return timeDiff;
       }
-      if (sortBy === 'lessons') {
-        return b.lessonCount - a.lessonCount;
-      }
-      return (
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-    });
 
-    return result;
+      const fallbackCreated =
+        Date.parse(b.createdAt) - Date.parse(a.createdAt);
+      if (!Number.isNaN(fallbackCreated) && fallbackCreated !== 0) {
+        return fallbackCreated;
+      }
+      return a.title.localeCompare(b.title, 'vi');
+    });
   }, [coursesList, searchKeyword, statusFilter, sortBy]);
 
-  const handleResetFilters = useCallback(() => {
-    setSearchKeyword('');
-    setStatusFilter('ALL');
-    setSortBy('newest');
+  const handleStatusChange = useCallback((val: string) => {
+    setStatusFilter(val);
   }, []);
+
+  const handleSortChange = useCallback((val: string) => {
+    setSortBy(val as 'newest' | 'students' | 'lessons');
+  }, []);
+
 
   const stats = data?.stats || {
     totalCourses: 0,
@@ -199,7 +254,7 @@ export const LecturerCoursesPage: React.FC = () => {
           <input
             type="text"
             className="tku-lecturer-courses-search-input"
-            placeholder="Tìm theo tên khóa học hoặc mô tả..."
+            placeholder="Tìm kiếm khóa học theo tên..."
             value={searchKeyword}
             onChange={(e) => setSearchKeyword(e.target.value)}
           />
@@ -215,47 +270,25 @@ export const LecturerCoursesPage: React.FC = () => {
           )}
         </div>
 
-        <div className="tku-lecturer-courses-select-wrap">
-          <select
-            className="tku-lecturer-courses-select"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Lọc theo trạng thái"
-          >
-            <option value="ALL">Tất cả trạng thái</option>
-            <option value="ACTIVE">Đang hoạt động</option>
-            <option value="HIDDEN">Đã ẩn</option>
-          </select>
-          <ChevronDown size={14} className="tku-lecturer-courses-select-icon" />
-        </div>
+        <CustomSelect
+          value={statusFilter}
+          onChange={handleStatusChange}
+          options={STATUS_OPTIONS}
+          icon={<Filter size={14} />}
+          ariaLabel="Lọc theo trạng thái"
+          defaultValue="ALL"
+          className="tku-lecturer-courses-custom-select"
+        />
 
-        <div className="tku-lecturer-courses-select-wrap">
-          <select
-            className="tku-lecturer-courses-select"
-            value={sortBy}
-            onChange={(e) =>
-              setSortBy(e.target.value as 'newest' | 'students' | 'lessons')
-            }
-            aria-label="Sắp xếp theo"
-          >
-            <option value="newest">Mới nhất</option>
-            <option value="students">Nhiều học viên nhất</option>
-            <option value="lessons">Nhiều bài học nhất</option>
-          </select>
-          <ChevronDown size={14} className="tku-lecturer-courses-select-icon" />
-        </div>
-
-        {(searchKeyword || statusFilter !== 'ALL' || sortBy !== 'newest') && (
-          <button
-            type="button"
-            className="tku-lecturer-courses-reset-btn"
-            onClick={handleResetFilters}
-            title="Đặt lại bộ lọc"
-          >
-            <RotateCcw size={13} />
-            <span>Đặt lại</span>
-          </button>
-        )}
+        <CustomSelect
+          value={sortBy}
+          onChange={handleSortChange}
+          options={SORT_OPTIONS}
+          icon={<ArrowUpDown size={14} />}
+          ariaLabel="Sắp xếp theo"
+          defaultValue="newest"
+          className="tku-lecturer-courses-custom-select"
+        />
       </section>
 
       {/* 4. Main Content Area */}
@@ -313,16 +346,8 @@ export const LecturerCoursesPage: React.FC = () => {
             Không tìm thấy khóa học phù hợp
           </h3>
           <p className="tku-lecturer-courses-empty-desc">
-            Không có khóa học nào khớp với từ khóa tìm kiếm hoặc các điều kiện lọc
-            hiện tại.
+            Không có kết quả nào khớp với bộ lọc tìm kiếm hiện tại. Hãy thử thay đổi từ khóa hoặc bộ lọc của bạn.
           </p>
-          <button
-            type="button"
-            className="tku-lecturer-courses-reset-btn"
-            onClick={handleResetFilters}
-          >
-            Đặt lại bộ lọc
-          </button>
         </div>
       ) : (
         /* Table / List View */
@@ -332,6 +357,7 @@ export const LecturerCoursesPage: React.FC = () => {
               <thead>
                 <tr>
                   <th>Khóa học</th>
+                  <th>Trạng thái</th>
                   <th>Học viên</th>
                   <th>Chương</th>
                   <th>Bài giảng</th>
@@ -339,54 +365,65 @@ export const LecturerCoursesPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredCourses.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <div className="tku-lecturer-table-course-cell">
-                        {c.thumbnailUrl ? (
-                          <img
-                            src={c.thumbnailUrl}
-                            alt={c.title}
-                            className="tku-lecturer-table-thumb"
-                          />
-                        ) : (
-                          <div
-                            className="tku-lecturer-table-thumb"
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: '#94a3b8',
-                            }}
-                          >
-                            <BookOpen size={20} />
+                {filteredCourses.map((c) => {
+                  const cleanDesc = c.description
+                    ? c.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+                    : '';
+                  return (
+                    <tr key={c.id}>
+                      <td>
+                        <div className="tku-lecturer-table-course-cell">
+                          {c.thumbnailUrl ? (
+                            <img
+                              src={c.thumbnailUrl}
+                              alt={c.title}
+                              className="tku-lecturer-table-thumb"
+                            />
+                          ) : (
+                            <div className="tku-lecturer-table-thumb tku-lecturer-table-thumb--placeholder">
+                              <BookOpen size={20} />
+                            </div>
+                          )}
+                          <div className="tku-lecturer-table-course-text">
+                            <span className="tku-lecturer-table-course-title">
+                              {c.title}
+                            </span>
+                            <span className="tku-lecturer-table-course-sub">
+                              {cleanDesc ? `${cleanDesc} • ${c.updatedAt}` : c.updatedAt}
+                            </span>
                           </div>
-                        )}
-                        <span className="tku-lecturer-table-course-title">
-                          {c.title}
+                        </div>
+                      </td>
+                      <td>
+                        <span
+                          className={`tku-lecturer-course-status-badge ${
+                            c.status === 'ACTIVE' ? 'is-active' : 'is-hidden'
+                          }`}
+                        >
+                          {c.statusText}
                         </span>
-                      </div>
-                    </td>
-                    <td>
-                      <strong>{c.studentCount}</strong> học viên
-                    </td>
-                    <td>{c.chapterCount} chương</td>
-                    <td>{c.lessonCount} bài</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        className="tku-lecturer-pencil-action-btn"
-                        onClick={() =>
-                          navigate(`/lecturer/courses/${c.id}/curriculum`)
-                        }
-                        title="Biên soạn nội dung & giáo trình"
-                        aria-label="Biên soạn nội dung & giáo trình"
-                      >
-                        <Pencil size={15} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td>
+                        <strong>{c.studentCount}</strong> học viên
+                      </td>
+                      <td>{c.chapterCount} chương</td>
+                      <td>{c.lessonCount} bài</td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          className="tku-lecturer-pencil-action-btn"
+                          onClick={() =>
+                            navigate(`/lecturer/courses/${c.id}/curriculum`)
+                          }
+                          title="Biên soạn nội dung & giáo trình"
+                          aria-label="Biên soạn nội dung & giáo trình"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

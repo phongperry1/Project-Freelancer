@@ -1,23 +1,33 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
 import {
-  BookOpen,
-  Users,
-  AlertCircle,
-  RotateCw,
-  GraduationCap,
-  Calendar,
-  Clock,
-  User as UserIcon,
-  Eye,
-  EyeOff,
-  ExternalLink,
+    AlertCircle,
+    AlignLeft,
+    ArrowUpRight,
+    BookOpen,
+    Calendar,
+    Clock,
+    Eye,
+    EyeOff,
+    GraduationCap,
+    Layers,
+    Pencil,
+    RotateCw,
+    User as UserIcon,
+    Users,
 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import {
-  adminService,
-  type AdminCourseDetail,
+    adminService,
+    type AdminCourseDetail,
 } from '../../services/admin.service';
 import './adminCourseDetail.css';
+
+const COURSE_GRADE_LABELS: Record<string, string> = {
+  '10': 'Hóa học Lớp 10',
+  '11': 'Hóa học Lớp 11',
+  '12': 'Hóa học Lớp 12',
+  exam: 'Luyện thi THPT & ĐGNL',
+};
 
 const formatDate = (dateString?: string | null): string => {
   if (!dateString) return '—';
@@ -35,58 +45,91 @@ const formatDate = (dateString?: string | null): string => {
 export const AdminCourseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
 
-  const [course, setCourse] = useState<AdminCourseDetail | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [course, setCourse] = useState<AdminCourseDetail | null>(
+    () => (id ? adminService.peekCourseById(id) : null),
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !(id && adminService.peekCourseById(id)),
+  );
   const [error, setError] = useState<string | null>(null);
 
-  const fetchCourseData = useCallback(() => {
-    if (!id) return;
-    setIsLoading(true);
-    setError(null);
-
-    adminService
-      .getCourseById(id)
-      .then((courseData) => {
-        setCourse(courseData);
-        setIsLoading(false);
-      })
-      .catch((err: unknown) => {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải thông tin chi tiết khóa học.',
-        );
-        setIsLoading(false);
-      });
-  }, [id]);
-
-  useEffect(() => {
-    if (!id) return;
-    let isMounted = true;
-
-    adminService
-      .getCourseById(id)
-      .then((courseData) => {
-        if (isMounted) {
+  const syncCourseDetail = useCallback(
+    (courseId: string, forceRefresh: boolean, isCancelled?: () => boolean) =>
+      adminService
+        .getCourseById(courseId, { forceRefresh })
+        .then((courseData) => {
+          if (isCancelled?.()) return;
           setCourse(courseData);
-          setIsLoading(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
           setError(
             err instanceof Error
               ? err.message
               : 'Không thể tải thông tin chi tiết khóa học.',
           );
-          setIsLoading(false);
-        }
-      });
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoading(false);
+          }
+        }),
+    [],
+  );
+
+  const fetchCourseData = useCallback(() => {
+    if (!id) return;
+    setIsLoading(true);
+    setError(null);
+    void syncCourseDetail(id, true);
+  }, [id, syncCourseDetail]);
+
+  useEffect(() => {
+    if (!id) return;
+    let isMounted = true;
+    void syncCourseDetail(id, false, () => !isMounted);
 
     return () => {
       isMounted = false;
     };
-  }, [id]);
+  }, [id, syncCourseDetail]);
+
+  const trainingStats = useMemo(() => {
+    if (!course) return [];
+    const isActive = course.status === 'ACTIVE';
+    return [
+      {
+        key: 'enrollments',
+        tone: 'blue',
+        icon: <Users size={20} />,
+        value: (course._count?.enrollments || 0).toLocaleString('vi-VN'),
+        caption: 'Học viên tham gia',
+      },
+      {
+        key: 'status',
+        tone: isActive ? 'emerald' : 'slate',
+        icon: isActive ? <Eye size={20} /> : <EyeOff size={20} />,
+        value: isActive ? 'Công khai' : 'Tạm ẩn',
+        caption: 'Trạng thái hệ thống',
+      },
+      {
+        key: 'created',
+        tone: 'purple',
+        icon: <Calendar size={20} />,
+        value: formatDate(course.createdAt),
+        caption: 'Thời gian khởi tạo',
+      },
+      {
+        key: 'updated',
+        tone: 'slate',
+        icon: <Clock size={20} />,
+        value: formatDate(course.updatedAt),
+        caption: 'Lần cập nhật cuối',
+      },
+    ];
+  }, [course]);
+
 
   return (
     <div className="tku-detail-page">
@@ -102,6 +145,25 @@ export const AdminCourseDetailPage: React.FC = () => {
               {course ? course.title : 'Chi tiết khóa học'}
             </span>
           </div>
+
+          {course && (
+            <div className="tku-detail-top-actions">
+              <Link
+                to={`/admin/content?courseId=${course.id}`}
+                className="tku-detail-btn tku-detail-btn--secondary"
+              >
+                <BookOpen size={14} />
+                <span>Xem giáo trình</span>
+              </Link>
+              <Link
+                to={`/admin/courses/${course.id}/edit`}
+                className="tku-detail-btn tku-detail-btn--primary"
+              >
+                <Pencil size={14} />
+                <span>Chỉnh sửa khóa học</span>
+              </Link>
+            </div>
+          )}
         </div>
       </header>
 
@@ -141,10 +203,21 @@ export const AdminCourseDetailPage: React.FC = () => {
               <div className="tku-detail-card">
                 <div className="tku-detail-hero-box">
                   <div className="tku-detail-hero-header-row">
-                    <span className="tku-detail-academic-pill">
-                      <GraduationCap size={14} />
-                      <span>Khóa học học thuật</span>
-                    </span>
+                    <div className="tku-detail-hero-tags-left">
+                      <span className="tku-detail-academic-pill">
+                        <GraduationCap size={14} />
+                        <span>Khóa học học thuật</span>
+                      </span>
+
+                      {course.grade && (
+                        <span className={`tku-detail-grade-pill tku-detail-grade-pill--${course.grade}`}>
+                          <Layers size={13} />
+                          <span>
+                            {COURSE_GRADE_LABELS[course.grade] ?? 'Chuyên đề khác'}
+                          </span>
+                        </span>
+                      )}
+                    </div>
 
                     <span
                       className={`tku-detail-status-pill ${
@@ -164,14 +237,19 @@ export const AdminCourseDetailPage: React.FC = () => {
 
                   {/* Khu vực mô tả khóa học */}
                   <div className="tku-detail-description-section">
-                    <h3 className="tku-detail-desc-title">Mô tả khóa học</h3>
-                    {course.description ? (
-                      <p className="tku-detail-desc-body">{course.description}</p>
-                    ) : (
-                      <p className="tku-detail-desc-placeholder">
-                        Khóa học này hiện chưa có nội dung mô tả chi tiết.
-                      </p>
-                    )}
+                    <div className="tku-detail-desc-header">
+                      <AlignLeft size={15} className="tku-detail-desc-icon" />
+                      <h3 className="tku-detail-desc-title">Mô tả khóa học</h3>
+                    </div>
+                    <div className="tku-detail-desc-box">
+                      {course.description ? (
+                        <p className="tku-detail-desc-body">{course.description}</p>
+                      ) : (
+                        <p className="tku-detail-desc-placeholder">
+                          Khóa học này hiện chưa có nội dung mô tả chi tiết.
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -190,67 +268,17 @@ export const AdminCourseDetailPage: React.FC = () => {
                 </div>
 
                 <div className="tku-detail-stats-grid-4">
-                  {/* Ô 1: Số học viên */}
-                  <div className="tku-detail-stat-card-item">
-                    <div className="tku-detail-stat-icon-wrapper tku-detail-stat-icon--blue">
-                      <Users size={20} />
+                  {trainingStats.map((item) => (
+                    <div key={item.key} className="tku-detail-stat-card-item">
+                      <div className={`tku-detail-stat-icon-wrapper tku-detail-stat-icon--${item.tone}`}>
+                        {item.icon}
+                      </div>
+                      <div className="tku-detail-stat-info-text">
+                        <span className="tku-detail-stat-number">{item.value}</span>
+                        <span className="tku-detail-stat-caption">{item.caption}</span>
+                      </div>
                     </div>
-                    <div className="tku-detail-stat-info-text">
-                      <span className="tku-detail-stat-number">
-                        {(course._count?.enrollments || 0).toLocaleString('vi-VN')}
-                      </span>
-                      <span className="tku-detail-stat-caption">Học viên tham gia</span>
-                    </div>
-                  </div>
-
-                  {/* Ô 2: Trạng thái hiển thị */}
-                  <div className="tku-detail-stat-card-item">
-                    <div
-                      className={`tku-detail-stat-icon-wrapper ${
-                        course.status === 'ACTIVE'
-                          ? 'tku-detail-stat-icon--emerald'
-                          : 'tku-detail-stat-icon--slate'
-                      }`}
-                    >
-                      {course.status === 'ACTIVE' ? (
-                        <Eye size={20} />
-                      ) : (
-                        <EyeOff size={20} />
-                      )}
-                    </div>
-                    <div className="tku-detail-stat-info-text">
-                      <span className="tku-detail-stat-number">
-                        {course.status === 'ACTIVE' ? 'Công khai' : 'Tạm ẩn'}
-                      </span>
-                      <span className="tku-detail-stat-caption">Trạng thái hệ thống</span>
-                    </div>
-                  </div>
-
-                  {/* Ô 3: Ngày tạo */}
-                  <div className="tku-detail-stat-card-item">
-                    <div className="tku-detail-stat-icon-wrapper tku-detail-stat-icon--purple">
-                      <Calendar size={20} />
-                    </div>
-                    <div className="tku-detail-stat-info-text">
-                      <span className="tku-detail-stat-number">
-                        {formatDate(course.createdAt)}
-                      </span>
-                      <span className="tku-detail-stat-caption">Thời gian khởi tạo</span>
-                    </div>
-                  </div>
-
-                  {/* Ô 4: Cập nhật gần nhất */}
-                  <div className="tku-detail-stat-card-item">
-                    <div className="tku-detail-stat-icon-wrapper tku-detail-stat-icon--slate">
-                      <Clock size={20} />
-                    </div>
-                    <div className="tku-detail-stat-info-text">
-                      <span className="tku-detail-stat-number">
-                        {formatDate(course.updatedAt)}
-                      </span>
-                      <span className="tku-detail-stat-caption">Lần cập nhật cuối</span>
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -311,7 +339,7 @@ export const AdminCourseDetailPage: React.FC = () => {
                     >
                       <UserIcon size={14} />
                       <span>Xem hồ sơ giảng viên</span>
-                      <ExternalLink size={12} style={{ marginLeft: 'auto' }} />
+                      <ArrowUpRight size={14} style={{ marginLeft: 'auto' }} />
                     </Link>
                   )}
                 </div>
@@ -323,5 +351,6 @@ export const AdminCourseDetailPage: React.FC = () => {
     </div>
   );
 };
+
 
 export default AdminCourseDetailPage;

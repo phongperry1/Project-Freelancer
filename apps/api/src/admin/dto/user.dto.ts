@@ -24,6 +24,14 @@ export class UpdateUserStatusDto {
   })
   @IsNotEmpty({ message: 'Trạng thái tài khoản không được để trống.' })
   status!: 'ACTIVE' | 'SUSPENDED';
+
+  @ApiPropertyOptional({
+    description: 'Lý do khóa hoặc mở khóa tài khoản (lưu vào nhật ký hệ thống)',
+    example: 'Vi phạm nội quy lớp học',
+  })
+  @IsOptional()
+  @IsString({ message: 'Lý do phải là chuỗi ký tự.' })
+  reason?: string;
 }
 
 export class CreateUserDto {

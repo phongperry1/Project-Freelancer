@@ -2,7 +2,9 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Search,
-  ChevronDown,
+  Users,
+  GraduationCap,
+  Award,
   ArrowUpRight,
   Edit3,
   BookOpen,
@@ -12,6 +14,7 @@ import {
   RotateCcw,
   Eye,
   EyeOff,
+  KeyRound,
 } from 'lucide-react';
 import {
   adminService,
@@ -19,64 +22,70 @@ import {
   type AdminCoursesResponse,
 } from '../../services/admin.service';
 import { toast } from '../../context/toastService';
+import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
+import { AdminReasonConfirmModal } from '../../components/admin/AdminReasonConfirmModal';
 import './adminCourses.css';
 
+const GRADE_OPTIONS: CustomSelectOption[] = [
+  { value: 'ALL', label: 'Tất cả khối lớp' },
+  { value: '10', label: 'Hóa học Lớp 10', icon: <GraduationCap size={14} /> },
+  { value: '11', label: 'Hóa học Lớp 11', icon: <GraduationCap size={14} /> },
+  { value: '12', label: 'Hóa học Lớp 12', icon: <GraduationCap size={14} /> },
+  { value: 'exam', label: 'Luyện thi THPT & ĐGNL', icon: <Award size={14} /> },
+  { value: 'other', label: 'Chuyên đề khác', icon: <BookOpen size={14} /> },
+];
+
 export const AdminCoursesPage: React.FC = () => {
-  const [data, setData] = useState<AdminCoursesResponse | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [data, setData] = useState<AdminCoursesResponse | null>(
+    () => adminService.peekCoursesList(),
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !adminService.peekCoursesList(),
+  );
   const [error, setError] = useState<string | null>(null);
 
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [teacherFilter, setTeacherFilter] = useState<string>('ALL');
+  const [gradeFilter, setGradeFilter] = useState<string>('ALL');
 
-  useEffect(() => {
-    let isMounted = true;
-    adminService
-      .getCoursesList()
-      .then((res) => {
-        if (isMounted) {
+  const syncCoursesList = useCallback(
+    (forceRefresh: boolean, isCancelled?: () => boolean) =>
+      adminService
+        .getCoursesList({ forceRefresh })
+        .then((res) => {
+          if (isCancelled?.()) return;
           setData(res);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
           setError(
             err instanceof Error
               ? err.message
               : 'Không thể tải danh sách khóa học.',
           );
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      });
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoading(false);
+          }
+        }),
+    [],
+  );
 
+  useEffect(() => {
+    let isMounted = true;
+    void syncCoursesList(false, () => !isMounted);
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [syncCoursesList]);
 
   const handleRetry = useCallback(() => {
     setIsLoading(true);
     setError(null);
-    adminService
-      .getCoursesList()
-      .then((res) => {
-        setData(res);
-      })
-      .catch((err: unknown) => {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải danh sách khóa học.',
-        );
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  }, []);
+    void syncCoursesList(true);
+  }, [syncCoursesList]);
 
   const coursesList = data?.courses;
   const filteredCourses = useMemo(() => {
@@ -90,70 +99,86 @@ export const AdminCoursesPage: React.FC = () => {
       const matchTeacher =
         teacherFilter === 'ALL' || course.teacherId === teacherFilter;
 
-      return matchKeyword && matchTeacher;
+      const matchGrade =
+        gradeFilter === 'ALL' || (course.grade || '10') === gradeFilter;
+
+      return matchKeyword && matchTeacher && matchGrade;
     });
-  }, [coursesList, searchKeyword, teacherFilter]);
+  }, [coursesList, searchKeyword, teacherFilter, gradeFilter]);
 
   const handleResetFilters = useCallback(() => {
     setSearchKeyword('');
     setTeacherFilter('ALL');
+    setGradeFilter('ALL');
   }, []);
 
   const [togglingCourseId, setTogglingCourseId] = useState<string | null>(null);
+  const [hideTargetCourse, setHideTargetCourse] = useState<AdminCourseItem | null>(null);
+  const [hideReason, setHideReason] = useState<string>('');
 
-  const handleToggleStatus = useCallback(async (course: AdminCourseItem) => {
-    const nextStatus: 'ACTIVE' | 'HIDDEN' =
-      course.status === 'ACTIVE' ? 'HIDDEN' : 'ACTIVE';
-    setTogglingCourseId(course.id);
-    try {
-      await adminService.updateCourse(course.id, { status: nextStatus });
-      setData((prev) => {
-        if (!prev) return prev;
-        const updatedCourses = prev.courses.map((item) => {
-          if (item.id === course.id) {
-            return {
-              ...item,
-              status: nextStatus,
-              statusText: nextStatus === 'HIDDEN' ? 'Đã ẩn' : 'Đang hoạt động',
-            };
-          }
-          return item;
+  const executeToggleStatus = useCallback(
+    async (course: AdminCourseItem, reason?: string) => {
+      const nextStatus: 'ACTIVE' | 'HIDDEN' =
+        course.status === 'ACTIVE' ? 'HIDDEN' : 'ACTIVE';
+      setTogglingCourseId(course.id);
+      try {
+        await adminService.updateCourse(course.id, {
+          status: nextStatus,
+          ...(reason?.trim() ? { reason: reason.trim() } : {}),
         });
-        const activeCount = updatedCourses.filter((c) => c.status === 'ACTIVE').length;
-        const hiddenCount = updatedCourses.filter((c) => c.status === 'HIDDEN').length;
-        return {
-          ...prev,
-          courses: updatedCourses,
-          stats: {
-            ...prev.stats,
-            activeCourses: activeCount,
-            hiddenCourses: hiddenCount,
-            activePercentage:
-              prev.stats.totalCourses > 0
-                ? Math.round((activeCount / prev.stats.totalCourses) * 100)
-                : 0,
-          },
-        };
-      });
-      toast.success(
-        nextStatus === 'ACTIVE'
-          ? `Đã hiện khóa học "${course.title}".`
-          : `Đã ẩn khóa học "${course.title}".`,
-      );
-    } catch (err: unknown) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Không thể cập nhật trạng thái khóa học.',
-      );
-    } finally {
-      setTogglingCourseId(null);
-    }
-  }, []);
+        setData((prev) =>
+          adminService.applyCourseVisibilityPatch(prev, course.id, nextStatus),
+        );
+        toast.success(
+          nextStatus === 'ACTIVE'
+            ? `Đã hiện khóa học "${course.title}".`
+            : `Đã ẩn khóa học "${course.title}".`,
+        );
+        setHideTargetCourse(null);
+        setHideReason('');
+      } catch (err: unknown) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : 'Không thể cập nhật trạng thái khóa học.',
+        );
+      } finally {
+        setTogglingCourseId(null);
+      }
+    },
+    [],
+  );
+
+  const handleToggleStatus = useCallback(
+    (course: AdminCourseItem) => {
+      if (course.status === 'ACTIVE') {
+        setHideTargetCourse(course);
+        setHideReason('');
+        return;
+      }
+      void executeToggleStatus(course);
+    },
+    [executeToggleStatus],
+  );
 
 
 
   const teachers = useMemo(() => data?.teachers ?? [], [data?.teachers]);
+
+  const teacherOptions = useMemo<CustomSelectOption[]>(() => {
+    const defaultOption: CustomSelectOption = {
+      value: 'ALL',
+      label: teachers.length === 0 ? 'Tất cả giảng viên (Chưa có dữ liệu)' : 'Tất cả giảng viên',
+    };
+    return [
+      defaultOption,
+      ...teachers.map((t) => ({
+        value: t.id,
+        label: t.fullName,
+        icon: <Users size={14} />,
+      })),
+    ];
+  }, [teachers]);
   const totalInDb = data?.courses?.length ?? 0;
 
   return (
@@ -235,26 +260,28 @@ export const AdminCoursesPage: React.FC = () => {
             )}
           </div>
 
-          <div className="tku-courses-select-wrap">
-            <select
-              className="tku-courses-select"
-              value={teacherFilter}
-              onChange={(e) => setTeacherFilter(e.target.value)}
-              disabled={teachers.length === 0}
-            >
-              <option value="ALL">
-                {teachers.length === 0 ? 'Tất cả giảng viên (Chưa có dữ liệu)' : 'Tất cả giảng viên'}
-              </option>
-              {teachers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.fullName}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={14} className="tku-courses-select-icon" />
-          </div>
+          <CustomSelect
+            value={teacherFilter}
+            onChange={setTeacherFilter}
+            options={teacherOptions}
+            icon={<Users size={14} />}
+            ariaLabel="Lọc theo giảng viên"
+            defaultValue="ALL"
+            disabled={teachers.length === 0}
+            className="tku-courses-custom-select"
+          />
 
-          {(searchKeyword || teacherFilter !== 'ALL') && (
+          <CustomSelect
+            value={gradeFilter}
+            onChange={setGradeFilter}
+            options={GRADE_OPTIONS}
+            icon={<BookOpen size={14} />}
+            ariaLabel="Lọc theo khối lớp"
+            defaultValue="ALL"
+            className="tku-courses-custom-select"
+          />
+
+          {(searchKeyword || teacherFilter !== 'ALL' || gradeFilter !== 'ALL') && (
             <button
               type="button"
               className="tku-courses-filter-reset-btn"
@@ -351,13 +378,69 @@ export const AdminCoursesPage: React.FC = () => {
                               <BookOpen size={18} className="tku-course-thumb-placeholder-icon" />
                             </div>
                           )}
-                          <Link
-                            to={`/admin/courses/${c.id}`}
-                            className="tku-course-item-title-link"
-                            title={c.title}
-                          >
-                            {c.title}
-                          </Link>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                            <Link
+                              to={`/admin/courses/${c.id}`}
+                              className="tku-course-item-title-link"
+                              title={c.title}
+                            >
+                              {c.title}
+                            </Link>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  fontSize: '11px',
+                                  fontWeight: 600,
+                                  color:
+                                    c.grade === '10'
+                                      ? '#2563eb'
+                                      : c.grade === '11'
+                                        ? '#0d9488'
+                                        : c.grade === '12'
+                                          ? '#7c3aed'
+                                          : c.grade === 'exam'
+                                            ? '#d97706'
+                                            : '#64748b',
+                                  backgroundColor:
+                                    c.grade === '10'
+                                      ? '#eff6ff'
+                                      : c.grade === '11'
+                                        ? '#f0fdfa'
+                                        : c.grade === '12'
+                                          ? '#f5f3ff'
+                                          : c.grade === 'exam'
+                                            ? '#fffbeb'
+                                            : '#f1f5f9',
+                                  padding: '1px 7px',
+                                  borderRadius: '4px',
+                                  width: 'fit-content',
+                                }}
+                              >
+                                {c.grade === '10'
+                                  ? 'Lớp 10'
+                                  : c.grade === '11'
+                                    ? 'Lớp 11'
+                                    : c.grade === '12'
+                                      ? 'Lớp 12'
+                                      : c.grade === 'exam'
+                                        ? 'Luyện thi THPT'
+                                        : 'Chuyên đề'}
+                              </span>
+                              {c.status === 'HIDDEN' && (
+                                <span
+                                  style={{
+                                    fontSize: '10.5px',
+                                    color: '#94a3b8',
+                                    fontStyle: 'italic',
+                                  }}
+                                >
+                                  (Đang ẩn)
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td>{c.teacherName}</td>
@@ -400,6 +483,14 @@ export const AdminCoursesPage: React.FC = () => {
                             <ArrowUpRight size={15} />
                           </Link>
                           <Link
+                            to={`/admin/activation-keys?courseId=${c.id}`}
+                            className="tku-courses-action-btn"
+                            title="Quản lý mã Key tham gia"
+                            style={{ color: '#2563eb' }}
+                          >
+                            <KeyRound size={15} />
+                          </Link>
+                          <Link
                             to={`/admin/courses/${c.id}/edit`}
                             className="tku-courses-action-btn"
                             title="Chỉnh sửa khóa học"
@@ -418,6 +509,31 @@ export const AdminCoursesPage: React.FC = () => {
       </>
       )}
       </div>
+
+      <AdminReasonConfirmModal
+        isOpen={Boolean(hideTargetCourse)}
+        title="Xác nhận ẩn khóa học"
+        description={
+          hideTargetCourse ? (
+            <p style={{ margin: 0 }}>
+              Khóa học <strong>{hideTargetCourse.title}</strong> sẽ tạm thời ẩn khỏi trang công khai của học sinh.
+            </p>
+          ) : null
+        }
+        reasonLabel="Lý do ẩn khóa học (lưu vào Nhật ký hệ thống)"
+        reasonPlaceholder="Ví dụ: Đang cập nhật lại chương trình học, tạm ngưng tuyển sinh..."
+        reason={hideReason}
+        onReasonChange={setHideReason}
+        confirmLabel="Xác nhận ẩn"
+        confirmIcon={<EyeOff size={14} />}
+        isSubmitting={Boolean(togglingCourseId)}
+        onCancel={() => setHideTargetCourse(null)}
+        onConfirm={() => {
+          if (hideTargetCourse) {
+            void executeToggleStatus(hideTargetCourse, hideReason);
+          }
+        }}
+      />
     </div>
   );
 };

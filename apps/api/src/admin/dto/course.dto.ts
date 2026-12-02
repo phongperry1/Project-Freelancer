@@ -1,12 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
+  IsBoolean,
   IsEnum,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
 
@@ -47,6 +51,17 @@ export class CreateCourseDto {
   thumbnailUrl!: string;
 
   @ApiPropertyOptional({
+    description: 'Khối lớp học thuật (10, 11, 12, exam, other)',
+    enum: ['10', '11', '12', 'exam', 'other'],
+    default: '10',
+  })
+  @IsEnum(['10', '11', '12', 'exam', 'other'], {
+    message: 'Khối lớp không hợp lệ (chọn 10, 11, 12, exam hoặc other).',
+  })
+  @IsOptional()
+  grade?: '10' | '11' | '12' | 'exam' | 'other';
+
+  @ApiPropertyOptional({
     enum: ['ACTIVE', 'HIDDEN'],
     default: 'ACTIVE',
   })
@@ -55,6 +70,14 @@ export class CreateCourseDto {
   })
   @IsOptional()
   status?: 'ACTIVE' | 'HIDDEN';
+
+  @ApiPropertyOptional({
+    description: 'Khóa học có yêu cầu mã kích hoạt (Key) hay mở miễn phí',
+    default: true,
+  })
+  @IsBoolean({ message: 'Trường requiresKey phải là giá trị boolean.' })
+  @IsOptional()
+  requiresKey?: boolean;
 
   @ApiPropertyOptional({
     description: 'Danh sách tiêu đề các chương khởi tạo ban đầu',
@@ -81,6 +104,16 @@ export class UpdateCourseDto {
   @IsOptional()
   teacherId?: string;
 
+  @ApiPropertyOptional({
+    description: 'Khối lớp học thuật (10, 11, 12, exam, other)',
+    enum: ['10', '11', '12', 'exam', 'other'],
+  })
+  @IsEnum(['10', '11', '12', 'exam', 'other'], {
+    message: 'Khối lớp không hợp lệ (chọn 10, 11, 12, exam hoặc other).',
+  })
+  @IsOptional()
+  grade?: '10' | '11' | '12' | 'exam' | 'other';
+
   @ApiPropertyOptional({ description: 'Mô tả khóa học' })
   @IsString({ message: 'Mô tả khóa học phải là chuỗi ký tự.' })
   @IsNotEmpty({ message: 'Mô tả khóa học không được để trống.' })
@@ -100,6 +133,20 @@ export class UpdateCourseDto {
   })
   @IsOptional()
   status?: 'ACTIVE' | 'HIDDEN';
+
+  @ApiPropertyOptional({
+    description: 'Khóa học có yêu cầu mã kích hoạt (Key) hay mở miễn phí',
+  })
+  @IsBoolean({ message: 'Trường requiresKey phải là giá trị boolean.' })
+  @IsOptional()
+  requiresKey?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Lý do thay đổi trạng thái hoặc chỉnh sửa khóa học (lưu nhật ký)',
+  })
+  @IsString({ message: 'Lý do phải là chuỗi ký tự.' })
+  @IsOptional()
+  reason?: string;
 }
 
 export class CreateChapterDto {
@@ -116,3 +163,28 @@ export class CreateChapterDto {
   @IsOptional()
   sortOrder?: number;
 }
+
+export class CreateActivationKeysDto {
+  @ApiProperty({
+    description: 'Thời hạn hiệu lực của key tính bằng giờ (ví dụ: 24h, 72h, 168h)',
+    example: 72,
+    default: 72,
+  })
+  @IsNotEmpty({ message: 'Thời hạn hiệu lực không được để trống.' })
+  @IsNumber({}, { message: 'Thời hạn hiệu lực phải là một số nguyên giờ.' })
+  @Min(1, { message: 'Thời hạn hiệu lực tối thiểu là 1 giờ.' })
+  @Max(87600, { message: 'Thời hạn hiệu lực tối đa là 87,600 giờ (10 năm).' })
+  expiresInHours!: number;
+
+  @ApiPropertyOptional({
+    description: 'Số lượng key cần tạo đồng loạt (1 - 100 key)',
+    example: 30,
+    default: 1,
+  })
+  @IsOptional()
+  @IsNumber({}, { message: 'Số lượng key phải là số nguyên.' })
+  @Min(1, { message: 'Số lượng key tối thiểu là 1.' })
+  @Max(100, { message: 'Số lượng key tối đa tạo 1 lần là 100 mã.' })
+  quantity?: number;
+}
+

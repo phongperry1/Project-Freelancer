@@ -4,14 +4,17 @@ import {
   LayoutDashboard,
   BookOpen,
   FilePenLine,
-  ClipboardCheck,
+  Database,
   Users,
+  MessagesSquare,
+  ThumbsUp,
   Bell,
   Settings,
   LogOut,
   Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
+import { NotificationDropdown } from '../../components/common/NotificationDropdown';
 import './lecturerLayout.css';
 
 interface NavItemConfig {
@@ -48,18 +51,40 @@ const TEACHING_NAV_ITEMS: NavItemConfig[] = [
       p.startsWith('/teacher/assignments'),
   },
   {
-    to: '/lecturer/grading',
-    label: 'Chấm bài',
-    icon: ClipboardCheck,
+    to: '/lecturer/question-bank',
+    label: 'Ngân hàng câu hỏi',
+    icon: Database,
     isActive: (p) =>
-      p.startsWith('/lecturer/grading') || p.startsWith('/teacher/grading'),
+      p.startsWith('/lecturer/question-bank') ||
+      p.startsWith('/teacher/question-bank'),
   },
   {
     to: '/lecturer/students',
-    label: 'Học sinh',
+    label: 'Theo dõi học sinh',
     icon: Users,
     isActive: (p) =>
-      p.startsWith('/lecturer/students') || p.startsWith('/teacher/students'),
+      p.startsWith('/lecturer/students') ||
+      p.startsWith('/teacher/students') ||
+      p.startsWith('/lecturer/results') ||
+      p.startsWith('/teacher/results') ||
+      p.startsWith('/lecturer/grading') ||
+      p.startsWith('/teacher/grading'),
+  },
+  {
+    to: '/lecturer/discussions',
+    label: 'Hỏi đáp & thảo luận',
+    icon: MessagesSquare,
+    isActive: (p) =>
+      p.startsWith('/lecturer/discussions') ||
+      p.startsWith('/teacher/discussions'),
+  },
+  {
+    to: '/lecturer/feedbacks',
+    label: 'Phản hồi bài giảng',
+    icon: ThumbsUp,
+    isActive: (p) =>
+      p.startsWith('/lecturer/feedbacks') ||
+      p.startsWith('/teacher/feedbacks'),
   },
 ];
 
@@ -112,15 +137,158 @@ export const LecturerLayout: React.FC = () => {
         <>
           <Link
             to="/lecturer/courses"
-            style={{ color: '#64748b', textDecoration: 'none' }}
+            className="tku-lecturer-breadcrumbs__parent"
           >
             Khóa học của tôi
           </Link>
-          <span className="tku-lecturer-breadcrumbs__sep" style={{ margin: '0 6px' }}>/</span>
-          <span style={{ color: '#1d68f2', fontWeight: 700 }}>Biên soạn giáo trình</span>
+          <span className="tku-lecturer-breadcrumbs__sep">/</span>
+          <span className="tku-lecturer-breadcrumbs__current">Biên soạn giáo trình</span>
         </>
       );
     }
+    if (location.pathname.includes('/assignments/')) {
+      const stepMatch = location.pathname.match(
+        /\/assignments\/([^/]+)\/(questions|scoring|assign)/
+      );
+
+      if (stepMatch) {
+        const assignmentId = stepMatch[1];
+        const stepKey = stepMatch[2];
+
+        if (stepKey === 'questions') {
+          return (
+            <>
+              <Link
+                to="/lecturer/assignments"
+                className="tku-lecturer-breadcrumbs__parent"
+              >
+                Bài tập & kiểm tra
+              </Link>
+              <span className="tku-lecturer-breadcrumbs__sep">/</span>
+              <span className="tku-lecturer-breadcrumbs__current">
+                Tạo câu hỏi
+              </span>
+            </>
+          );
+        }
+
+        if (stepKey === 'scoring') {
+          return (
+            <>
+              <Link
+                to="/lecturer/assignments"
+                className="tku-lecturer-breadcrumbs__parent"
+              >
+                Bài tập & kiểm tra
+              </Link>
+              <span className="tku-lecturer-breadcrumbs__sep">/</span>
+              <Link
+                to={`/lecturer/assignments/${assignmentId}/questions`}
+                className="tku-lecturer-breadcrumbs__parent"
+              >
+                Tạo câu hỏi
+              </Link>
+              <span className="tku-lecturer-breadcrumbs__sep">/</span>
+              <span className="tku-lecturer-breadcrumbs__current">
+                Thiết lập đáp án & thang điểm
+              </span>
+            </>
+          );
+        }
+
+        if (stepKey === 'assign') {
+          return (
+            <>
+              <Link
+                to="/lecturer/assignments"
+                className="tku-lecturer-breadcrumbs__parent"
+              >
+                Bài tập & kiểm tra
+              </Link>
+              <span className="tku-lecturer-breadcrumbs__sep">/</span>
+              <Link
+                to={`/lecturer/assignments/${assignmentId}/questions`}
+                className="tku-lecturer-breadcrumbs__parent"
+              >
+                Tạo câu hỏi
+              </Link>
+              <span className="tku-lecturer-breadcrumbs__sep">/</span>
+              <Link
+                to={`/lecturer/assignments/${assignmentId}/scoring`}
+                className="tku-lecturer-breadcrumbs__parent"
+              >
+                Thiết lập đáp án & thang điểm
+              </Link>
+              <span className="tku-lecturer-breadcrumbs__sep">/</span>
+              <span className="tku-lecturer-breadcrumbs__current">
+                Giao bài cho học sinh
+              </span>
+            </>
+          );
+        }
+      }
+
+      const isCreate = location.pathname.includes('/assignments/create');
+      const isEdit = location.pathname.includes('/edit');
+
+      let stepLabel = 'Chi tiết bài tập';
+      if (isCreate) stepLabel = 'Khởi tạo bài tập & đề thi mới';
+      else if (isEdit) stepLabel = 'Chỉnh sửa thông tin bài tập';
+
+      return (
+        <>
+          <Link
+            to="/lecturer/assignments"
+            className="tku-lecturer-breadcrumbs__parent"
+          >
+            Bài tập & kiểm tra
+          </Link>
+          <span className="tku-lecturer-breadcrumbs__sep">/</span>
+          <span className="tku-lecturer-breadcrumbs__current">{stepLabel}</span>
+        </>
+      );
+    }
+
+    if (
+      location.pathname.includes('/students') &&
+      location.pathname.includes('/progress')
+    ) {
+      return (
+        <>
+          <Link
+            to="/lecturer/students"
+            className="tku-lecturer-breadcrumbs__parent"
+          >
+            Theo dõi học sinh
+          </Link>
+          <span className="tku-lecturer-breadcrumbs__sep">/</span>
+          <span className="tku-lecturer-breadcrumbs__current">
+            Tiến độ học tập
+          </span>
+        </>
+      );
+    }
+
+    if (
+      location.pathname.startsWith('/lecturer/results') ||
+      location.pathname.startsWith('/teacher/results')
+    ) {
+      return (
+        <>
+          <Link
+            to="/lecturer/students"
+            className="tku-lecturer-breadcrumbs__parent"
+          >
+            Theo dõi học sinh
+          </Link>
+          <span className="tku-lecturer-breadcrumbs__sep">/</span>
+          <span className="tku-lecturer-breadcrumbs__current">
+            Kết quả học tập
+          </span>
+        </>
+      );
+    }
+
     const all = [...TEACHING_NAV_ITEMS, ...PERSONAL_NAV_ITEMS];
     const match = all.find((item) => item.isActive(location.pathname));
     if (match) return match.label;
@@ -249,21 +417,17 @@ export const LecturerLayout: React.FC = () => {
               Không gian giảng dạy
             </span>
             <span className="tku-lecturer-breadcrumbs__sep">/</span>
-            <span className="tku-lecturer-breadcrumbs__current">
-              {breadcrumbCurrent}
-            </span>
+            {typeof breadcrumbCurrent === 'string' ? (
+              <span className="tku-lecturer-breadcrumbs__current">
+                {breadcrumbCurrent}
+              </span>
+            ) : (
+              breadcrumbCurrent
+            )}
           </div>
 
           <div className="tku-lecturer-header__right">
-            {/* Clean notification bell WITHOUT orange dot */}
-            <button
-              type="button"
-              className="tku-lecturer-notif-btn"
-              title="Thông báo"
-              aria-label="Thông báo"
-            >
-              <Bell size={18} />
-            </button>
+            <NotificationDropdown />
           </div>
         </header>
 

@@ -1,70 +1,43 @@
-import React, { useEffect, useState, useRef, memo } from 'react';
+import React, { useLayoutEffect, useRef, memo } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
 import './routeTransitionLoader.css';
 
+const ROUTE_BAR_KEYFRAMES: Keyframe[] = [
+  { transform: 'scaleX(0)', opacity: 1, offset: 0 },
+  { transform: 'scaleX(0.75)', opacity: 1, offset: 0.45 },
+  { transform: 'scaleX(1)', opacity: 1, offset: 0.78 },
+  { transform: 'scaleX(1)', opacity: 0, offset: 1 },
+];
+
 export const RouteTransitionLoader: React.FC = memo(() => {
-  const location = useLocation();
-  const [visible, setVisible] = useState<boolean>(false);
-  const [fading, setFading] = useState<boolean>(false);
-  const [progress, setProgress] = useState<number>(0);
+  const { pathname, search } = useLocation();
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const activeAnimRef = useRef<Animation | null>(null);
   const isFirstRender = useRef(true);
 
-  useEffect(() => {
-    // Avoid triggering on initial mount
+  useLayoutEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
       return;
     }
 
-    setVisible(true);
-    setFading(false);
-    setProgress(35);
+    const barEl = barRef.current;
+    if (!barEl || typeof barEl.animate !== 'function') {
+      return;
+    }
 
-    const stepTimer = setTimeout(() => {
-      setProgress(75);
-    }, 120);
-
-    const completeTimer = setTimeout(() => {
-      setProgress(100);
-      setFading(true);
-    }, 280);
-
-    const hideTimer = setTimeout(() => {
-      setVisible(false);
-      setProgress(0);
-      setFading(false);
-    }, 550);
-
-    return () => {
-      clearTimeout(stepTimer);
-      clearTimeout(completeTimer);
-      clearTimeout(hideTimer);
-    };
-  }, [location.pathname, location.search]);
-
-  if (!visible) return null;
+    activeAnimRef.current?.cancel();
+    activeAnimRef.current = barEl.animate(ROUTE_BAR_KEYFRAMES, {
+      duration: 420,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      fill: 'forwards',
+    });
+  }, [pathname, search]);
 
   return (
-    <>
-      <div className="tku-route-loader-bar-container" aria-hidden="true">
-        <div
-          className="tku-route-loader-bar"
-          style={{
-            width: `${progress}%`,
-            opacity: fading ? 0 : 1,
-          }}
-        />
-      </div>
-      <div
-        className={`tku-route-loader-pill ${fading ? 'tku-route-loader-pill--fading' : ''}`}
-        role="status"
-        aria-live="polite"
-      >
-        <Loader2 size={14} className="tku-route-loader-icon" />
-        <span className="tku-route-loader-text">Đang chuyển trang...</span>
-      </div>
-    </>
+    <div className="tku-route-loader-bar-container" aria-hidden="true">
+      <div ref={barRef} className="tku-route-loader-bar" />
+    </div>
   );
 });
 

@@ -1,6 +1,11 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { v2 as cloudinary, type UploadApiResponse } from 'cloudinary';
+import { v2 as cloudinary, type UploadApiOptions, type UploadApiResponse } from 'cloudinary';
+import {
+  validateDocumentUpload,
+  validateImageUpload,
+  validateVideoUpload,
+} from '../common/file-validation.util.js';
 
 export interface UploadedFileDto {
   fieldname: string;
@@ -13,6 +18,8 @@ export interface UploadedFileDto {
 
 @Injectable()
 export class CloudinaryService {
+  private readonly logger = new Logger(CloudinaryService.name);
+
   constructor(private readonly configService: ConfigService) {
     cloudinary.config({
       cloud_name: this.configService.get<string>('CLOUDINARY_CLOUD_NAME'),
@@ -22,123 +29,172 @@ export class CloudinaryService {
     });
   }
 
-  async uploadImage(
-    file: UploadedFileDto,
-    folder: string = 'courses',
-  ): Promise<string> {
+  private getCloudinaryCredentials(): { cloudName: string; apiKey: string; apiSecret: string } | null {
     const cloudName = this.configService.get<string>('CLOUDINARY_CLOUD_NAME');
     const apiKey = this.configService.get<string>('CLOUDINARY_API_KEY');
     const apiSecret = this.configService.get<string>('CLOUDINARY_API_SECRET');
-
     if (!cloudName || !apiKey || !apiSecret) {
+      return null;
+    }
+    return { cloudName, apiKey, apiSecret };
+  }
+
+  private assertCloudinaryConfigured(): void {
+    if (!this.getCloudinaryCredentials()) {
       throw new BadRequestException(
-        'Hệ thống chưa được cấu hình tài khoản Cloudinary (thiếu CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY hoặc CLOUDINARY_API_SECRET trong file .env).',
+        'Hệ thống chưa được cấu hình dịch vụ lưu trữ tệp tin.',
       );
     }
+  }
 
-    if (!file || !file.buffer) {
-      throw new BadRequestException('Không tìm thấy tệp hình ảnh để tải lên.');
-    }
-
-    const allowedMimeTypes = [
-      'image/jpeg',
-      'image/png',
-      'image/webp',
-      'image/gif',
-    ];
-    if (!allowedMimeTypes.includes(file.mimetype)) {
-      throw new BadRequestException(
-        'Định dạng hình ảnh không hợp lệ. Vui lòng tải lên ảnh JPG, PNG, WEBP hoặc GIF.',
-      );
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      throw new BadRequestException(
-        'Dung lượng hình ảnh quá lớn. Vui lòng tải lên ảnh dưới 5MB.',
-      );
-    }
-
+  private uploadBufferStream(
+    buffer: Buffer,
+    uploadOptions: UploadApiOptions,
+    logLabel: string,
+    errorMessage: string,
+  ): Promise<UploadApiResponse> {
+    this.assertCloudinaryConfigured();
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
-        {
-          folder: `tku-learning/${folder}`,
-          resource_type: 'image',
-          transformation: [{ quality: 'auto', fetch_format: 'auto' }],
-        },
+        uploadOptions,
         (error, result?: UploadApiResponse) => {
           if (error || !result) {
-            return reject(
-              new BadRequestException(
-                error?.message || 'Không thể tải ảnh lên Cloudinary.',
-              ),
-            );
+            if (error) {
+              this.logger.warn(`Cloudinary ${logLabel} upload failed: ${error.message}`);
+            }
+            return reject(new BadRequestException(errorMessage));
           }
-          resolve(result.secure_url);
+          resolve(result);
         },
       );
-      uploadStream.end(file.buffer);
+      uploadStream.end(buffer);
     });
+  }
+
+  async uploadImage(
+    file: UploadedFileDto,
+    folder: string = 'courses',
+    options?: { allowPdf?: boolean },
+  ): Promise<string> {
+    const { isPdf } = validateImageUpload(file, options);
+    const result = await this.uploadBufferStream(
+      file.buffer,
+      {
+        folder: `tku-learning/${folder}`,
+        resource_type: isPdf ? 'auto' : 'image',
+        ...(isPdf ? {} : { transformation: [{ quality: 'auto', fetch_format: 'auto' }] }),
+      },
+      'image',
+      'Không thể tải ảnh lên máy chủ lưu trữ.',
+    );
+    return result.secure_url;
   }
 
   async uploadVideo(
     file: UploadedFileDto,
     folder: string = 'lessons',
   ): Promise<string> {
-    const cloudName = this.configService.get<string>('CLOUDINARY_CLOUD_NAME');
-    const apiKey = this.configService.get<string>('CLOUDINARY_API_KEY');
-    const apiSecret = this.configService.get<string>('CLOUDINARY_API_SECRET');
+    validateVideoUpload(file);
+    const result = await this.uploadBufferStream(
+      file.buffer,
+      {
+        folder: `tku-learning/${folder}`,
+        resource_type: 'video',
+      },
+      'video',
+      'Không thể tải video lên máy chủ lưu trữ.',
+    );
+    return result.secure_url;
+  }
 
-    if (!cloudName || !apiKey || !apiSecret) {
-      throw new BadRequestException(
-        'Hệ thống chưa được cấu hình tài khoản Cloudinary.',
-      );
+  async uploadDocument(
+    file: UploadedFileDto,
+    folder: string = 'documents',
+  ): Promise<{ url: string; originalname: string }> {
+    validateDocumentUpload(file);
+    const originalname = file.originalname || 'document';
+    const result = await this.uploadBufferStream(
+      file.buffer,
+      {
+        folder: `tku-learning/${folder}`,
+        resource_type: 'auto',
+        use_filename: true,
+        unique_filename: true,
+      },
+      'document',
+      'Không thể tải tài liệu lên máy chủ lưu trữ.',
+    );
+    return {
+      url: result.secure_url,
+      originalname,
+    };
+  }
+
+  /**
+   * Tạo URL tải có chữ ký hợp lệ của Cloudinary SDK khi URL tài liệu thuộc đúng
+   * tài khoản Cloudinary đã cấu hình (khắc phục lỗi 401 ACL mặc định đối với tệp PDF).
+   */
+  resolveSignedDownloadUrl(fileUrl: string): string | null {
+    const creds = this.getCloudinaryCredentials();
+    if (!creds) {
+      return null;
+    }
+    const { cloudName } = creds;
+
+    let parsed: URL;
+    try {
+      parsed = new URL(fileUrl);
+    } catch {
+      return null;
     }
 
-    if (!file || !file.buffer) {
-      throw new BadRequestException('Không tìm thấy tệp video để tải lên.');
+    if (parsed.hostname !== 'res.cloudinary.com') {
+      return null;
     }
 
-    const allowedMimeTypes = [
-      'video/mp4',
-      'video/webm',
-      'video/ogg',
-      'video/quicktime',
-      'video/x-msvideo',
-      'video/x-matroska',
-    ];
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    // Định dạng URL chuẩn: /<cloud_name>/<resource_type>/<delivery_type>/[v<ver>/]<public_id...>
+    if (segments.length < 4 || segments[0] !== cloudName) {
+      return null;
+    }
+
+    const resourceType = segments[1];
+    const deliveryType = segments[2];
     if (
-      !allowedMimeTypes.includes(file.mimetype) &&
-      !file.mimetype.startsWith('video/')
+      (resourceType !== 'raw' && resourceType !== 'image' && resourceType !== 'video') ||
+      (deliveryType !== 'upload' && deliveryType !== 'authenticated' && deliveryType !== 'private')
     ) {
-      throw new BadRequestException(
-        'Định dạng video không hợp lệ. Vui lòng tải lên tệp MP4, WebM hoặc MOV.',
-      );
+      return null;
     }
 
-    if (file.size > 100 * 1024 * 1024) {
-      throw new BadRequestException(
-        'Dung lượng video vượt quá giới hạn cho phép (tối đa 100MB).',
-      );
+    let rest = segments.slice(3);
+    // Bỏ qua chữ ký hoặc tiền tố version v1234567890
+    while (rest.length > 1 && (/^s--[^/]+--$/.test(rest[0]) || /^v\d+$/.test(rest[0]))) {
+      rest = rest.slice(1);
     }
 
-    return new Promise((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream(
-        {
-          folder: `tku-learning/${folder}`,
-          resource_type: 'video',
-        },
-        (error, result?: UploadApiResponse) => {
-          if (error || !result) {
-            return reject(
-              new BadRequestException(
-                error?.message || 'Không thể tải video lên Cloudinary.',
-              ),
-            );
-          }
-          resolve(result.secure_url);
-        },
-      );
-      uploadStream.end(file.buffer);
+    const assetPath = decodeURIComponent(rest.join('/'));
+    if (!assetPath) {
+      return null;
+    }
+
+    const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+    if (resourceType === 'raw') {
+      return cloudinary.utils.private_download_url(assetPath, '', {
+        resource_type: 'raw',
+        type: deliveryType,
+        expires_at: expiresAt,
+      });
+    }
+
+    const lastDot = assetPath.lastIndexOf('.');
+    const publicId = lastDot > 0 ? assetPath.slice(0, lastDot) : assetPath;
+    const format = lastDot > 0 ? assetPath.slice(lastDot + 1) : '';
+
+    return cloudinary.utils.private_download_url(publicId, format, {
+      resource_type: resourceType,
+      type: deliveryType,
+      expires_at: expiresAt,
     });
   }
 }

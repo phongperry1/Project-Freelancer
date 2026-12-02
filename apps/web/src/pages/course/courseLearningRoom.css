@@ -1,0 +1,5577 @@
+/* ==========================================================================
+   TKU STUDENT LEARNING ROOM / COURSE PLAYER (PHÒNG HỌC BÀI GIẢNG HỌC THUẬT)
+   Giao diện nền trắng tối giản, đồng bộ 100% với hệ thống container TKU
+   ========================================================================== */
+
+:root {
+  /* Nền và Bề mặt - Light Mode */
+  --tku-lr-bg: #f8fafc;               /* Nền trang off-white nhẹ */
+  --tku-lr-surface: #ffffff;          /* Nền thẻ, thanh điều khiển, header trắng tinh */
+  --tku-lr-surface-alt: #ffffff;      /* Nền sidebar trắng sạch */
+  --tku-lr-surface-subtle: #f1f5f9;   /* Nền xám nhạt cho accordion header */
+  --tku-lr-border: #e2e8f0;          /* Đường viền chuẩn */
+  --tku-lr-border-hover: #cbd5e1;     /* Viền khi hover */
+  
+  /* Màu chủ đạo TKU Brand */
+  --tku-lr-primary: #1d68f2;
+  --tku-lr-primary-hover: #1555c8;
+  --tku-lr-primary-soft: #eff6ff;     /* Nền xanh pastel nhạt cho bài đang học */
+  --tku-lr-primary-border: #bfdbfe;
+  
+  /* Màu trạng thái Hoàn thành */
+  --tku-lr-success: #10b981;
+  --tku-lr-success-soft: #ecfdf5;
+  --tku-lr-success-border: #a7f3d0;
+  --tku-lr-success-text: #059669;
+
+  /* Typography Colors */
+  --tku-lr-text-primary: #0f172a;     /* Chữ tiêu đề đen đậm rõ nét */
+  --tku-lr-text-body: #334155;        /* Chữ văn bản Slate-700 dễ đọc */
+  --tku-lr-text-muted: #64748b;       /* Chữ phụ, nhãn chương, metadata */
+  --tku-lr-text-subtle: #94a3b8;      /* Icon phụ, placeholder */
+}
+
+.tku-learning-room {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--tku-lr-bg);
+  color: var(--tku-lr-text-body);
+  font-family: inherit;
+  overflow-x: hidden;
+}
+
+/* ==========================================================================
+   STANDARDIZED LEARNING CONTAINER (ĐỒNG BỘ 100% VỚI HỆ THỐNG TKU-CONTAINER)
+   ========================================================================== */
+.tku-learning-container {
+  width: 100%;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: clamp(20px, 4vw, 64px);
+  padding-right: clamp(20px, 4vw, 64px);
+  box-sizing: border-box;
+}
+
+/* ==========================================================================
+   1. MAIN LEARNING LAYOUT (BỐ CỤC 2 CỘT CHUẨN ĐỐI XỨNG)
+   ========================================================================== */
+.tku-learning-layout {
+  display: flex;
+  gap: clamp(20px, 2vw, 32px);
+  padding-top: 20px;
+  padding-bottom: 48px;
+  align-items: flex-start;
+  min-height: calc(100vh - 180px);
+}
+
+/* 2.1 Cột trái: Khung phát Video & Thông tin bài giảng */
+.tku-learning-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* KHỐI PLAYER GỘP THỐNG NHẤT (HEADER KHÓA HỌC + VIDEO + THANH ĐIỀU KHIỂN) */
+.tku-learning-player-card {
+  width: 100%;
+  background: var(--tku-lr-surface);
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+}
+
+/* 1. Top Header của Khối Player */
+.tku-learning-player-header {
+  min-height: 54px;
+  padding: 10px 20px;
+  background: var(--tku-lr-surface);
+  border-bottom: 1px solid var(--tku-lr-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.tku-learning-player-header__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tku-learning-player-header__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-radius: 999px;
+  background: var(--tku-lr-primary-soft);
+  color: var(--tku-lr-primary);
+  border: 1px solid var(--tku-lr-primary-border);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tku-learning-player-header__course-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--tku-lr-text-primary);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 760px;
+}
+
+.tku-learning-player-header__right {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Nút mở lại sidebar khi đã bị ẩn */
+.tku-learning-sidebar-reopen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--tku-lr-primary-soft);
+  border: 1px solid var(--tku-lr-primary-border);
+  color: var(--tku-lr-primary);
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.tku-learning-sidebar-reopen-btn:hover {
+  background: #dbeafe;
+}
+
+/* Video Stage - Nằm giữa Player Card */
+.tku-learning-stage {
+  width: 100%;
+  background: #000000;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.tku-learning-video-container {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  position: relative;
+  background: #05070d;
+}
+
+.tku-learning-video-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.tku-learning-video-native {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000000;
+}
+
+/* Fallback khi bài học lý thuyết hoặc không có video */
+.tku-learning-no-video {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+  background: #f8fafc;
+  border: 1px dashed var(--tku-lr-border);
+  border-radius: 0;
+  text-align: center;
+  color: var(--tku-lr-text-primary);
+}
+
+.tku-learning-no-video__icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  background: var(--tku-lr-primary-soft);
+  border: 1px solid var(--tku-lr-primary-border);
+  color: var(--tku-lr-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.tku-learning-no-video__title {
+  font-size: 19px;
+  font-weight: 700;
+  margin: 0 0 8px;
+  color: var(--tku-lr-text-primary);
+}
+
+.tku-learning-no-video__desc {
+  font-size: 14px;
+  color: var(--tku-lr-text-muted);
+  max-width: 480px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.tku-learning-no-video__action-btn {
+  margin-top: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 8px;
+  background: var(--tku-lr-primary);
+  color: #ffffff;
+  border: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 12px rgba(29, 104, 242, 0.25);
+}
+
+.tku-learning-no-video__action-btn:hover:not(:disabled) {
+  background: var(--tku-lr-primary-hover);
+  transform: translateY(-1px);
+}
+
+.tku-learning-no-video__action-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tku-learning-no-video__locked-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.tku-learning-no-video__locked-hint {
+  margin: 0;
+  max-width: 460px;
+  font-size: 13px;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 8px 14px;
+  line-height: 1.5;
+}
+
+.tku-learning-no-video__jump-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--tku-lr-primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tku-learning-no-video__jump-link:hover {
+  color: var(--tku-lr-primary-hover);
+}
+
+.tku-learning-no-video__done-badge {
+  margin-top: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 18px;
+  border-radius: 9999px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #059669;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 2.2 Lesson Control Actions Bar (Dưới Video - Liền mạch trong Player Card) */
+.tku-learning-controls-bar {
+  background: var(--tku-lr-surface);
+  border: 0;
+  border-top: 1px solid var(--tku-lr-border);
+  border-radius: 0;
+  padding: 18px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  box-shadow: none;
+}
+
+.tku-learning-lesson-title-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tku-learning-lesson-meta-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-learning-back-course-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tku-lr-primary);
+  text-decoration: none;
+  padding: 3px 10px;
+  background: var(--tku-lr-primary-soft);
+  border: 1px solid var(--tku-lr-primary-border);
+  border-radius: 999px;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.tku-learning-back-course-btn:hover {
+  background: #dbeafe;
+  color: var(--tku-lr-primary-hover);
+  text-decoration: none;
+}
+
+.tku-learning-meta-sep {
+  color: #cbd5e1;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.tku-learning-chapter-crumb {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--tku-lr-text-muted);
+  text-transform: none;
+}
+
+.tku-learning-completed-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #059669;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.tku-learning-active-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--tku-lr-text-primary);
+  margin: 0;
+  line-height: 1.35;
+}
+
+.tku-learning-nav-btns {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.tku-learning-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-learning-actions-divider {
+  width: 1px;
+  height: 22px;
+  background: #e2e8f0;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .tku-learning-actions-divider {
+    display: none;
+  }
+}
+
+.tku-learning-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+/* Secondary Button: Bài trước */
+.tku-learning-btn--secondary {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #334155;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.tku-learning-btn--secondary:hover:not(:disabled) {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #94a3b8;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.06);
+}
+
+.tku-learning-btn--secondary:disabled {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #94a3b8;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Nút hoàn thành - Nền xanh mint nhạt, chữ xanh lục êm dịu */
+.tku-learning-btn--complete {
+  background: var(--tku-lr-surface);
+  border-color: var(--tku-lr-border);
+  color: var(--tku-lr-text-body);
+}
+
+.tku-learning-btn--complete:hover:not(:disabled) {
+  background: var(--tku-lr-success-soft);
+  color: var(--tku-lr-success-text);
+  border-color: var(--tku-lr-success-border);
+}
+
+.tku-learning-btn--completed {
+  background: var(--tku-lr-success-soft);
+  color: var(--tku-lr-success-text);
+  border-color: var(--tku-lr-success-border);
+  font-weight: 600;
+}
+
+.tku-learning-btn--completed:hover:not(:disabled) {
+  background: #d1fae5;
+}
+
+/* Nút chính: Bài tiếp theo - Xanh thương hiệu TKU */
+.tku-learning-btn--primary {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  border-color: #1d4ed8;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.22);
+}
+
+.tku-learning-btn--primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+  border-color: #1e40af;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(29, 78, 216, 0.28);
+}
+
+.tku-learning-btn--primary:disabled {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #94a3b8;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   3. LESSON DETAILS & TABS AREA (NỘI DUNG LÝ THUYẾT & TIỆN ÍCH)
+   ========================================================================== */
+.tku-learning-details-section {
+  padding: 20px 0 0;
+  background: transparent;
+  flex: 1;
+}
+
+.tku-learning-tabs-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--tku-lr-border);
+  padding-bottom: 12px;
+  margin-bottom: 20px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tku-learning-tabs-nav::-webkit-scrollbar {
+  height: 4px;
+}
+
+.tku-learning-tabs-nav::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+.tku-learning-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--tku-lr-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  outline: none;
+  font-family: inherit;
+}
+
+.tku-learning-tab-btn:hover {
+  color: var(--tku-lr-text-primary);
+  background: #f1f5f9;
+}
+
+.tku-learning-tab-btn.is-active {
+  color: var(--tku-lr-primary);
+  background: var(--tku-lr-surface);
+  border: 1px solid #bfdbfe;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(29, 104, 242, 0.08);
+}
+
+.tku-learning-tab-btn:focus,
+.tku-learning-tab-btn:focus-visible {
+  outline: none;
+}
+
+/* Tab Panel: Lý thuyết bài giảng - Thẻ trắng sạch sẽ */
+.tku-learning-content-card,
+.tku-learning-content-pane {
+  background: var(--tku-lr-surface);
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 12px;
+  padding: 24px 28px;
+  color: var(--tku-lr-text-body);
+  line-height: 1.7;
+  font-size: 14.5px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.tku-learning-markdown-body {
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--tku-lr-text-body);
+}
+
+.tku-learning-content-card h2,
+.tku-learning-content-card h3,
+.tku-learning-markdown-body h2,
+.tku-learning-markdown-body h3 {
+  color: var(--tku-lr-text-primary);
+  margin-top: 20px;
+  margin-bottom: 10px;
+  font-weight: 700;
+}
+
+.tku-learning-content-card h2:first-child,
+.tku-learning-content-card h3:first-child,
+.tku-learning-markdown-body h2:first-child,
+.tku-learning-markdown-body h3:first-child {
+  margin-top: 0;
+}
+
+.tku-learning-content-card p,
+.tku-learning-markdown-body p {
+  margin: 0 0 14px;
+  color: var(--tku-lr-text-body);
+}
+
+.tku-learning-content-card ul,
+.tku-learning-content-card ol,
+.tku-learning-markdown-body ul,
+.tku-learning-markdown-body ol {
+  margin: 0 0 14px 20px;
+  color: var(--tku-lr-text-body);
+}
+
+.tku-learning-content-card li,
+.tku-learning-markdown-body li {
+  margin-bottom: 6px;
+}
+
+/* Academic callout box - Xanh pastel nhẹ nhàng */
+.tku-learning-academic-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 8px;
+  background: var(--tku-lr-primary-soft);
+  border: 1px solid var(--tku-lr-primary-border);
+  border-left: 3px solid var(--tku-lr-primary);
+  margin: 18px 0;
+}
+
+.tku-learning-academic-callout__icon {
+  color: var(--tku-lr-primary);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.tku-learning-academic-callout__text {
+  font-size: 13.5px;
+  color: #1e40af;
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* Tab Panel: Ghi chú học sinh */
+.tku-learning-notes-pane {
+  background: var(--tku-lr-surface);
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 12px;
+  padding: 20px 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.tku-learning-notes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.tku-learning-notes-hint {
+  font-size: 12.5px;
+  color: var(--tku-lr-text-muted);
+  font-weight: 500;
+}
+
+.tku-learning-save-note-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--tku-lr-primary-soft);
+  color: var(--tku-lr-primary);
+  border: 1px solid var(--tku-lr-primary-border);
+  transition: all 0.15s ease;
+  outline: none;
+}
+
+.tku-learning-save-note-btn:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+}
+
+.tku-learning-note-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  font-family: inherit;
+  color: var(--tku-lr-text-primary);
+  background: #f8fafc;
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 8px;
+  resize: vertical;
+  min-height: 140px;
+  transition: all 0.15s ease;
+  outline: none;
+}
+
+.tku-learning-note-textarea:focus {
+  background: #ffffff;
+  border-color: var(--tku-lr-primary);
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
+}
+
+.tku-learning-note-textarea::placeholder {
+  color: #94a3b8;
+}
+
+/* Tab Panel: Thông tin giảng viên */
+.tku-learning-teacher-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tku-learning-teacher-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  background: var(--tku-lr-surface);
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 12px;
+  padding: 22px 24px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.tku-learning-teacher-profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tku-learning-teacher-avatar-wrap {
+  flex-shrink: 0;
+}
+
+.tku-learning-teacher-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--tku-lr-primary);
+  box-shadow: 0 0 0 4px var(--tku-lr-primary-soft);
+  display: block;
+}
+
+.tku-learning-teacher-fallback,
+.tku-learning-teacher-avatar-fallback {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--tku-lr-primary-soft);
+  color: var(--tku-lr-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 20px;
+  border: 1.5px solid var(--tku-lr-primary-border);
+  box-shadow: 0 0 0 4px rgba(239, 246, 255, 0.7);
+}
+
+.tku-learning-teacher-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tku-learning-teacher-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tku-learning-teacher-name {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--tku-lr-text-primary);
+  margin: 0;
+}
+
+.tku-learning-teacher-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--tku-lr-primary-soft);
+  border: 1px solid var(--tku-lr-primary-border);
+  color: var(--tku-lr-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.tku-learning-teacher-role,
+.tku-learning-teacher-title {
+  font-size: 13.5px;
+  color: var(--tku-lr-text-muted);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.tku-learning-teacher-title strong {
+  color: var(--tku-lr-text-body);
+  font-weight: 600;
+}
+
+.tku-learning-teacher-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tku-learning-teacher-actions .tku-learning-btn {
+  text-decoration: none;
+}
+
+.tku-learning-teacher-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.tku-learning-teacher-meta-card {
+  background: var(--tku-lr-surface);
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tku-learning-teacher-meta-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tku-learning-teacher-meta-card__icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--tku-lr-primary-soft);
+  border: 1px solid var(--tku-lr-primary-border);
+  color: var(--tku-lr-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-learning-teacher-meta-card__title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--tku-lr-text-primary);
+}
+
+.tku-learning-teacher-meta-card__desc {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--tku-lr-text-muted);
+  line-height: 1.6;
+}
+
+.tku-learning-teacher-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tku-learning-teacher-stat {
+  background: var(--tku-lr-bg);
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 10px;
+  padding: 12px 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tku-learning-teacher-stat strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--tku-lr-text-primary);
+  line-height: 1.2;
+}
+
+.tku-learning-teacher-stat span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tku-lr-text-muted);
+}
+
+@media (max-width: 768px) {
+  .tku-learning-teacher-meta-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Placeholder Note / QA state / Empty Tab Card */
+.tku-learning-placeholder-card,
+.tku-learning-empty-tab {
+  background: var(--tku-lr-surface);
+  border: 1px dashed var(--tku-lr-border);
+  border-radius: 12px;
+  padding: 40px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.tku-learning-placeholder-card__icon,
+.tku-learning-empty-tab > svg {
+  width: 54px;
+  height: 54px;
+  padding: 13px;
+  border-radius: 14px;
+  background: var(--tku-lr-primary-soft);
+  color: var(--tku-lr-primary);
+  border: 1px solid var(--tku-lr-primary-border);
+  margin: 0 auto 14px;
+  box-sizing: border-box;
+}
+
+.tku-learning-placeholder-card__title,
+.tku-learning-empty-tab h4 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--tku-lr-text-primary);
+  margin: 0 0 8px;
+}
+
+.tku-learning-placeholder-card__desc,
+.tku-learning-empty-tab p {
+  font-size: 13.5px;
+  color: var(--tku-lr-text-muted);
+  max-width: 480px;
+  margin: 0 auto;
+  line-height: 1.6;
+}
+
+/* ==========================================================================
+   4. CURRICULUM SIDEBAR (THANH DANH MỤC CHƯƠNG BÀI HỌC - CARD TRẮNG BO GÓC)
+   ========================================================================== */
+.tku-learning-sidebar {
+  width: 390px;
+  background: var(--tku-lr-surface-alt);
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  max-height: calc(100vh - 110px);
+  position: sticky;
+  top: 92px; /* 76px Navbar + 16px khoảng đệm thoáng đãng */
+  transition: transform 0.25s ease, width 0.25s ease;
+  z-index: 40;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+  overflow: hidden;
+}
+
+@media (min-width: 1440px) {
+  .tku-learning-sidebar {
+    width: 410px;
+  }
+}
+
+.tku-learning-sidebar.is-hidden,
+.tku-learning-sidebar.is-collapsed {
+  display: none;
+}
+
+.tku-learning-sidebar__header {
+  padding: 14px 16px;
+  background: var(--tku-lr-surface);
+  border-bottom: 1px solid var(--tku-lr-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tku-learning-sidebar__header-top,
+.tku-learning-sidebar__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tku-learning-sidebar__title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--tku-lr-text-primary);
+  margin: 0;
+}
+
+/* Nút Thu gọn / Ẩn bài học ngay trong Sidebar Header */
+.tku-learning-sidebar-collapse-btn,
+.tku-learning-sidebar__toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  background: var(--tku-lr-surface);
+  border: 1px solid var(--tku-lr-border);
+  color: var(--tku-lr-text-body);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  outline: none;
+  font-family: inherit;
+}
+
+.tku-learning-sidebar-collapse-btn:hover,
+.tku-learning-sidebar__toggle-btn:hover {
+  background: var(--tku-lr-surface-subtle);
+  color: var(--tku-lr-primary);
+  border-color: var(--tku-lr-border-hover);
+}
+
+/* Khối tiến độ tích hợp liền mạch */
+.tku-learning-sidebar__progress-box,
+.tku-learning-sidebar__progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.tku-learning-sidebar__progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.tku-learning-sidebar__progress-label {
+  color: var(--tku-lr-text-muted);
+  font-weight: 500;
+  font-size: 11.5px;
+}
+
+.tku-learning-sidebar__progress-val,
+.tku-learning-sidebar__progress-num {
+  color: var(--tku-lr-primary);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.tku-learning-sidebar__progress-track {
+  width: 100%;
+  height: 5px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.tku-learning-sidebar__progress-fill {
+  height: 100%;
+  background: var(--tku-lr-primary);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+/* Sidebar Accordion List */
+.tku-learning-sidebar__list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0;
+}
+
+/* Chapter Accordion Group */
+.tku-learning-chapter-group {
+  border-bottom: 1px solid var(--tku-lr-border);
+}
+
+.tku-learning-chapter-group:last-child {
+  border-bottom: 0;
+}
+
+.tku-learning-chapter-head,
+.tku-learning-chapter-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: var(--tku-lr-surface-subtle);
+  border: 0;
+  border-radius: 0;
+  color: var(--tku-lr-text-primary);
+  cursor: pointer;
+  transition: background 0.15s ease;
+  text-align: left;
+  outline: none;
+  font-family: inherit;
+  font-size: inherit;
+  margin: 0;
+}
+
+.tku-learning-chapter-head:hover,
+.tku-learning-chapter-toggle:hover {
+  background: #e2e8f0;
+}
+
+.tku-learning-chapter-head__left,
+.tku-learning-chapter-toggle__info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  margin-right: 8px;
+}
+
+.tku-learning-chapter-num,
+.tku-learning-chapter-toggle__num {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tku-lr-text-muted);
+  white-space: nowrap;
+}
+
+.tku-learning-chapter-name,
+.tku-learning-chapter-toggle__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--tku-lr-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.tku-learning-chapter-head__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.tku-learning-chapter-progress,
+.tku-learning-chapter-toggle__stat {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tku-lr-text-muted);
+  white-space: nowrap;
+}
+
+.tku-learning-chapter-chevron,
+.tku-learning-chapter-toggle__chevron {
+  color: var(--tku-lr-text-muted);
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+}
+
+.tku-learning-chapter-chevron.is-open,
+.tku-learning-chapter-toggle__chevron.is-open {
+  transform: rotate(180deg);
+}
+
+/* Lesson Items Inside Chapter */
+.tku-learning-lesson-list,
+.tku-learning-lessons-sublist {
+  padding: 0;
+  background: var(--tku-lr-surface);
+}
+
+.tku-learning-chapter-empty {
+  padding: 10px 18px 10px 32px;
+  font-size: 12px;
+  color: var(--tku-lr-text-muted);
+  background: var(--tku-lr-surface);
+}
+
+.tku-learning-lesson-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 16px 10px 18px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid #f1f5f9;
+  color: var(--tku-lr-text-body);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: left;
+  position: relative;
+}
+
+.tku-learning-lesson-item:hover {
+  background: #f8fafc;
+  color: var(--tku-lr-text-primary);
+}
+
+/* Active Lesson - Nền xanh pastel nhạt dịu mắt, viền xanh TKU */
+.tku-learning-lesson-item.is-active {
+  background: var(--tku-lr-primary-soft);
+  color: var(--tku-lr-primary);
+}
+
+.tku-learning-lesson-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--tku-lr-primary);
+  border-radius: 0 2px 2px 0;
+}
+
+.tku-learning-lesson-status-icon,
+.tku-learning-lesson-item__status {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+
+.tku-learning-lesson-status-icon--completed {
+  color: var(--tku-lr-success);
+}
+
+.tku-learning-lesson-status-icon--active {
+  color: var(--tku-lr-primary);
+}
+
+.tku-learning-lesson-status-icon--pending {
+  color: #94a3b8;
+}
+
+.tku-learning-lesson-info,
+.tku-learning-lesson-item__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tku-learning-lesson-name,
+.tku-learning-lesson-item__title {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: inherit;
+}
+
+.tku-learning-lesson-item.is-active .tku-learning-lesson-name,
+.tku-learning-lesson-item.is-active .tku-learning-lesson-item__title {
+  font-weight: 600;
+  color: var(--tku-lr-primary);
+}
+
+.tku-learning-lesson-meta,
+.tku-learning-lesson-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--tku-lr-text-muted);
+}
+
+.tku-learning-lesson-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ==========================================================================
+   5. LOADING & ERROR STATES
+   ========================================================================== */
+.tku-learning-loading-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: #ffffff;
+  color: var(--tku-lr-text-primary);
+  gap: 14px;
+}
+
+.tku-learning-spinner {
+  color: var(--tku-lr-primary);
+  animation: tku-spin 1s linear infinite;
+}
+
+.tku-learning-loading-text {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--tku-lr-text-muted);
+}
+
+@keyframes tku-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tku-learning-error-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #f8fafc;
+  padding: 20px;
+}
+
+.tku-learning-error-box {
+  max-width: 480px;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 12px;
+  padding: 32px 24px;
+  text-align: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.tku-learning-error-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #fef2f2;
+  color: #ef4444;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 14px;
+}
+
+.tku-learning-error-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--tku-lr-text-primary);
+  margin: 0 0 6px;
+}
+
+.tku-learning-error-desc {
+  font-size: 13.5px;
+  color: var(--tku-lr-text-muted);
+  line-height: 1.5;
+  margin: 0 0 20px;
+}
+
+.tku-learning-error-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ==========================================================================
+   6. RESPONSIVE DESIGN (TABLET & MOBILE)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .tku-learning-player-header__course-title {
+    max-width: 220px;
+  }
+
+  .tku-learning-sidebar {
+    width: 320px;
+  }
+}
+
+@media (max-width: 768px) {
+  .tku-learning-container {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .tku-learning-player-header__course-title {
+    display: none;
+  }
+
+  .tku-learning-layout {
+    flex-direction: column;
+    padding-top: 12px;
+    gap: 16px;
+  }
+
+  .tku-learning-sidebar {
+    width: 100%;
+    max-height: 420px;
+    position: static;
+  }
+
+  .tku-learning-controls-bar {
+    padding: 12px 16px;
+  }
+
+  .tku-learning-details-section {
+    padding-top: 14px;
+  }
+}
+
+/* ==========================================================================
+   7. ANTI-SEEKING WARNING MODAL (CẢNH BÁO KHÔNG ĐƯỢC TUA VIDEO)
+   ========================================================================== */
+.tku-learning-seek-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: tkuModalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes tkuModalFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tku-learning-seek-modal {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 32px 28px 26px;
+  box-shadow:
+    0 25px 50px -12px rgba(15, 23, 42, 0.35),
+    0 0 0 1px rgba(245, 158, 11, 0.25);
+  text-align: center;
+  overflow: hidden;
+  animation: tkuModalScaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes tkuModalScaleUp {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.tku-learning-seek-modal__glow {
+  position: absolute;
+  top: -80px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 260px;
+  height: 160px;
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.25) 0%, rgba(245, 158, 11, 0) 70%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.tku-learning-seek-modal__icon-wrap {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fef3c7 0%, #fee2e2 100%);
+  border: 2px solid #fde68a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px -4px rgba(245, 158, 11, 0.35);
+}
+
+.tku-learning-seek-modal__icon-halo {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px dashed rgba(245, 158, 11, 0.35);
+  animation: tkuSpinSlow 20s linear infinite;
+}
+
+@keyframes tkuSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tku-learning-seek-modal__icon {
+  color: #d97706;
+  animation: tkuShakeWarn 0.8s ease-in-out;
+}
+
+@keyframes tkuShakeWarn {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  20%, 60% {
+    transform: rotate(-8deg);
+  }
+  40%, 80% {
+    transform: rotate(8deg);
+  }
+}
+
+.tku-learning-seek-modal__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 12px;
+}
+
+.tku-learning-seek-modal__title {
+  font-size: 20px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0 0 10px;
+  line-height: 1.3;
+}
+
+.tku-learning-seek-modal__desc {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #64748b;
+  margin: 0 0 16px;
+}
+
+.tku-learning-seek-modal__badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 1px solid #fef3c7;
+  color: #92400e;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 22px;
+}
+
+.tku-learning-seek-modal__btn {
+  width: 100%;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--tku-lr-primary);
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 14px rgba(29, 104, 242, 0.3);
+}
+
+.tku-learning-seek-modal__btn:hover {
+  background: var(--tku-lr-primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(29, 104, 242, 0.4);
+}
+
+.tku-learning-seek-modal__btn:active {
+  transform: translateY(0);
+}
+
+/* ==========================================================================
+   4. LESSON ASSESSMENT CALLOUT & EXERCISES TAB STYLES
+   Hỗ trợ bước 2: Làm bài tập củng cố sau mỗi phần học & bước 3: Thi trực tuyến
+   ========================================================================== */
+.tku-lesson-assessment-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
+  border: 1.5px solid #bfdbfe;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-top: 20px;
+  box-shadow: 0 2px 8px rgba(29, 104, 242, 0.06);
+}
+
+.tku-lesson-assessment-callout__left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tku-lesson-assessment-callout__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #1d68f2;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.tku-lesson-assessment-callout__info {
+  min-width: 0;
+}
+
+.tku-lesson-assessment-callout__info h4 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tku-lesson-assessment-callout__info p {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+}
+
+.tku-lesson-assessment-callout__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.tku-learning-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tku-learning-tab-btn.is-active .tku-learning-tab-count {
+  background: #1d68f2;
+  color: #ffffff;
+}
+
+/* Exercises Pane */
+.tku-learning-exercises-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tku-exercise-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tku-exercise-group__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tku-exercise-card {
+  background: #ffffff;
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02);
+}
+
+.tku-exercise-card:hover {
+  border-color: #93c5fd;
+  box-shadow: 0 4px 12px rgba(29, 104, 242, 0.06);
+}
+
+.tku-exercise-card__left {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tku-exercise-card__icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1d68f2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-exercise-card__icon--quiz {
+  background: #ecfdf5;
+  color: #10b981;
+}
+
+.tku-exercise-card__icon--exam {
+  background: #fdf2f8;
+  color: #db2777;
+}
+
+.tku-exercise-card__details {
+  min-width: 0;
+}
+
+.tku-exercise-card__title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-exercise-type-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #475569;
+  text-transform: uppercase;
+}
+
+.tku-exercise-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+  color: #64748b;
+  flex-wrap: wrap;
+}
+
+.tku-exercise-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .tku-lesson-assessment-callout {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .tku-lesson-assessment-callout__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .tku-exercise-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .tku-exercise-card__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+/* =========================================================================
+ * BÀI TẬP KÈM THEO TRONG NỘI DUNG KHÓA HỌC (SIDEBAR & NỘI DUNG BÀI HỌC)
+ * ========================================================================= */
+
+.tku-learning-lesson-group-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.tku-learning-lesson-quiz-count-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.2);
+}
+
+.tku-learning-lesson-sub-exercises {
+  padding: 4px 12px 8px 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #f8fafc;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.tku-learning-sub-exercise-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  transition: all 0.16s ease;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.tku-learning-sub-exercise-card:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.tku-learning-sub-exercise-card.is-done {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.tku-learning-sub-exercise-card.is-done:hover {
+  background: #ecfdf5;
+  border-color: #86efac;
+}
+
+.tku-learning-sub-exercise-card.is-locked {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.tku-learning-sub-exercise-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.tku-learning-sub-exercise-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-learning-sub-exercise-icon.is-locked {
+  background: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+
+.tku-learning-sub-exercise-icon.is-done {
+  background: #dcfce7;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.tku-learning-sub-exercise-icon.is-ready {
+  background: #eff6ff;
+  color: #1d68f2;
+  border: 1px solid #bfdbfe;
+}
+
+.tku-learning-sub-exercise-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tku-learning-sub-exercise-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tku-learning-sub-exercise-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  flex: 1;
+}
+
+.tku-learning-sub-exercise-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.tku-learning-sub-exercise-specs {
+  font-size: 11.5px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.tku-learning-sub-exercise-specs > span {
+  white-space: nowrap;
+}
+
+.tku-learning-sub-exercise-sep {
+  color: #cbd5e1;
+}
+
+.tku-learning-sub-exercise-score {
+  color: #059669;
+  font-weight: 700;
+}
+
+.tku-learning-sub-exercise-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(226, 232, 240, 0.8);
+}
+
+.tku-learning-sub-exercise-lock-pill,
+.tku-learning-sub-exercise-done-pill,
+.tku-learning-sub-exercise-ready-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.tku-learning-sub-exercise-lock-pill {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.tku-learning-sub-exercise-done-pill {
+  background: #dcfce7;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.tku-learning-sub-exercise-ready-pill {
+  background: #eff6ff;
+  color: #1d68f2;
+  border: 1px solid #bfdbfe;
+}
+
+.tku-learning-sub-exercise-start-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 7px;
+  background: #1d68f2;
+  color: #ffffff;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-family: inherit;
+  box-shadow: 0 1px 2px rgba(29, 104, 242, 0.2);
+}
+
+.tku-learning-sub-exercise-start-btn:hover:not(:disabled) {
+  background: #1557d4;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 6px rgba(29, 104, 242, 0.3);
+}
+
+.tku-learning-sub-exercise-start-btn:disabled {
+  background: #e2e8f0;
+  color: #64748b;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.tku-learning-sub-exercise-card.is-done .tku-learning-sub-exercise-start-btn {
+  background: #059669;
+  box-shadow: 0 1px 2px rgba(5, 150, 105, 0.2);
+}
+
+.tku-learning-sub-exercise-card.is-done .tku-learning-sub-exercise-start-btn:hover {
+  background: #047857;
+  box-shadow: 0 3px 6px rgba(5, 150, 105, 0.3);
+}
+
+/* =========================================================================
+ * BÀI KIỂM TRA & ĐỀ THI TOÀN KHÓA TRONG SIDEBAR PHÒNG HỌC
+ * ========================================================================= */
+.tku-learning-course-exams-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.tku-learning-course-exams-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 10px;
+}
+
+.tku-learning-course-exams-header svg {
+  color: #1d68f2;
+  flex-shrink: 0;
+}
+
+.tku-learning-course-exams-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   BƯỚC 4.1: THẢO LUẬN / BÌNH LUẬN BÀI HỌC (COMMUNITY Q&A)
+   ========================================================================== */
+.tku-discussion {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 2. Khung đặt câu hỏi (Question Composer) */
+.tku-discussion__composer {
+  background: var(--tku-lr-surface);
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tku-discussion__composer:focus-within {
+  border-color: #93c5fd;
+  box-shadow: 0 4px 14px rgba(29, 104, 242, 0.08);
+}
+
+.tku-discussion__composer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tku-discussion__composer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--tku-lr-text-primary);
+}
+
+.tku-discussion__composer-title svg {
+  color: var(--tku-lr-primary);
+}
+
+.tku-discussion__timestamp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d68f2;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.tku-discussion__timestamp-btn:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  transform: translateY(-1px);
+}
+
+.tku-discussion__timestamp-btn.is-attached {
+  background: #1d68f2;
+  color: #ffffff;
+  border-color: #1d68f2;
+  box-shadow: 0 2px 6px rgba(29, 104, 242, 0.3);
+}
+
+.tku-discussion__remove-time-icon {
+  margin-left: 2px;
+  opacity: 0.8;
+}
+
+.tku-discussion__remove-time-icon:hover {
+  opacity: 1;
+}
+
+.tku-discussion__timestamp-btn--sm {
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+.tku-discussion__textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--tku-lr-border);
+  background: #f8fafc;
+  color: var(--tku-lr-text-primary);
+  font-size: 14px;
+  line-height: 1.6;
+  font-family: inherit;
+  resize: vertical;
+  min-height: 76px;
+  outline: none;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.tku-discussion__textarea:focus {
+  background: #ffffff;
+  border-color: var(--tku-lr-primary);
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
+}
+
+.tku-discussion__textarea::placeholder {
+  color: var(--tku-lr-text-subtle);
+  font-size: 13.5px;
+}
+
+.tku-discussion__composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.tku-discussion__attached-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d68f2;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid #bfdbfe;
+}
+
+.tku-discussion__submit-btn {
+  margin-left: auto;
+  gap: 6px;
+  padding: 8px 18px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* 3. Toolbar: Bộ lọc & Tìm kiếm */
+.tku-discussion__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.tku-discussion__filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+}
+
+.tku-discussion__filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tku-lr-text-muted);
+  background: var(--tku-lr-surface);
+  border: 1px solid var(--tku-lr-border);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+.tku-discussion__filter-btn:hover {
+  color: var(--tku-lr-text-primary);
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.tku-discussion__filter-btn.is-active {
+  color: var(--tku-lr-primary);
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  box-shadow: 0 1px 3px rgba(29, 104, 242, 0.1);
+}
+
+.tku-discussion__filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.tku-discussion__filter-btn.is-active .tku-discussion__filter-badge {
+  background: #1d68f2;
+  color: #ffffff;
+}
+
+.tku-discussion__search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 220px;
+}
+
+.tku-discussion__search-icon {
+  position: absolute;
+  left: 11px;
+  color: var(--tku-lr-text-subtle);
+  pointer-events: none;
+}
+
+.tku-discussion__search-input {
+  width: 100%;
+  padding: 7px 30px 7px 32px;
+  border-radius: 8px;
+  border: 1px solid var(--tku-lr-border);
+  background: var(--tku-lr-surface);
+  color: var(--tku-lr-text-primary);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  transition: all 0.2s ease;
+}
+
+.tku-discussion__search-input:focus {
+  border-color: var(--tku-lr-primary);
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.1);
+}
+
+.tku-discussion__search-clear {
+  position: absolute;
+  right: 8px;
+  background: transparent;
+  border: none;
+  color: var(--tku-lr-text-subtle);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border-radius: 4px;
+}
+
+.tku-discussion__search-clear:hover {
+  color: var(--tku-lr-text-primary);
+}
+
+/* 4. Loading & Error & Empty States */
+.tku-discussion__loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 20px;
+  background: var(--tku-lr-surface);
+  border: 1px dashed var(--tku-lr-border);
+  border-radius: 12px;
+  color: var(--tku-lr-text-muted);
+  font-size: 14px;
+}
+
+.tku-discussion__error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 13.5px;
+}
+
+.tku-discussion__retry-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #fca5a5;
+  color: #b91c1c;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.tku-discussion__retry-btn:hover {
+  background: #fee2e2;
+}
+
+.tku-discussion__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 48px 24px;
+  background: var(--tku-lr-surface);
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+}
+
+.tku-discussion__empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: #eff6ff;
+  color: var(--tku-lr-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.tku-discussion__empty-title {
+  margin: 0 0 6px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--tku-lr-text-primary);
+}
+
+.tku-discussion__empty-desc {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--tku-lr-text-muted);
+  max-width: 460px;
+  line-height: 1.6;
+}
+
+/* 5. Danh sách câu hỏi thảo luận (Discussion Cards) */
+.tku-discussion__list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tku-discussion__card {
+  background: var(--tku-lr-surface);
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.tku-discussion__card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  border-color: #cbd5e1;
+}
+
+.tku-discussion__card.is-pinned {
+  border-left: 3.5px solid #f59e0b;
+}
+
+/* Card Header */
+.tku-discussion__card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tku-discussion__author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tku-discussion__avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+.tku-discussion__avatar--sm {
+  width: 30px;
+  height: 30px;
+}
+
+.tku-discussion__avatar-fallback {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+  letter-spacing: 0.5px;
+}
+
+.tku-discussion__avatar-fallback--sm {
+  width: 30px;
+  height: 30px;
+  font-size: 11px;
+}
+
+.tku-discussion__author-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tku-discussion__author-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-discussion__author-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tku-lr-text-primary);
+}
+
+.tku-discussion__post-time {
+  font-size: 12px;
+  color: var(--tku-lr-text-muted);
+}
+
+/* Badges */
+.tku-discussion__role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tku-discussion__role-badge--teacher {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.tku-discussion__role-badge--admin {
+  background: #ede9fe;
+  color: #5b21b6;
+  border: 1px solid #ddd6fe;
+}
+
+.tku-discussion__role-badge--author {
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #dbeafe;
+}
+
+.tku-discussion__pinned-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Time Pill (Interactive Timestamp Seek) */
+.tku-discussion__time-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1d68f2;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: monospace, inherit;
+  flex-shrink: 0;
+}
+
+.tku-discussion__time-pill:hover {
+  background: #1d68f2;
+  color: #ffffff;
+  border-color: #1d68f2;
+  box-shadow: 0 2px 8px rgba(29, 104, 242, 0.35);
+  transform: translateY(-1px);
+}
+
+.tku-discussion__time-pill--sm {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.tku-discussion__time-play-icon {
+  fill: currentColor;
+}
+
+/* Card Content */
+.tku-discussion__card-content {
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--tku-lr-text-body);
+  word-break: break-word;
+}
+
+.tku-discussion__card-content p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+/* Card Actions */
+.tku-discussion__card-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.tku-discussion__action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tku-lr-text-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+.tku-discussion__action-btn:hover {
+  color: var(--tku-lr-primary);
+  background: #f1f5f9;
+}
+
+.tku-discussion__action-btn--reply {
+  color: var(--tku-lr-primary);
+}
+
+.tku-discussion__action-btn.is-active-pin {
+  color: #b45309;
+  background: #fef3c7;
+}
+
+.tku-discussion__action-btn--delete {
+  color: #94a3b8;
+}
+
+.tku-discussion__action-btn--delete:hover {
+  color: #ef4444;
+  background: #fef2f2;
+}
+
+/* 6. Nested Replies Thread */
+.tku-discussion__replies {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  padding-left: 24px;
+  border-left: 2px solid #e2e8f0;
+  position: relative;
+}
+
+.tku-discussion__reply-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: all 0.2s ease;
+}
+
+.tku-discussion__reply-card:hover {
+  border-color: #cbd5e1;
+}
+
+.tku-discussion__reply-card.is-solution {
+  background: #f0fdf4;
+  border: 1.5px solid #86efac;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.1);
+}
+
+.tku-discussion__solution-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 11.5px;
+  font-weight: 700;
+  width: fit-content;
+}
+
+.tku-discussion__reply-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tku-discussion__reply-content {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--tku-lr-text-body);
+  word-break: break-word;
+}
+
+.tku-discussion__reply-content p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.tku-discussion__reply-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.tku-discussion__pin-solution-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #059669;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.tku-discussion__pin-solution-btn:hover {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.tku-discussion__pin-solution-btn.is-pinned-solution {
+  background: #059669;
+  color: #ffffff;
+  border-color: #059669;
+}
+
+.tku-discussion__delete-reply-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.tku-discussion__delete-reply-btn:hover {
+  color: #ef4444;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+/* 7. Inline Reply Form */
+.tku-discussion__reply-form-box {
+  margin-top: 8px;
+  padding: 14px 16px;
+  background: #f8fafc;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: tku-fade-in 0.2s ease;
+}
+
+.tku-discussion__reply-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tku-discussion__reply-to-text {
+  font-size: 12.5px;
+  color: var(--tku-lr-text-muted);
+}
+
+.tku-discussion__reply-to-text strong {
+  color: var(--tku-lr-text-primary);
+}
+
+.tku-discussion__textarea--reply {
+  min-height: 60px;
+  font-size: 13.5px;
+  padding: 10px 12px;
+}
+
+.tku-discussion__reply-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tku-discussion__reply-cancel-btn {
+  padding: 6px 14px;
+  font-size: 12.5px;
+}
+
+.tku-discussion__reply-submit-btn {
+  padding: 6px 16px;
+  font-size: 12.5px;
+  gap: 5px;
+}
+
+@keyframes tku-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .tku-discussion__header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .tku-discussion__stats {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .tku-discussion__toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .tku-discussion__search-box {
+    width: 100%;
+  }
+  .tku-discussion__replies {
+    padding-left: 14px;
+  }
+}
+
+/* ============================================================================
+   BƯỚC 4.2: TRỢ LÝ GIA SƯ AI TKU (AI LEARNING ASSISTANT - PHƯƠNG ÁN 1)
+   ============================================================================ */
+
+/* AI Assistant Tab Pane Layout */
+.tku-learning-ai-tab-pane {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  animation: tku-ai-fade-in 0.28s ease-out;
+}
+
+@keyframes tku-ai-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tku-ai-pane {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid var(--tku-lr-border, #e2e8f0);
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+  overflow: hidden;
+  height: 680px;
+  position: relative;
+}
+
+/* 1. Thanh Header phụ Gia sư AI */
+.tku-ai-sub-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  flex-shrink: 0;
+  gap: 12px;
+}
+
+.tku-ai-sub-header__info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tku-ai-sub-header__avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1d68f2;
+  flex-shrink: 0;
+}
+
+.tku-ai-sub-header__bot-icon {
+  stroke-width: 2;
+}
+
+.tku-ai-sub-header__text {
+  min-width: 0;
+}
+
+.tku-ai-sub-header__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tku-ai-sub-header__title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.tku-ai-sub-header__desc {
+  margin: 1px 0 0;
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tku-ai-sub-header__desc strong {
+  color: #1e293b;
+  font-weight: 600;
+}
+
+.tku-ai-sub-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Nút Tạo đoạn chat mới - Đồng bộ nút chính TKU */
+.tku-ai-btn-new-chat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6.5px 12px;
+  background: #1d68f2;
+  border: 1px solid #1d68f2;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 2px rgba(29, 104, 242, 0.15);
+}
+
+.tku-ai-btn-new-chat:hover {
+  background: #1555c8;
+  border-color: #1555c8;
+}
+
+/* Nút Xem lịch sử đoạn chat - Đồng bộ nút phụ TKU */
+.tku-ai-btn-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tku-ai-btn-history:hover {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+.tku-ai-btn-history.is-active {
+  background: #eff6ff;
+  color: #1d68f2;
+  border-color: #bfdbfe;
+}
+
+/* Panel Danh sách các đoạn chat (Sessions Drawer) */
+.tku-ai-sessions-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 340px;
+  max-width: 92%;
+  background: #ffffff;
+  border-left: 1px solid #e2e8f0;
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.06);
+  display: flex;
+  flex-direction: column;
+  z-index: 50;
+  animation: tku-ai-slide-left 0.2s ease-out;
+}
+
+@keyframes tku-ai-slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.tku-ai-sessions-drawer__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.tku-ai-sessions-drawer__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tku-ai-sessions-drawer__icon {
+  color: #1d68f2;
+}
+
+.tku-ai-sessions-drawer__title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.tku-ai-sessions-drawer__count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d68f2;
+}
+
+.tku-ai-sessions-drawer__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tku-ai-sessions-drawer__close:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.tku-ai-sessions-drawer__list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tku-ai-sessions-drawer__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 36px 16px;
+  color: #64748b;
+}
+
+.tku-ai-sessions-drawer__empty-icon {
+  color: #cbd5e1;
+  margin-bottom: 10px;
+}
+
+.tku-ai-sessions-drawer__empty p {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.tku-ai-sessions-drawer__empty span {
+  font-size: 11.5px;
+  color: #94a3b8;
+  line-height: 1.5;
+}
+
+/* Từng đoạn chat item */
+.tku-ai-session-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #f1f5f9;
+  background: #ffffff;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  position: relative;
+}
+
+.tku-ai-session-item:hover {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.tku-ai-session-item.is-active {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.tku-ai-session-item__icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #64748b;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.tku-ai-session-item.is-active .tku-ai-session-item__icon-wrap {
+  background: #dbeafe;
+  color: #1d68f2;
+}
+
+.tku-ai-session-item__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.tku-ai-session-item__title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+}
+
+.tku-ai-session-item__title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #1e293b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tku-ai-session-item__badge-active {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #1d68f2;
+  color: #ffffff;
+}
+
+.tku-ai-session-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 3px;
+}
+
+.tku-ai-session-item__dot {
+  color: #cbd5e1;
+}
+
+.tku-ai-session-item__del-btn {
+  opacity: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.tku-ai-session-item:hover .tku-ai-session-item__del-btn {
+  opacity: 1;
+}
+
+.tku-ai-session-item__del-btn:hover {
+  background: #fee2e2;
+  color: #ef4444;
+}
+
+.tku-ai-sessions-drawer__footer {
+  padding: 10px 14px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.tku-ai-sessions-drawer__btn-new {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tku-ai-sessions-drawer__btn-new:hover {
+  background: #1d68f2;
+  color: #ffffff;
+  border-color: #1d68f2;
+}
+
+/* 2. Khung nội dung tin nhắn */
+.tku-ai-messages-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 22px;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.tku-ai-messages-container::-webkit-scrollbar {
+  width: 5px;
+}
+
+.tku-ai-messages-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tku-ai-messages-container::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+/* Loading State */
+.tku-ai-loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: auto;
+  gap: 10px;
+  color: #64748b;
+  font-size: 13.5px;
+}
+
+.tku-ai-spin {
+  animation: tku-ai-spin-anim 1s linear infinite;
+}
+
+@keyframes tku-ai-spin-anim {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Welcome Box (Trạng thái rỗng) */
+.tku-ai-welcome-box {
+  margin: auto;
+  max-width: 580px;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+  text-align: center;
+}
+
+.tku-ai-welcome-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tku-ai-welcome-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d68f2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.tku-ai-welcome-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tku-ai-welcome-desc {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.6;
+}
+
+.tku-ai-welcome-desc strong {
+  color: #1d68f2;
+  font-weight: 600;
+}
+
+.tku-ai-welcome-suggestions {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #f1f5f9;
+  text-align: left;
+}
+
+.tku-ai-suggestions-title {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 10px;
+}
+
+.tku-ai-pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.tku-ai-quick-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.tku-ai-quick-pill:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d68f2;
+}
+
+.tku-ai-quick-pill:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tku-ai-quick-pill__icon {
+  color: #1d68f2;
+  flex-shrink: 0;
+}
+
+/* Danh sách tin nhắn */
+.tku-ai-messages-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tku-ai-msg {
+  display: flex;
+  gap: 10px;
+  max-width: 86%;
+}
+
+.tku-ai-msg--user {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+
+.tku-ai-msg--bot {
+  align-self: flex-start;
+}
+
+.tku-ai-msg__avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+}
+
+.tku-ai-msg__avatar--user {
+  background: #1d68f2;
+  color: #ffffff;
+}
+
+.tku-ai-msg__avatar--user img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tku-ai-msg__avatar--bot {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d68f2;
+}
+
+.tku-ai-msg__content-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tku-ai-msg--user .tku-ai-msg__content-wrap {
+  align-items: flex-end;
+}
+
+.tku-ai-msg__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 11.5px;
+}
+
+.tku-ai-msg__sender {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.tku-ai-thinking-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d68f2;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.tku-ai-msg__time {
+  color: #94a3b8;
+}
+
+/* Bong bóng chat */
+.tku-ai-bubble {
+  padding: 12px 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  position: relative;
+  word-break: break-word;
+}
+
+.tku-ai-bubble--user {
+  background: #1d68f2;
+  color: #ffffff;
+  border-radius: 12px 2px 12px 12px;
+  box-shadow: 0 1px 3px rgba(29, 104, 242, 0.2);
+}
+
+.tku-ai-bubble--user p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.tku-ai-bubble--bot {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 2px 12px 12px 12px;
+  color: #1e293b;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.tku-ai-bubble--thinking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ffffff;
+  border-color: #bfdbfe;
+  padding: 12px 16px;
+}
+
+/* Typing Indicator Dots */
+.tku-ai-typing-indicator {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tku-ai-typing-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #1d68f2;
+  opacity: 0.4;
+  animation: tku-ai-bounce 1.4s infinite ease-in-out both;
+}
+
+.tku-ai-typing-dot:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.tku-ai-typing-dot:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+@keyframes tku-ai-bounce {
+  0%, 80%, 100% {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+  40% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+.tku-ai-thinking-text {
+  font-size: 12.5px;
+  color: #1d68f2;
+  font-weight: 500;
+}
+
+/* Rendered Markdown & KaTeX content */
+.tku-ai-rendered-content {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: #1e293b;
+}
+
+.tku-ai-rendered-content .tku-ai-md-p {
+  margin: 0 0 10px;
+}
+
+.tku-ai-rendered-content .tku-ai-md-p:last-child {
+  margin-bottom: 0;
+}
+
+.tku-ai-rendered-content strong {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.tku-ai-rendered-content .tku-ai-md-h3 {
+  margin: 16px 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tku-ai-rendered-content .tku-ai-md-h4 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1d68f2;
+}
+
+.tku-ai-rendered-content .tku-ai-md-h5 {
+  margin: 10px 0 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.tku-ai-rendered-content .tku-ai-md-hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 12px 0 14px;
+}
+
+.tku-ai-rendered-content .tku-ai-md-quote {
+  margin: 10px 0;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border-left: 3px solid #1d68f2;
+  border-radius: 4px;
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.tku-ai-rendered-content .tku-ai-md-list {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+}
+
+.tku-ai-rendered-content .tku-ai-md-list li {
+  margin-bottom: 5px;
+  line-height: 1.6;
+}
+
+.tku-ai-rendered-content .tku-ai-md-ol {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+}
+
+.tku-ai-rendered-content .tku-ai-md-ol li {
+  margin-bottom: 5px;
+  line-height: 1.6;
+}
+
+.tku-ai-rendered-content .tku-ai-inline-code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.tku-ai-rendered-content .tku-ai-code-block {
+  margin: 10px 0;
+  padding: 12px;
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 6px;
+  font-size: 12px;
+  overflow-x: auto;
+}
+
+/* KaTeX Blocks and Inlines */
+.tku-ai-katex-block {
+  margin: 10px 0;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #1d68f2;
+  border-radius: 6px;
+  overflow-x: auto;
+  font-size: 1.05em;
+  text-align: center;
+}
+
+.tku-ai-katex-inline {
+  display: inline-block;
+  font-size: 1.02em;
+  padding: 0 2px;
+  vertical-align: -0.1em;
+}
+
+.tku-ai-rendered-content .katex {
+  font-size: 1.04em;
+  text-rendering: auto;
+}
+
+.tku-ai-rendered-content .katex-display {
+  margin: 4px 0;
+}
+
+.tku-ai-rendered-content .katex-html {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+}
+
+.tku-ai-bubble__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.tku-ai-btn-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: transparent;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tku-ai-btn-copy:hover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d68f2;
+}
+
+.tku-ai-copy-success {
+  color: #10b981;
+}
+
+/* 3. Toolbar gợi ý câu hỏi & phím tắt ký hiệu */
+.tku-ai-toolbar {
+  padding: 6px 16px 2px;
+  background: #ffffff;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tku-ai-toolbar__prompts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tku-ai-prompts-scroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tku-ai-prompts-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.tku-ai-prompt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.tku-ai-prompt-chip:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d68f2;
+}
+
+/* Nút toggle mở ký hiệu */
+.tku-ai-btn-formula-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.tku-ai-btn-formula-toggle:hover,
+.tku-ai-btn-formula-toggle.is-active {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d68f2;
+}
+
+.tku-ai-toolbar__symbols {
+  display: flex;
+  align-items: center;
+  padding: 4px 0 2px;
+}
+
+.tku-ai-symbols-scroll {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tku-ai-symbols-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.tku-ai-symbol-btn {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.tku-ai-symbol-btn:hover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d68f2;
+}
+
+/* 4. Thanh nhập liệu thông minh */
+.tku-ai-input-bar {
+  padding: 6px 16px 10px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tku-ai-error-tip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #e11d48;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.tku-ai-input-wrapper {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  transition: all 0.15s ease;
+}
+
+.tku-ai-input-wrapper:focus-within {
+  border-color: #1d68f2;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.1);
+}
+
+.tku-ai-textarea {
+  flex: 1;
+  border: none;
+  background: transparent;
+  resize: none;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #0f172a;
+  outline: none;
+  max-height: 140px;
+  padding: 3px 0;
+}
+
+.tku-ai-textarea::placeholder {
+  color: #94a3b8;
+}
+
+.tku-ai-send-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #94a3b8;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: not-allowed;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.tku-ai-send-btn.is-active {
+  background: #1d68f2;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.tku-ai-send-btn.is-active:hover {
+  background: #1555c8;
+}
+
+.tku-ai-input-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.tku-ai-input-tip {
+  color: #64748b;
+}
+
+.tku-ai-input-tip strong {
+  color: #334155;
+  font-weight: 600;
+}
+
+.tku-ai-char-count {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+/* Responsive AI pane */
+@media (max-width: 768px) {
+  .tku-ai-pane {
+    height: 580px;
+  }
+  .tku-ai-msg {
+    max-width: 95%;
+  }
+  .tku-ai-pills-grid {
+    grid-template-columns: 1fr;
+  }
+  .tku-ai-sub-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .tku-ai-sub-header__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* ============================================================
+   TARGET COMMENT HIGHLIGHT (NOTIFICATION DEEP-LINK)
+   ============================================================ */
+.tku-comment-target-highlight {
+  animation: tku-comment-pulse 3s ease-out forwards;
+  border-color: #1d68f2 !important;
+  box-shadow: 0 0 0 4px rgba(29, 104, 242, 0.28) !important;
+  border-radius: 8px;
+  position: relative;
+  z-index: 5;
+}
+
+@keyframes tku-comment-pulse {
+  0% {
+    background-color: #eff6ff;
+    box-shadow: 0 0 0 5px rgba(29, 104, 242, 0.4);
+  }
+  30% {
+    background-color: #e0f2fe;
+    box-shadow: 0 0 0 5px rgba(29, 104, 242, 0.35);
+  }
+  70% {
+    background-color: #eff6ff;
+    box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.2);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
+/* ==========================================================================
+   ENHANCED LESSON NOTES & VIDEO TIMESTAMPS
+   ========================================================================== */
+
+.tku-learning-notes-form-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 24px;
+}
+
+.tku-notes-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tku-notes-timestamp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tku-notes-timestamp-btn:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+}
+
+.tku-notes-active-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #1e3a8a;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tku-notes-active-tag button {
+  background: none;
+  border: none;
+  color: #93c5fd;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+}
+
+.tku-notes-active-tag button:hover {
+  color: #ffffff;
+}
+
+.tku-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tku-note-item {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px 18px;
+  transition: all 0.15s ease;
+}
+
+.tku-note-item:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+.tku-note-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tku-note-item__time-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tku-note-item__time-badge:hover {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+}
+
+.tku-note-item__general-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.tku-note-item__date {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.tku-note-item__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tku-note-action-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #94a3b8;
+  padding: 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.tku-note-action-btn:hover {
+  color: #1e293b;
+  background: #f1f5f9;
+}
+
+.tku-note-action-btn--delete:hover {
+  color: #ef4444;
+  background: #fee2e2;
+}
+
+.tku-note-item__content {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #334155;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+
+/* ==========================================================================
+   TÀI LIỆU ĐÍNH KÈM & SLIDE BÀI GIẢNG (ACADEMIC RESOURCES & DOWNLOADS)
+   ========================================================================== */
+.tku-learning-resources-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tku-learning-resources-header {
+  background: #ffffff;
+  border: 1px solid var(--tku-lr-border);
+  border-radius: 12px;
+  padding: 20px 24px;
+}
+
+.tku-learning-resources-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tku-learning-resources-subtitle {
+  font-size: 13.5px;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.tku-learning-resources-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tku-resource-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  transition: all 0.2s ease;
+  flex-wrap: wrap;
+}
+
+.tku-resource-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+  transform: translateY(-1px);
+}
+
+.tku-resource-card__left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tku-resource-card__icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-resource-card__icon-box--pdf {
+  background: #fef2f2;
+  color: #ef4444;
+  border: 1px solid #fecaca;
+}
+
+.tku-resource-card__icon-box--slide {
+  background: #fffbeb;
+  color: #f59e0b;
+  border: 1px solid #fde68a;
+}
+
+.tku-resource-card__icon-box--doc {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+}
+
+.tku-resource-card__icon-box--archive {
+  background: #faf5ff;
+  color: #9333ea;
+  border: 1px solid #e9d5ff;
+}
+
+.tku-resource-card__icon-box--link {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.tku-resource-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tku-resource-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-resource-card__title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #0f172a;
+  margin: 0;
+  word-break: break-word;
+}
+
+.tku-resource-card__tag {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.tku-resource-card__tag--pdf {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.tku-resource-card__tag--slide {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.tku-resource-card__tag--doc {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.tku-resource-card__tag--archive {
+  background: #faf5ff;
+  color: #7e22ce;
+}
+
+.tku-resource-card__tag--link {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.tku-resource-card__desc {
+  font-size: 12.5px;
+  color: #64748b;
+  margin: 0;
+}
+
+.tku-resource-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tku-resource-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.tku-resource-btn--primary {
+  background: #1d68f2;
+  border: 1px solid #1d68f2;
+  color: #ffffff;
+}
+
+.tku-resource-btn--primary:hover {
+  background: #1652c4;
+  border-color: #1652c4;
+  transform: translateY(-1px);
+}
+
+.tku-resource-btn--secondary {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+}
+
+.tku-resource-btn--secondary:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.tku-offline-tools-card {
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 20px 24px;
+}
+
+.tku-offline-tools-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tku-offline-tools-desc {
+  font-size: 13px;
+  color: #64748b;
+  margin: 0 0 16px;
+  line-height: 1.5;
+}
+
+.tku-offline-tools-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+
+@media (max-width: 640px) {
+  .tku-resource-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .tku-resource-card__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .tku-offline-tools-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Header Pills (Wrong questions & Certificate) */
+.tku-learning-player-header__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-learning-header-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.tku-learning-header-pill-btn:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d68f2;
+}
+
+.tku-learning-header-pill-btn.is-earned {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: #f59e0b;
+  color: #b45309;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(245, 158, 11, 0.18);
+}
+
+.tku-learning-header-pill-btn.is-earned:hover {
+  background: #fde68a;
+  border-color: #d97706;
+  color: #92400e;
+}
+
+/* Bookmark Button & Sidebar Filter */
+.tku-learning-btn--bookmark {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.tku-learning-btn--bookmark:hover:not(:disabled) {
+  border-color: #fbbf24;
+  color: #b45309;
+  background: #fffbeb;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(245, 158, 11, 0.14);
+}
+
+.tku-learning-btn--bookmark.is-bookmarked {
+  border-color: #f59e0b;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  color: #92400e;
+  box-shadow: 0 2px 6px rgba(245, 158, 11, 0.16);
+}
+
+.tku-learning-sidebar__filter-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.tku-learning-sidebar-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tku-learning-sidebar-filter-btn.is-active {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d68f2;
+}
+
+.tku-learning-lesson-bookmark-tag {
+  display: inline-flex;
+  align-items: center;
+  color: #d97706;
+}
+
+/* Course Certificate Modal */
+.tku-certificate-modal {
+  width: 100%;
+  max-width: 820px;
+  max-height: 94vh;
+  background: #ffffff;
+  border-radius: 20px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 28px 68px rgba(15, 23, 42, 0.32);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tku-certificate-modal__head {
+  padding: 15px 22px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.tku-certificate-modal__title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tku-certificate-modal__title-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  color: #d97706;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-certificate-modal__title-row h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.tku-certificate-modal__close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  flex-shrink: 0;
+}
+
+.tku-certificate-modal__close-btn:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.tku-certificate-modal__body {
+  padding: 16px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: #f8fafc;
+  flex: 1;
+  min-height: 0;
+}
+
+.tku-certificate-modal__body > * {
+  flex-shrink: 0;
+}
+
+.tku-certificate-loading {
+  padding: 40px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.tku-certificate-sheet {
+  position: relative;
+  background: linear-gradient(160deg, #ffffff 0%, #fcfbf7 58%, #f8f5ec 100%);
+  border: 1px solid #cbd5e1;
+  border-radius: 18px;
+  box-shadow:
+    0 14px 36px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  padding: 12px;
+}
+
+.tku-certificate-sheet__inner {
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid rgba(180, 130, 42, 0.36);
+  border-radius: 13px;
+  padding: 26px 28px 22px;
+  background:
+    radial-gradient(circle at top right, rgba(29, 104, 242, 0.055), transparent 46%),
+    radial-gradient(circle at bottom left, rgba(217, 119, 6, 0.065), transparent 46%),
+    rgba(255, 255, 255, 0.88);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tku-certificate-sheet__ribbon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #0f172a 0%, #1d68f2 52%, #d97706 100%);
+}
+
+.tku-certificate-corner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: rgba(180, 128, 36, 0.65);
+  border-style: solid;
+  pointer-events: none;
+}
+
+.tku-certificate-corner--tl {
+  top: 12px;
+  left: 10px;
+  border-width: 2px 0 0 2px;
+  border-top-left-radius: 4px;
+}
+
+.tku-certificate-corner--tr {
+  top: 12px;
+  right: 10px;
+  border-width: 2px 2px 0 0;
+  border-top-right-radius: 4px;
+}
+
+.tku-certificate-corner--bl {
+  bottom: 10px;
+  left: 10px;
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 4px;
+}
+
+.tku-certificate-corner--br {
+  bottom: 10px;
+  right: 10px;
+  border-width: 0 2px 2px 0;
+  border-bottom-right-radius: 4px;
+}
+
+.tku-certificate-watermark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.tku-certificate-watermark span {
+  width: 210px;
+  height: 210px;
+  border-radius: 999px;
+  border: 6px double rgba(15, 23, 42, 0.035);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 46px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: rgba(15, 23, 42, 0.032);
+  transform: rotate(-12deg);
+  user-select: none;
+}
+
+.tku-certificate-sheet__top,
+.tku-certificate-sheet__hero,
+.tku-certificate-sheet__recipient-block,
+.tku-certificate-sheet__stats,
+.tku-certificate-sheet__footer {
+  position: relative;
+  z-index: 1;
+}
+
+.tku-certificate-sheet__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tku-certificate-sheet__org {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tku-certificate-sheet__logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  background: #ffffff;
+}
+
+.tku-certificate-sheet__org-text {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
+.tku-certificate-sheet__org-name {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #0f172a;
+}
+
+.tku-certificate-sheet__org-sub {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: #64748b;
+}
+
+.tku-certificate-sheet__verified-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 1px solid #f59e0b;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.12);
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.tku-certificate-sheet__hero {
+  text-align: center;
+  margin-top: 2px;
+}
+
+.tku-certificate-sheet__heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: 0.05em;
+}
+
+.tku-certificate-sheet__en {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: #1d4ed8;
+  text-transform: uppercase;
+}
+
+.tku-certificate-sheet__en::before,
+.tku-certificate-sheet__en::after {
+  content: '';
+  height: 1px;
+  width: 44px;
+  background: linear-gradient(90deg, transparent, rgba(29, 78, 216, 0.45));
+}
+
+.tku-certificate-sheet__en::after {
+  background: linear-gradient(270deg, transparent, rgba(29, 78, 216, 0.45));
+}
+
+.tku-certificate-sheet__recipient-block {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.tku-certificate-sheet__intro {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  font-weight: 500;
+}
+
+.tku-certificate-sheet__student {
+  font-size: 30px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+  line-height: 1.18;
+  padding: 2px 12px;
+}
+
+.tku-certificate-sheet__divider {
+  width: 170px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(29, 104, 242, 0.15) 0%, #1d68f2 35%, #d97706 70%, rgba(217, 119, 6, 0.15) 100%);
+  margin: 1px 0 4px;
+}
+
+.tku-certificate-sheet__course-banner {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: min(100%, 440px);
+  padding: 11px 22px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(239, 246, 255, 0.92) 0%, rgba(248, 250, 252, 0.96) 100%);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 4px 12px rgba(29, 104, 242, 0.06);
+}
+
+.tku-certificate-sheet__course-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #64748b;
+  text-transform: uppercase;
+}
+
+.tku-certificate-sheet__course-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #1e3a8a;
+  font-size: 16px;
+  font-weight: 800;
+  max-width: 100%;
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+.tku-certificate-sheet__stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .tku-certificate-sheet__inner {
+    padding: 22px 16px 18px;
+  }
+
+  .tku-certificate-sheet__heading {
+    font-size: 18px;
+  }
+
+  .tku-certificate-sheet__student {
+    font-size: 24px;
+  }
+
+  .tku-certificate-sheet__stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tku-certificate-stat-box {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #e2e8f0;
+  border-top: 2.5px solid #cbd5e1;
+  border-radius: 11px;
+  padding: 11px 12px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
+.tku-certificate-stat-box:nth-child(1) {
+  border-top-color: #2563eb;
+}
+
+.tku-certificate-stat-box:nth-child(2) {
+  border-top-color: #d97706;
+}
+
+.tku-certificate-stat-box:nth-child(3) {
+  border-top-color: #059669;
+}
+
+.tku-certificate-stat-box__label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+
+.tku-certificate-stat-box strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.tku-certificate-sheet__footer {
+  padding-top: 16px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+@media (max-width: 560px) {
+  .tku-certificate-sheet__footer {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+.tku-certificate-sign-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+@media (max-width: 560px) {
+  .tku-certificate-sign-col {
+    align-items: center;
+  }
+}
+
+.tku-certificate-sign-name {
+  font-size: 15.5px;
+  font-weight: 700;
+  font-style: italic;
+  color: #0f172a;
+}
+
+.tku-certificate-sign-line {
+  width: 175px;
+  height: 1.5px;
+  background: linear-gradient(90deg, #475569 0%, #cbd5e1 100%);
+}
+
+.tku-certificate-sign-role {
+  font-size: 11.5px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.tku-certificate-seal {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 10px;
+}
+
+.tku-certificate-seal__ribbons {
+  position: absolute;
+  bottom: 0;
+  width: 34px;
+  height: 22px;
+  pointer-events: none;
+}
+
+.tku-certificate-seal__ribbons::before,
+.tku-certificate-seal__ribbons::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 13px;
+  height: 22px;
+  background: linear-gradient(180deg, #1d4ed8 0%, #1e3a8a 100%);
+  border-radius: 2px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+}
+
+.tku-certificate-seal__ribbons::before {
+  left: 2px;
+  transform: rotate(14deg);
+}
+
+.tku-certificate-seal__ribbons::after {
+  right: 2px;
+  transform: rotate(-14deg);
+}
+
+.tku-certificate-seal__ring {
+  position: relative;
+  z-index: 1;
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 32% 30%, #fffbeb 0%, #fde68a 58%, #f59e0b 100%);
+  border: 2.5px solid #b45309;
+  box-shadow:
+    inset 0 0 0 3px #fffbeb,
+    inset 0 0 0 4.5px rgba(180, 83, 9, 0.35),
+    0 4px 12px rgba(180, 83, 9, 0.22);
+  color: #78350f;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.tku-certificate-seal__brand {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.tku-certificate-seal__sub {
+  margin-top: 1px;
+  font-size: 6.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  opacity: 0.88;
+}
+
+.tku-certificate-locked-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.tku-certificate-modal__foot {
+  padding: 14px 24px;
+  border-top: 1px solid #f1f5f9;
+  background: #fafbfc;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .tku-certificate-sheet,
+  .tku-certificate-sheet * {
+    visibility: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .tku-certificate-sheet {
+    position: fixed !important;
+    inset: 24px !important;
+    width: auto !important;
+    box-shadow: none !important;
+  }
+}
+
+
+
+/* ============================================================================
+ * PHẢN HỒI BÀI GIẢNG & ĐÁNH GIÁ KHÓA HỌC TRONG PHÒNG HỌC
+ * ============================================================================ */
+.tku-lesson-feedback-card {
+  margin-top: 24px;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 60%, #eff6ff 100%);
+  border: 1px solid #dbeafe;
+  box-shadow: 0 6px 20px rgba(29, 104, 242, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tku-lesson-feedback-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.tku-lesson-feedback-card__heading-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1;
+  min-width: 240px;
+}
+
+.tku-lesson-feedback-card__icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  border: 1px solid #bfdbfe;
+  color: #1d68f2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.tku-lesson-feedback-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-lesson-feedback-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.tku-lesson-feedback-card__subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.tku-lesson-feedback-rating-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffbeb 0%, #fef9e7 100%);
+  border: 1px solid #fde68a;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .tku-lesson-feedback-rating-box {
+    align-items: flex-start;
+    width: 100%;
+  }
+}
+
+.tku-lesson-feedback-rating-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #92400e;
+}
+
+.tku-lesson-feedback-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tku-lesson-feedback-star-btn {
+  background: transparent;
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease;
+}
+
+.tku-lesson-feedback-star-btn:hover {
+  transform: scale(1.15);
+}
+
+.tku-lesson-feedback-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #64748b;
+  font-size: 13px;
+  padding: 6px 0;
+}
+
+.tku-lesson-feedback-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  .tku-lesson-feedback-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tku-lesson-fb-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.tku-lesson-fb-choice__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #f1f5f9;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.tku-lesson-fb-choice__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tku-lesson-fb-choice__text strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tku-lesson-fb-choice__text small {
+  font-size: 11.5px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.tku-lesson-fb-choice__check {
+  flex-shrink: 0;
+}
+
+.tku-lesson-fb-choice--easy:hover,
+.tku-lesson-fb-choice--easy.is-selected {
+  background: #ecfdf5;
+  border-color: #34d399;
+}
+
+.tku-lesson-fb-choice--easy:hover .tku-lesson-fb-choice__icon,
+.tku-lesson-fb-choice--easy.is-selected .tku-lesson-fb-choice__icon {
+  background: #10b981;
+  color: #ffffff;
+}
+
+.tku-lesson-fb-choice--easy:hover .tku-lesson-fb-choice__text strong,
+.tku-lesson-fb-choice--easy.is-selected .tku-lesson-fb-choice__text strong,
+.tku-lesson-fb-choice--easy.is-selected .tku-lesson-fb-choice__check {
+  color: #047857;
+}
+
+.tku-lesson-fb-choice--need:hover,
+.tku-lesson-fb-choice--need.is-selected {
+  background: #fffbeb;
+  border-color: #fbbf24;
+}
+
+.tku-lesson-fb-choice--need:hover .tku-lesson-fb-choice__icon,
+.tku-lesson-fb-choice--need.is-selected .tku-lesson-fb-choice__icon {
+  background: #f59e0b;
+  color: #ffffff;
+}
+
+.tku-lesson-fb-choice--need:hover .tku-lesson-fb-choice__text strong,
+.tku-lesson-fb-choice--need.is-selected .tku-lesson-fb-choice__text strong,
+.tku-lesson-fb-choice--need.is-selected .tku-lesson-fb-choice__check {
+  color: #b45309;
+}
+
+.tku-lesson-feedback-comment-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tku-lesson-feedback-input {
+  flex: 1;
+  min-width: 220px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 13px;
+  color: #0f172a;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tku-lesson-feedback-input:focus {
+  border-color: #1d68f2;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
+}
+
+.tku-lesson-feedback-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, #1d68f2 0%, #1557d4 100%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(29, 104, 242, 0.22);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tku-lesson-feedback-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(29, 104, 242, 0.3);
+}
+
+.tku-lesson-feedback-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tku-lesson-feedback-list-section {
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px dashed #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tku-lesson-feedback-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.tku-lesson-fb-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.tku-lesson-fb-stars-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #b45309;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tku-lesson-fb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tku-lesson-fb-badge--easy {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+}
+
+.tku-lesson-fb-badge--need {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #b45309;
+}

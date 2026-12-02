@@ -1,0 +1,1064 @@
+/* ==========================================================================
+   TKU Admin - Course Activation Keys Management System
+   Clean, modern, and perfectly synchronized with TKU Admin design language
+   ========================================================================== */
+
+.tku-keys-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, sans-serif;
+}
+
+.tku-keys-page .tku-admin-header {
+  padding: 24px 32px 16px 32px;
+}
+
+.tku-keys-content {
+  padding: 0 32px 40px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1600px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+/* Banner */
+.tku-keys-page-banner {
+  background: linear-gradient(135deg, #1d68f2 0%, #1558d6 100%);
+  border-radius: 16px;
+  padding: 26px 32px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(29, 104, 242, 0.16);
+}
+
+.tku-keys-page-banner::after {
+  content: '';
+  position: absolute;
+  top: -60px;
+  right: -40px;
+  width: 240px;
+  height: 240px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, transparent 70%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.tku-keys-page-banner__content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+.tku-keys-page-banner__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffffff;
+  width: fit-content;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.tku-keys-page-banner__title {
+  font-size: 23px;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+
+.tku-keys-page-banner__desc {
+  font-size: 13.5px;
+  color: #e0e7ff;
+  margin: 0;
+  font-weight: 500;
+  max-width: 760px;
+  line-height: 1.55;
+}
+
+.tku-keys-page-banner__btn {
+  position: relative;
+  z-index: 1;
+  background: #ffffff;
+  color: #1d68f2;
+  font-size: 13.5px;
+  font-weight: 700;
+  font-family: inherit;
+  padding: 11px 20px;
+  border-radius: 10px;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tku-keys-page-banner__btn:hover {
+  background-color: #f8fafc;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+
+/* Stats 4 Cards */
+.tku-keys-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1200px) {
+  .tku-keys-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .tku-keys-stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tku-keys-stat-card {
+  background: #ffffff;
+  border: 1px solid #eef2f6;
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.tku-keys-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
+  border-color: #cbd5e1;
+}
+
+.tku-keys-stat-card__icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-keys-stat-card__icon--blue {
+  background-color: #eff6ff;
+  color: #1d68f2;
+}
+
+.tku-keys-stat-card__icon--emerald {
+  background-color: #ecfdf5;
+  color: #059669;
+}
+
+.tku-keys-stat-card__icon--purple {
+  background-color: #f5f3ff;
+  color: #7c3aed;
+}
+
+.tku-keys-stat-card__icon--amber {
+  background-color: #fffbeb;
+  color: #d97706;
+}
+
+.tku-keys-stat-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tku-keys-stat-card__label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.tku-keys-stat-card__value {
+  font-size: 24px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Unified Filter Card */
+.tku-keys-filter-card {
+  background: #ffffff;
+  border: 1px solid #eef2f6;
+  border-radius: 16px;
+  padding: 14px 18px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+}
+
+.tku-keys-filter-bar {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.4fr) minmax(200px, 1.15fr) minmax(175px, 0.9fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.tku-keys-search-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.tku-keys-search-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 34px 0 38px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background-color: #ffffff;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #0f172a;
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  box-sizing: border-box;
+}
+
+.tku-keys-search-input::placeholder {
+  color: #94a3b8;
+  font-weight: 400;
+}
+
+.tku-keys-search-input:hover {
+  border-color: #cbd5e1;
+}
+
+.tku-keys-search-input:focus {
+  border-color: #1d68f2;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
+}
+
+.tku-keys-search-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+  transition: color 0.18s ease;
+}
+
+.tku-keys-search-wrap:focus-within .tku-keys-search-icon {
+  color: #1d68f2;
+}
+
+.tku-keys-search-clear {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s ease;
+}
+
+.tku-keys-search-clear:hover {
+  background-color: #f1f5f9;
+  color: #475569;
+}
+
+.tku-keys-custom-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.tku-keys-custom-select .tku-custom-select-trigger {
+  width: 100%;
+  height: 42px;
+  border-radius: 10px;
+  border-color: #e2e8f0;
+  box-shadow: none;
+}
+
+.tku-keys-custom-select .tku-custom-select-trigger:hover {
+  border-color: #cbd5e1;
+}
+
+.tku-keys-custom-select .tku-custom-select-trigger.is-open {
+  border-color: #1d68f2;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
+}
+
+.tku-keys-custom-select .tku-custom-select-trigger.is-filtered {
+  border-color: #93c5fd;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.tku-keys-custom-select--course .tku-custom-select-dropdown {
+  max-width: min(520px, calc(100vw - 32px));
+}
+
+.tku-keys-loading-box {
+  text-align: center;
+  padding: 56px 20px;
+  color: #64748b;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.tku-keys-loading-icon {
+  color: #1d68f2;
+}
+
+.tku-keys-loading-text {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Card Container & Table */
+.tku-keys-table-card {
+  background: #ffffff;
+  border: 1px solid #eef2f6;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+
+.tku-keys-table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.tku-keys-main-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.tku-keys-main-table th {
+  background-color: #f8fafc;
+  padding: 13px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.tku-keys-main-table td {
+  padding: 13px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+  color: #334155;
+}
+
+.tku-keys-main-table th:first-child,
+.tku-keys-main-table td:first-child {
+  padding-left: 18px;
+}
+
+.tku-keys-main-table th:last-child,
+.tku-keys-main-table td:last-child {
+  padding-right: 18px;
+}
+
+.tku-keys-col-code {
+  white-space: nowrap;
+}
+
+.tku-keys-col-course {
+  min-width: 185px;
+  max-width: 245px;
+}
+
+.tku-keys-col-expiry {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tku-keys-col-status {
+  white-space: nowrap;
+}
+
+.tku-keys-col-student {
+  min-width: 175px;
+  max-width: 215px;
+}
+
+.tku-keys-col-created {
+  width: 96px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tku-keys-table-responsive th.tku-keys-col-actions,
+.tku-keys-table-responsive td.tku-keys-col-actions {
+  width: 90px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tku-keys-main-table tbody tr {
+  transition: background-color 0.14s ease;
+}
+
+.tku-keys-main-table tbody tr:hover {
+  background-color: #f8faff;
+}
+
+.tku-keys-main-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Key Code Chip */
+.tku-key-code-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background-color: #f8fafc;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.tku-key-code-str {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #0f172a;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.tku-key-copy-icon-btn {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  width: 23px;
+  height: 23px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.tku-key-copy-icon-btn:hover {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d68f2;
+}
+
+.tku-key-copy-icon-btn--copied {
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #059669;
+}
+
+/* Course Title Badge (wraps cleanly across lines without cutting text) */
+.tku-key-course-badge {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  background-color: #f0f7ff;
+  color: #1e40af;
+  border: 1px solid #dbeafe;
+  border-radius: 9px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: break-word;
+  max-width: 100%;
+}
+
+.tku-key-course-badge__icon {
+  color: #1d68f2;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.tku-key-course-badge__text {
+  min-width: 0;
+}
+
+/* Status Badges */
+.tku-key-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tku-key-badge--active {
+  background-color: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.tku-key-badge--used {
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.tku-key-badge--expired {
+  background-color: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.tku-key-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+/* Expiration details */
+.tku-key-expiry-cell,
+.tku-key-created-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tku-key-expiry-date,
+.tku-key-created-date {
+  font-weight: 600;
+  font-size: 12.5px;
+  color: #1e293b;
+}
+
+.tku-key-created-time {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.tku-key-expiry-countdown {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.tku-key-expiry-countdown--active {
+  color: #059669;
+}
+
+.tku-key-expiry-countdown--expired {
+  color: #dc2626;
+}
+
+.tku-key-expiry-countdown--used {
+  color: #64748b;
+}
+
+/* User cell */
+.tku-key-user-info {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.tku-key-user-avatar-circle {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+
+.tku-key-user-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.tku-key-user-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tku-key-user-email {
+  font-size: 11.5px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tku-key-user-empty {
+  color: #94a3b8;
+  font-style: italic;
+  font-size: 12.5px;
+}
+
+/* Delete Button */
+.tku-key-delete-action {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  padding: 0;
+}
+
+.tku-key-delete-action:hover {
+  background-color: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+.tku-key-locked-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* Empty State */
+.tku-keys-empty-box {
+  padding: 48px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.tku-keys-empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background-color: #eff6ff;
+  color: #1d68f2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.tku-keys-empty-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 6px 0;
+}
+
+.tku-keys-empty-desc {
+  font-size: 13.5px;
+  color: #64748b;
+  margin: 0 0 20px 0;
+  max-width: 440px;
+  line-height: 1.5;
+}
+
+/* Modal Form Styles */
+.tku-keys-create-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1050;
+  padding: 16px;
+  animation: tkuFadeIn 0.2s ease-out;
+}
+
+.tku-keys-create-modal {
+  background: #ffffff;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 540px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: tkuScaleUp 0.2s ease-out;
+}
+
+@keyframes tkuFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tkuScaleUp {
+  from { transform: scale(0.97); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.tku-keys-modal-head {
+  padding: 20px 24px;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tku-keys-modal-head-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.tku-keys-modal-close-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.tku-keys-modal-close-btn:hover {
+  background-color: #f1f5f9;
+  color: #334155;
+}
+
+.tku-keys-modal-body {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tku-keys-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tku-keys-form-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.tku-keys-form-select {
+  width: 100%;
+  height: 42px;
+  padding: 0 34px 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  color: #0f172a;
+  background-color: #ffffff;
+  outline: none;
+  cursor: pointer;
+  box-sizing: border-box;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%2394a3b8%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px top 50%;
+  background-size: 10px auto;
+}
+
+.tku-keys-form-select:focus {
+  border-color: #1d68f2;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
+}
+
+.tku-keys-pills-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .tku-keys-pills-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.tku-keys-pill-btn {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.tku-keys-pill-btn:hover {
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.tku-keys-pill-btn--active {
+  background-color: #eff6ff;
+  border-color: #1d68f2;
+  color: #1d68f2;
+  box-shadow: 0 0 0 1px #1d68f2;
+}
+
+.tku-keys-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  color: #0f172a;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.tku-keys-input:focus {
+  border-color: #1d68f2;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.12);
+}
+
+.tku-keys-security-alert {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 12.5px;
+  color: #166534;
+  line-height: 1.5;
+}
+
+.tku-keys-modal-foot {
+  padding: 16px 24px;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  background-color: #f8fafc;
+}
+
+.tku-keys-btn-cancel {
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tku-keys-btn-cancel:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.tku-keys-btn-submit {
+  padding: 9px 20px;
+  border-radius: 8px;
+  border: none;
+  background-color: #1d68f2;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 2px 8px rgba(29, 104, 242, 0.25);
+  transition: all 0.15s ease;
+}
+
+.tku-keys-btn-submit:hover:not(:disabled) {
+  background-color: #1754c7;
+}
+
+.tku-keys-btn-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tku-keys-export-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 15px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.tku-keys-export-btn:hover:not(:disabled) {
+  border-color: #10b981;
+  color: #047857;
+  background-color: #ecfdf5;
+}
+
+.tku-keys-export-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.tku-keys-pills-grid--4col {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.tku-keys-batch-modal {
+  max-width: 560px;
+}
+
+.tku-keys-batch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.tku-keys-batch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.tku-keys-batch-idx {
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+  min-width: 28px;
+}
+
+.tku-keys-batch-code {
+  flex: 1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 1180px) {
+  .tku-keys-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .tku-keys-page .tku-admin-header {
+    padding: 18px 16px 12px 16px;
+  }
+  .tku-keys-content {
+    padding: 0 16px 32px 16px;
+  }
+  .tku-keys-page-banner {
+    padding: 22px 20px;
+  }
+  .tku-keys-page-banner__title {
+    font-size: 20px;
+  }
+  .tku-keys-filter-bar {
+    grid-template-columns: 1fr;
+  }
+}
+

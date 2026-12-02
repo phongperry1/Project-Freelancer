@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
-  ChevronDown,
   X,
   RotateCw,
   AlertCircle,
@@ -25,7 +24,29 @@ import {
   type AdminUsersResponse,
 } from '../../services/admin.service';
 import { toast } from '../../context/toastService';
+import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
+import { AdminReasonConfirmModal } from '../../components/admin/AdminReasonConfirmModal';
 import './adminUsers.css';
+
+const ROLE_OPTIONS: CustomSelectOption[] = [
+  { value: 'ALL', label: 'Tất cả vai trò' },
+  { value: 'STUDENT', label: 'Học sinh', icon: <GraduationCap size={14} /> },
+  { value: 'TEACHER', label: 'Giảng viên', icon: <BookOpen size={14} /> },
+];
+
+const STATUS_OPTIONS: CustomSelectOption[] = [
+  { value: 'ALL', label: 'Tất cả trạng thái' },
+  {
+    value: 'ACTIVE',
+    label: 'Đang hoạt động',
+    icon: <CheckCircle2 size={14} style={{ color: '#10b981' }} />,
+  },
+  {
+    value: 'SUSPENDED',
+    label: 'Tạm khóa',
+    icon: <Lock size={14} style={{ color: '#ef4444' }} />,
+  },
+];
 
 const UserAvatar: React.FC<{
   fullName: string;
@@ -69,8 +90,12 @@ const UserAvatar: React.FC<{
 UserAvatar.displayName = 'UserAvatar';
 
 export const AdminUsersPage: React.FC = () => {
-  const [data, setData] = useState<AdminUsersResponse | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [data, setData] = useState<AdminUsersResponse | null>(
+    () => adminService.peekUsersList(),
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !adminService.peekUsersList(),
+  );
   const [error, setError] = useState<string | null>(null);
 
   const [searchKeyword, setSearchKeyword] = useState<string>('');
@@ -78,59 +103,61 @@ export const AdminUsersPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
+  const [suspendTargetUser, setSuspendTargetUser] = useState<AdminUserItem | null>(null);
+  const [suspendReason, setSuspendReason] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const pageSize = 5;
+  const pageSize = 10;
 
   const navigate = useNavigate();
 
-  useEffect(() => {
-    let isMounted = true;
-    adminService
-      .getUsersList()
-      .then((res) => {
-        if (isMounted) {
+  const handleRoleFilterChange = useCallback((val: string) => {
+    setRoleFilter(val);
+    setCurrentPage(1);
+  }, []);
+
+  const handleStatusFilterChange = useCallback((val: string) => {
+    setStatusFilter(val);
+    setCurrentPage(1);
+  }, []);
+
+  const syncUsersList = useCallback(
+    (forceRefresh: boolean, isCancelled?: () => boolean) =>
+      adminService
+        .getUsersList({ forceRefresh })
+        .then((res) => {
+          if (isCancelled?.()) return;
           setData(res);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (isCancelled?.()) return;
           setError(
             err instanceof Error
               ? err.message
               : 'Không thể tải danh sách người dùng.',
           );
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      });
+        })
+        .finally(() => {
+          if (!isCancelled?.()) {
+            setIsLoading(false);
+          }
+        }),
+    [],
+  );
 
+  useEffect(() => {
+    let isMounted = true;
+    void syncUsersList(false, () => !isMounted);
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [syncUsersList]);
 
   const handleRetry = useCallback(() => {
     setIsLoading(true);
     setError(null);
-    adminService
-      .getUsersList()
-      .then((res) => {
-        setData(res);
-      })
-      .catch((err: unknown) => {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải danh sách người dùng.',
-        );
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  }, []);
+    void syncUsersList(true);
+  }, [syncUsersList]);
 
   const usersList = data?.users;
   const filteredUsers = useMemo(() => {
@@ -159,48 +186,73 @@ export const AdminUsersPage: React.FC = () => {
     return filteredUsers.slice(startIndex, startIndex + pageSize);
   }, [filteredUsers, activePage, pageSize]);
 
-  const handleToggleStatus = useCallback(async (user: AdminUserItem) => {
-    const nextStatus: 'ACTIVE' | 'SUSPENDED' =
-      user.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-    setTogglingUserId(user.id);
+  const executeToggleStatus = useCallback(
+    async (user: AdminUserItem, reason?: string) => {
+      const nextStatus: 'ACTIVE' | 'SUSPENDED' =
+        user.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+      setTogglingUserId(user.id);
 
-    try {
-      const updatedUser = await adminService.updateUserStatus(user.id, nextStatus);
-
-      setData((prev) => {
-        if (!prev) return prev;
-        const updatedUsers = prev.users.map((item) =>
-          item.id === user.id ? updatedUser : item,
+      try {
+        const updatedUser = await adminService.updateUserStatus(
+          user.id,
+          nextStatus,
+          reason,
         );
-        const activeCount = updatedUsers.filter((u) => u.status === 'ACTIVE' && u.role !== 'ADMIN').length;
-        const suspendedCount = updatedUsers.filter((u) => u.status === 'SUSPENDED' && u.role !== 'ADMIN').length;
 
-        return {
-          ...prev,
-          stats: {
-            ...prev.stats,
-            activeUsers: activeCount,
-            suspendedUsers: suspendedCount,
-          },
-          users: updatedUsers,
-        };
-      });
+        setData((prev) => {
+          if (!prev) return prev;
+          const updatedUsers = prev.users.map((item) =>
+            item.id === user.id ? updatedUser : item,
+          );
+          const activeCount = updatedUsers.filter(
+            (u) => u.status === 'ACTIVE' && u.role !== 'ADMIN',
+          ).length;
+          const suspendedCount = updatedUsers.filter(
+            (u) => u.status === 'SUSPENDED' && u.role !== 'ADMIN',
+          ).length;
 
-      toast.success(
-        nextStatus === 'ACTIVE'
-          ? `Đã mở khóa tài khoản của ${user.fullName}.`
-          : `Đã tạm khóa tài khoản của ${user.fullName}.`,
-      );
-    } catch (err: unknown) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Không thể cập nhật trạng thái người dùng.',
-      );
-    } finally {
-      setTogglingUserId(null);
-    }
-  }, []);
+          return {
+            ...prev,
+            stats: {
+              ...prev.stats,
+              activeUsers: activeCount,
+              suspendedUsers: suspendedCount,
+            },
+            users: updatedUsers,
+          };
+        });
+
+        toast.success(
+          nextStatus === 'ACTIVE'
+            ? `Đã mở khóa tài khoản của ${user.fullName}.`
+            : `Đã tạm khóa tài khoản của ${user.fullName}.`,
+        );
+        setSuspendTargetUser(null);
+        setSuspendReason('');
+      } catch (err: unknown) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : 'Không thể cập nhật trạng thái người dùng.',
+        );
+      } finally {
+        setTogglingUserId(null);
+      }
+    },
+    [],
+  );
+
+  const handleToggleStatus = useCallback(
+    (user: AdminUserItem) => {
+      if (user.status === 'ACTIVE') {
+        setSuspendTargetUser(user);
+        setSuspendReason('');
+        return;
+      }
+      void executeToggleStatus(user);
+    },
+    [executeToggleStatus],
+  );
 
   const studentCount = data?.stats.studentCount ?? 0;
   const teacherCount = data?.stats.teacherCount ?? 0;
@@ -339,37 +391,25 @@ export const AdminUsersPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="tku-users-select-wrap">
-                <select
-                  className="tku-users-select"
-                  value={roleFilter}
-                  onChange={(e) => {
-                    setRoleFilter(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                >
-                  <option value="ALL">Tất cả vai trò</option>
-                  <option value="STUDENT">Học sinh</option>
-                  <option value="TEACHER">Giảng viên</option>
-                </select>
-                <ChevronDown size={14} className="tku-users-select-icon" />
-              </div>
+              <CustomSelect
+                value={roleFilter}
+                onChange={handleRoleFilterChange}
+                options={ROLE_OPTIONS}
+                icon={<Users size={14} />}
+                ariaLabel="Lọc theo vai trò người dùng"
+                defaultValue="ALL"
+                className="tku-users-custom-select"
+              />
 
-              <div className="tku-users-select-wrap">
-                <select
-                  className="tku-users-select"
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setStatusFilter(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                >
-                  <option value="ALL">Tất cả trạng thái</option>
-                  <option value="ACTIVE">Đang hoạt động</option>
-                  <option value="SUSPENDED">Tạm khóa</option>
-                </select>
-                <ChevronDown size={14} className="tku-users-select-icon" />
-              </div>
+              <CustomSelect
+                value={statusFilter}
+                onChange={handleStatusFilterChange}
+                options={STATUS_OPTIONS}
+                icon={<CheckCircle2 size={14} />}
+                ariaLabel="Lọc theo trạng thái tài khoản"
+                defaultValue="ALL"
+                className="tku-users-custom-select"
+              />
 
               <button
                 type="button"
@@ -432,12 +472,11 @@ export const AdminUsersPage: React.FC = () => {
                           <tr
                             key={u.id}
                             className={u.status === 'SUSPENDED' ? 'tku-users-row--suspended' : ''}
+                            onClick={() => navigate(`/admin/users/${u.id}`)}
                           >
                             <td>
                               <div
                                 className="tku-user-cell"
-                                style={{ cursor: 'pointer' }}
-                                onClick={() => navigate(`/admin/users/${u.id}`)}
                                 title="Xem chi tiết người dùng"
                               >
                                 <UserAvatar
@@ -514,7 +553,10 @@ export const AdminUsersPage: React.FC = () => {
                             </td>
 
                             <td>
-                              <div className="tku-users-actions">
+                              <div
+                                className="tku-users-actions"
+                                onClick={(e) => e.stopPropagation()}
+                              >
                                 <button
                                   type="button"
                                   className={`tku-users-action-btn ${
@@ -555,11 +597,18 @@ export const AdminUsersPage: React.FC = () => {
 
                   {filteredUsers.length > 0 && (
                     <div className="tku-users-pagination">
-                      <span className="tku-users-pagination__info">
-                        Hiển thị <strong>{(activePage - 1) * pageSize + 1}</strong> -{' '}
-                        <strong>{Math.min(filteredUsers.length, activePage * pageSize)}</strong> trong{' '}
-                        <strong>{filteredUsers.length}</strong> người dùng
-                      </span>
+                      <div className="tku-users-pagination__info">
+                        <Users size={14} className="tku-users-pagination__info-icon" />
+                        <span>Hiển thị</span>
+                        <span className="tku-users-pagination__info-badge">
+                          {(activePage - 1) * pageSize + 1} – {Math.min(filteredUsers.length, activePage * pageSize)}
+                        </span>
+                        <span>trong</span>
+                        <span className="tku-users-pagination__info-total">
+                          {filteredUsers.length}
+                        </span>
+                        <span>người dùng</span>
+                      </div>
                       {totalPages > 1 && (
                         <div className="tku-users-pagination__buttons">
                           <button
@@ -618,6 +667,31 @@ export const AdminUsersPage: React.FC = () => {
           </>
         )}
       </div>
+
+      <AdminReasonConfirmModal
+        isOpen={Boolean(suspendTargetUser)}
+        title="Xác nhận tạm khóa tài khoản"
+        description={
+          suspendTargetUser ? (
+            <p style={{ margin: 0 }}>
+              Tài khoản <strong>{suspendTargetUser.fullName}</strong> ({suspendTargetUser.email}) sẽ bị đăng xuất khỏi mọi thiết bị và không thể truy cập hệ thống.
+            </p>
+          ) : null
+        }
+        reasonLabel="Lý do khóa tài khoản (lưu vào Nhật ký hệ thống)"
+        reasonPlaceholder="Ví dụ: Chia sẻ tài khoản nhiều thiết bị, vi phạm nội quy..."
+        reason={suspendReason}
+        onReasonChange={setSuspendReason}
+        confirmLabel="Xác nhận tạm khóa"
+        confirmIcon={<Lock size={14} />}
+        isSubmitting={Boolean(togglingUserId)}
+        onCancel={() => setSuspendTargetUser(null)}
+        onConfirm={() => {
+          if (suspendTargetUser) {
+            void executeToggleStatus(suspendTargetUser, suspendReason);
+          }
+        }}
+      />
     </div>
   );
 };

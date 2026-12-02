@@ -48,18 +48,16 @@ enum QuestionType {
   TEXT
 }
 
-enum CommentStatus {
-  ACTIVE
-  HIDDEN
-  DELETED
+enum QuestionDifficulty {
+  RECOGNITION
+  UNDERSTANDING
+  APPLICATION
+  HIGH_APPLICATION
 }
 
-enum NotificationType {
-  SYSTEM
-  COURSE
-  ASSESSMENT
-  COMMENT
-  PROGRESS
+enum LessonUnderstanding {
+  EASY
+  NEED_EXPLANATION
 }
 
 // ============================================================
@@ -74,22 +72,33 @@ model User {
   avatarUrl    String?    @db.VarChar(500)
   phoneNumber  String?    @db.VarChar(20)
   dateOfBirth  DateTime?  @db.Date
-  role         UserRole   @default(STUDENT)
-  status       UserStatus @default(ACTIVE)
+  role              UserRole   @default(STUDENT)
+  status            UserStatus @default(ACTIVE)
+  weeklyGoalLessons Int        @default(5)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  authTokens            AuthToken[]
-  devices               UserDevice[]
-  taughtCourses         Course[]
-  enrollments           CourseEnrollment[]
-  lessonProgresses      LessonProgress[]
-  lessonNotes           LessonNote[]
-  assessmentSubmissions AssessmentSubmission[]
+  authTokens             AuthToken[]
+  devices                UserDevice[]
+  taughtCourses          Course[]
+  enrollments            CourseEnrollment[]
+  lessonProgresses       LessonProgress[]
+  lessonNotes            LessonNote[]
+  lessonBookmarks        LessonBookmark[]
+  certificates           CourseCertificate[]
+  assessmentSubmissions  AssessmentSubmission[]
+  assessmentAttemptDrafts AssessmentAttemptDraft[]
+  assessmentReminderLogs AssessmentReminderLog[]
   comments              Comment[]
   notifications         Notification[]
   aiHistories           AiHistory[]
+  usedActivationKeys    CourseActivationKey[]  @relation("UsedActivationKeys")
+  questionBankItems     QuestionBankItem[]
+  lessonFeedbacks       LessonFeedback[]
+  courseReviews         CourseReview[]
+  adminAuditLogs        AdminAuditLog[]
+  flashcardProgresses   FlashcardProgress[]
 
   @@index([role])
   @@index([status])
@@ -145,20 +154,47 @@ model Course {
   id           String       @id @default(uuid()) @db.Uuid
   teacherId    String       @db.Uuid
   title        String       @db.VarChar(255)
-  slug         String?      @unique @db.VarChar(255)
+  grade        String       @default("10") @db.VarChar(50)
   description  String?      @db.Text
   thumbnailUrl String?      @db.VarChar(500)
   status       CourseStatus @default(ACTIVE)
+  requiresKey  Boolean      @default(true)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  teacher     User               @relation(fields: [teacherId], references: [id], onDelete: Restrict)
-  enrollments CourseEnrollment[]
-  chapters    Chapter[]
+  teacher        User                  @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  enrollments    CourseEnrollment[]
+  chapters       Chapter[]
+  assessments       Assessment[]
+  activationKeys    CourseActivationKey[]
+  certificates      CourseCertificate[]
+  questionBankItems QuestionBankItem[]
+  reviews           CourseReview[]
 
   @@index([teacherId])
   @@index([status])
+  @@index([grade])
+}
+
+// ============================================================
+// 3.1 COURSE ACTIVATION KEY (MÃ KEY 1 LẦN THAM GIA KHÓA HỌC)
+// ============================================================
+
+model CourseActivationKey {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique @db.VarChar(50)
+  courseId  String   @db.Uuid
+  expiresAt DateTime @db.Timestamptz(6)
+  usedById  String?  @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  usedBy User?  @relation("UsedActivationKeys", fields: [usedById], references: [id], onDelete: SetNull)
+
+  @@index([courseId])
+  @@index([key])
+  @@index([expiresAt])
 }
 
 // ============================================================
@@ -171,6 +207,7 @@ model CourseEnrollment {
   enrolledAt      DateTime  @default(now()) @db.Timestamptz(6)
   completedAt     DateTime? @db.Timestamptz(6)
   progressPercent Int       @default(0)
+  teacherNote     String?   @db.Text
 
   course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
   student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -214,15 +251,79 @@ model Lesson {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  chapter     Chapter          @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  chapter     Chapter            @relation(fields: [chapterId], references: [id], onDelete: Cascade)
   progresses  LessonProgress[]
   notes       LessonNote[]
+  bookmarks   LessonBookmark[]
+  attachments LessonAttachment[]
   assessments Assessment[]
   comments    Comment[]
   aiHistories AiHistory[]
+  feedbacks   LessonFeedback[]
+  flashcards  LessonFlashcard[]
 
   @@unique([chapterId, sortOrder])
   @@index([chapterId])
+}
+
+// ============================================================
+// 6.1 LESSON ATTACHMENT (TÀI LIỆU / SLIDE ĐÍNH KÈM BÀI GIẢNG)
+// ============================================================
+
+model LessonAttachment {
+  id        String   @id @default(uuid()) @db.Uuid
+  lessonId  String   @db.Uuid
+  title     String   @db.VarChar(255)
+  fileUrl   String   @db.VarChar(500)
+  fileType  String   @default("pdf") @db.VarChar(20)
+  fileSize  Int?
+  sortOrder Int      @default(1)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId])
+}
+
+// ============================================================
+// 6.2 LESSON BOOKMARK (ĐÁNH DẤU / LƯU BÀI HỌC YÊU THÍCH)
+// ============================================================
+
+model LessonBookmark {
+  id        String   @id @default(uuid()) @db.Uuid
+  studentId String   @db.Uuid
+  lessonId  String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lesson  Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, lessonId])
+  @@index([studentId])
+  @@index([lessonId])
+}
+
+// ============================================================
+// 6.3 COURSE CERTIFICATE (CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC)
+// ============================================================
+
+model CourseCertificate {
+  id               String   @id @default(uuid()) @db.Uuid
+  studentId        String   @db.Uuid
+  courseId         String   @db.Uuid
+  certificateCode  String   @unique @db.VarChar(64)
+  completedLessons Int      @default(0)
+  totalLessons     Int      @default(0)
+  averageScore     Float?
+  issuedAt         DateTime @default(now()) @db.Timestamptz(6)
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, courseId])
+  @@index([studentId])
+  @@index([courseId])
 }
 
 // ============================================================
@@ -250,18 +351,19 @@ model LessonProgress {
 // ============================================================
 
 model LessonNote {
-  id        String @id @default(uuid()) @db.Uuid
-  studentId String @db.Uuid
-  lessonId  String @db.Uuid
-  content   String @db.Text
+  id             String    @id @default(uuid()) @db.Uuid
+  studentId      String    @db.Uuid
+  lessonId       String    @db.Uuid
+  videoTimestamp Int?
+  content        String    @db.Text
 
-  createdAt DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
 
-  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  lesson  Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  student        User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lesson         Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
-  @@index([studentId])
+  @@index([studentId, lessonId])
   @@index([lessonId])
 }
 
@@ -271,18 +373,26 @@ model LessonNote {
 
 model Assessment {
   id              String         @id @default(uuid()) @db.Uuid
-  lessonId        String         @db.Uuid
+  courseId        String         @db.Uuid
+  lessonId        String?        @db.Uuid
   title           String         @db.VarChar(255)
   type            AssessmentType
   durationMinutes Int?
+  startDate       DateTime?      @db.Timestamptz(6)
+  dueDate         DateTime?      @db.Timestamptz(6)
+  assignSettings  Json?
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  lesson      Lesson                 @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  questions   Question[]
-  submissions AssessmentSubmission[]
+  course      Course                 @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lesson      Lesson?                @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  questions     Question[]
+  submissions   AssessmentSubmission[]
+  attemptDrafts AssessmentAttemptDraft[]
+  reminderLogs  AssessmentReminderLog[]
 
+  @@index([courseId])
   @@index([lessonId])
   @@index([type])
 }
@@ -295,8 +405,9 @@ model Question {
   id              String       @id @default(uuid()) @db.Uuid
   assessmentId    String       @db.Uuid
   content         String       @db.Text
+  imageUrl        String?      @db.VarChar(500)
   type            QuestionType
-  score           Int          @default(1)
+  score           Float        @default(1)
   sortOrder       Int
   solutionText    String?      @db.Text
   solutionFileUrl String?      @db.VarChar(500)
@@ -317,6 +428,7 @@ model QuestionOption {
   id         String  @id @default(uuid()) @db.Uuid
   questionId String  @db.Uuid
   content    String  @db.Text
+  imageUrl   String? @db.VarChar(500)
   isCorrect  Boolean @default(false)
   sortOrder  Int
 
@@ -332,13 +444,17 @@ model QuestionOption {
 // ============================================================
 
 model AssessmentSubmission {
-  id            String    @id @default(uuid()) @db.Uuid
-  assessmentId  String    @db.Uuid
-  studentId     String    @db.Uuid
-  attemptNumber Int
-  score         Float?
-  submittedAt   DateTime? @db.Timestamptz(6)
-  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  id                  String    @id @default(uuid()) @db.Uuid
+  assessmentId        String    @db.Uuid
+  studentId           String    @db.Uuid
+  attemptNumber       Int
+  score               Float?
+  feedback            String?   @db.Text
+  tabSwitchCount      Int       @default(0)
+  fullscreenExitCount Int       @default(0)
+  violationLogs       Json?
+  submittedAt         DateTime? @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
 
   assessment Assessment         @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
   student    User               @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -360,6 +476,7 @@ model SubmissionAnswer {
   questionId       String  @db.Uuid
   selectedOptionId String? @db.Uuid
   answerText       String? @db.Text
+  answerImageUrl   String? @db.VarChar(500)
   score            Float?
 
   submission     AssessmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
@@ -377,12 +494,13 @@ model SubmissionAnswer {
 // ============================================================
 
 model Comment {
-  id       String        @id @default(uuid()) @db.Uuid
-  lessonId String        @db.Uuid
-  userId   String        @db.Uuid
-  parentId String?       @db.Uuid
-  content  String        @db.Text
-  status   CommentStatus @default(ACTIVE)
+  id             String        @id @default(uuid()) @db.Uuid
+  lessonId       String        @db.Uuid
+  userId         String        @db.Uuid
+  parentId       String?       @db.Uuid
+  content        String        @db.Text
+  videoTimestamp Int?
+  isPinned       Boolean       @default(false)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -395,6 +513,7 @@ model Comment {
   @@index([lessonId])
   @@index([userId])
   @@index([parentId])
+  @@index([lessonId, isPinned])
 }
 
 // ============================================================
@@ -402,11 +521,12 @@ model Comment {
 // ============================================================
 
 model Notification {
-  id      String           @id @default(uuid()) @db.Uuid
-  userId  String           @db.Uuid
-  type    NotificationType
-  content String           @db.Text
-  isRead  Boolean          @default(false)
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  title     String   @db.VarChar(255)
+  content   String   @db.Text
+  targetUrl String   @db.VarChar(500)
+  isRead    Boolean  @default(false)
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
 
@@ -414,7 +534,7 @@ model Notification {
 
   @@index([userId])
   @@index([userId, isRead])
-  @@index([createdAt])
+  @@index([userId, createdAt])
 }
 
 // ============================================================
@@ -425,6 +545,7 @@ model AiHistory {
   id        String  @id @default(uuid()) @db.Uuid
   studentId String  @db.Uuid
   lessonId  String? @db.Uuid
+  sessionId String? @db.VarChar(100)
   question  String  @db.Text
   answer    String  @db.Text
 
@@ -435,5 +556,218 @@ model AiHistory {
 
   @@index([studentId])
   @@index([lessonId])
+  @@index([sessionId])
   @@index([studentId, createdAt])
+}
+
+// ============================================================
+// 17. ASSESSMENT REMINDER LOG (NHẮC HẠN TỰ ĐỘNG 24H / 2H)
+// ============================================================
+
+model AssessmentReminderLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  assessmentId String   @db.Uuid
+  studentId    String   @db.Uuid
+  reminderType String   @db.VarChar(20)
+  sentAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  student    User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, studentId, reminderType])
+  @@index([assessmentId])
+  @@index([studentId])
+}
+
+// ============================================================
+// 18. QUESTION BANK (NGÂN HÀNG CÂU HỎI DÙNG CHUNG THEO CHUYÊN ĐỀ)
+// ============================================================
+
+model QuestionBankItem {
+  id              String             @id @default(uuid()) @db.Uuid
+  teacherId       String             @db.Uuid
+  courseId        String?            @db.Uuid
+  topic           String             @db.VarChar(150)
+  difficulty      QuestionDifficulty @default(UNDERSTANDING)
+  type            QuestionType       @default(SINGLE_CHOICE)
+  content         String             @db.Text
+  imageUrl        String?            @db.VarChar(500)
+  solutionText    String?            @db.Text
+  solutionFileUrl String?            @db.VarChar(500)
+  isShared        Boolean            @default(true)
+  usageCount      Int                @default(0)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  teacher User                 @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  course  Course?              @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  options QuestionBankOption[]
+
+  @@index([teacherId])
+  @@index([courseId])
+  @@index([topic])
+  @@index([difficulty])
+  @@index([isShared])
+}
+
+model QuestionBankOption {
+  id         String  @id @default(uuid()) @db.Uuid
+  questionId String  @db.Uuid
+  content    String  @db.Text
+  imageUrl   String? @db.VarChar(500)
+  isCorrect  Boolean @default(false)
+  sortOrder  Int
+
+  question QuestionBankItem @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, sortOrder])
+  @@index([questionId])
+}
+
+// ============================================================
+// 19. LESSON FEEDBACK & COURSE REVIEW (PHẢN HỒI BÀI GIẢNG & KHÓA HỌC)
+// ============================================================
+
+model LessonFeedback {
+  id            String              @id @default(uuid()) @db.Uuid
+  lessonId      String              @db.Uuid
+  studentId     String              @db.Uuid
+  understanding LessonUnderstanding
+  rating        Int?
+  comment       String?             @db.Text
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  lesson  Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId, studentId])
+  @@index([lessonId])
+  @@index([studentId])
+  @@index([understanding])
+}
+
+model CourseReview {
+  id        String  @id @default(uuid()) @db.Uuid
+  courseId  String  @db.Uuid
+  studentId String  @db.Uuid
+  rating    Int
+  comment   String? @db.Text
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, studentId])
+  @@index([courseId])
+  @@index([studentId])
+}
+
+// ============================================================
+// 20. ADMIN AUDIT LOG (NHẬT KÝ HỆ THỐNG DÀNH CHO ADMIN)
+// ============================================================
+
+model AdminAuditLog {
+  id          String  @id @default(uuid()) @db.Uuid
+  actorId     String? @db.Uuid
+  actorName   String  @db.VarChar(150)
+  actorEmail  String  @db.VarChar(255)
+  action      String  @db.VarChar(80)
+  targetType  String  @db.VarChar(40)
+  targetId    String? @db.VarChar(100)
+  targetLabel String? @db.VarChar(255)
+  reason      String? @db.Text
+  metadata    Json?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([action])
+  @@index([targetType])
+  @@index([createdAt])
+}
+
+// ============================================================
+// 21. ASSESSMENT ATTEMPT DRAFT (TỰ ĐỘNG LƯU NHÁP & CHỐNG GIAN LẬN)
+// ============================================================
+
+model AssessmentAttemptDraft {
+  id                  String   @id @default(uuid()) @db.Uuid
+  assessmentId        String   @db.Uuid
+  studentId           String   @db.Uuid
+  attemptNumber       Int
+  startedAt           DateTime @default(now()) @db.Timestamptz(6)
+  questionOrder       Json?
+  answers             Json?
+  flaggedQuestionIds  Json?
+  tabSwitchCount      Int      @default(0)
+  fullscreenExitCount Int      @default(0)
+  violationLogs       Json?
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(6)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  student    User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, studentId])
+  @@index([assessmentId])
+  @@index([studentId])
+}
+
+// ============================================================
+// 22. LESSON FLASHCARDS (THẺ GHI NHỚ NHANH THEO BÀI HỌC)
+// ============================================================
+
+model LessonFlashcard {
+  id        String  @id @default(uuid()) @db.Uuid
+  lessonId  String  @db.Uuid
+  frontText String  @db.Text
+  backText  String  @db.Text
+  hint      String? @db.VarChar(255)
+  imageUrl  String? @db.VarChar(500)
+  sortOrder Int     @default(1)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  lesson     Lesson              @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  progresses FlashcardProgress[]
+
+  @@index([lessonId])
+  @@index([lessonId, sortOrder])
+}
+
+model FlashcardProgress {
+  studentId      String   @db.Uuid
+  flashcardId    String   @db.Uuid
+  isMastered     Boolean  @default(false)
+  reviewCount    Int      @default(0)
+  lastReviewedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  student   User            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  flashcard LessonFlashcard @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, flashcardId])
+  @@index([flashcardId])
+}
+
+// ============================================================
+// 19. AUTH SECURITY STATE (OTP CHALLENGES, LOCKOUTS, RATE LIMITS)
+// ============================================================
+
+model AuthSecurityState {
+  key       String   @id @db.VarChar(180)
+  kind      String   @db.VarChar(40)
+  payload   Json
+  expiresAt DateTime @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([kind])
+  @@index([expiresAt])
 }

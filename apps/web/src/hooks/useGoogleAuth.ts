@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/useAuth";
 import { toast } from "../context/useToast";
+import { getRoleRedirectTarget } from "../utils/authRedirect";
 
 interface TokenResponse {
   access_token: string;
@@ -113,14 +114,7 @@ export function useGoogleAuth(
           typeof window !== "undefined"
             ? new URLSearchParams(window.location.search).get("redirect")
             : null;
-        let targetUrl =
-          redirectParam && redirectParam.startsWith("/") ? redirectParam : "/";
-
-        if (!redirectParam && res.user?.role === "ADMIN") {
-          targetUrl = "/admin";
-        } else if (!redirectParam && res.user?.role === "TEACHER") {
-          targetUrl = "/lecturer/dashboard";
-        }
+        const targetUrl = getRoleRedirectTarget(res.user?.role, redirectParam);
 
         redirectTimerRef.current = setTimeout(() => {
           window.location.href = targetUrl;
@@ -216,7 +210,11 @@ export function useGoogleAuth(
 
   const signInWithGoogle = useCallback(async () => {
     if (!googleClientId) {
-      setIsDevModalOpen(true);
+      if (import.meta.env.DEV) {
+        setIsDevModalOpen(true);
+      } else {
+        toast.error('Đăng nhập bằng Google chưa được cấu hình trên môi trường này.');
+      }
       return;
     }
 
@@ -277,6 +275,10 @@ export function useGoogleAuth(
 
   const signInWithDemoAccount = useCallback(
     (email?: string) => {
+      if (!import.meta.env.DEV) {
+        toast.error('Chế độ đăng nhập demo chỉ khả dụng ở môi trường phát triển.');
+        return;
+      }
       setIsDevModalOpen(false);
       void handleGoogleSuccess("demo-google-credential", email);
     },

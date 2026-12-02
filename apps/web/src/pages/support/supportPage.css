@@ -1,0 +1,702 @@
+/* ==========================================================================
+   TKU STUDENT SUPPORT PAGE STYLING (HỖ TRỢ HỌC SINH TKU)
+   Đồng bộ 100% với coursesPage.css, roadmapPage.css, qaPage.css & studentNotifications.css
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. QUICK TOPIC HUBS (4 DANH MỤC HỖ TRỢ CHÍNH)
+   -------------------------------------------------------------------------- */
+.tku-support-topics-grid {
+  display: grid;
+  grid-template-columns: repeat(1, 1fr);
+  gap: 16px;
+  margin-bottom: 36px;
+}
+
+@media (min-width: 640px) {
+  .tku-support-topics-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .tku-support-topics-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.tku-support-topic-card {
+  width: 100%;
+  background: var(--tku-hub-surface, #ffffff);
+  border: 1px solid var(--tku-hub-border, #e2e8f0);
+  border-top: 3px solid transparent;
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: var(--tku-hub-transition, all 0.22s ease);
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.tku-support-topic-card:focus-visible {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.24);
+}
+
+.tku-support-topic-card.is-tone-blue {
+  border-top-color: #3b82f6;
+}
+
+.tku-support-topic-card.is-tone-emerald {
+  border-top-color: #10b981;
+}
+
+.tku-support-topic-card.is-tone-amber {
+  border-top-color: #f59e0b;
+}
+
+.tku-support-topic-card.is-tone-purple {
+  border-top-color: #8b5cf6;
+}
+
+.tku-support-topic-card:hover {
+  transform: translateY(-3px);
+  border-right-color: #93c5fd;
+  border-bottom-color: #93c5fd;
+  border-left-color: #93c5fd;
+  box-shadow: 0 12px 24px -6px rgba(37, 99, 235, 0.12);
+}
+
+.tku-support-topic-card.is-active {
+  border-color: var(--tku-hub-primary, #2563eb);
+  border-top-color: var(--tku-hub-primary, #2563eb);
+  background: linear-gradient(180deg, #eff6ff 0%, #ffffff 75%);
+  box-shadow: 0 8px 20px -4px rgba(37, 99, 235, 0.16);
+}
+
+.tku-support-topic-card__top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.tku-support-topic-card__icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--cat-bg, #eff6ff);
+  color: var(--cat-fg, #2563eb);
+  border: 1px solid var(--cat-border, #bfdbfe);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+}
+
+.tku-support-topic-card:hover .tku-support-topic-card__icon-box {
+  transform: scale(1.06);
+}
+
+/* Category Tone Custom Properties (Tránh lặp 12 block màu giữa Topic Cards, Icons & Badges) */
+.tku-support-topic-card.is-tone-blue,
+.tku-support-topic-card__icon-box--blue,
+.is-cat-activation {
+  --cat-bg: #eff6ff;
+  --cat-border: #bfdbfe;
+  --cat-fg: #2563eb;
+  --cat-badge-fg: #1d4ed8;
+}
+
+.tku-support-topic-card.is-tone-emerald,
+.tku-support-topic-card__icon-box--emerald,
+.is-cat-learning {
+  --cat-bg: #ecfdf5;
+  --cat-border: #a7f3d0;
+  --cat-fg: #059669;
+  --cat-badge-fg: #047857;
+}
+
+.tku-support-topic-card.is-tone-amber,
+.tku-support-topic-card__icon-box--amber,
+.is-cat-exam {
+  --cat-bg: #fffbeb;
+  --cat-border: #fde68a;
+  --cat-fg: #d97706;
+  --cat-badge-fg: #b45309;
+}
+
+.tku-support-topic-card.is-tone-purple,
+.tku-support-topic-card__icon-box--purple,
+.is-cat-account {
+  --cat-bg: #f5f3ff;
+  --cat-border: #ddd6fe;
+  --cat-fg: #7c3aed;
+  --cat-badge-fg: #6d28d9;
+}
+
+.tku-support-topic-card__count-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.tku-support-topic-card.is-active .tku-support-topic-card__count-pill {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.tku-support-topic-card__title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--tku-hub-text-title, #0f172a);
+  margin: 0 0 6px;
+}
+
+.tku-support-topic-card__desc {
+  font-size: 13px;
+  color: var(--tku-hub-text-muted, #64748b);
+  margin: 0 0 14px;
+  line-height: 1.55;
+  flex: 1;
+}
+
+.tku-support-topic-card__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tku-hub-primary, #2563eb);
+  transition: all 0.18s ease;
+}
+
+.tku-support-topic-card:hover .tku-support-topic-card__meta,
+.tku-support-topic-card.is-active .tku-support-topic-card__meta {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.tku-support-topic-card__meta-arrow {
+  transition: transform 0.18s ease;
+}
+
+.tku-support-topic-card:hover .tku-support-topic-card__meta-arrow {
+  transform: translateX(3px);
+}
+
+/* --------------------------------------------------------------------------
+   2. FAQ SECTION HEADER & UNIFIED TOOLBAR CARD
+   -------------------------------------------------------------------------- */
+.tku-support-faq-section {
+  scroll-margin-top: 88px;
+  margin-bottom: 36px;
+}
+
+.tku-support-section-header {
+  max-width: 780px;
+  margin-bottom: 20px;
+}
+
+.tku-support-section-header__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-radius: 999px;
+  background: var(--tku-hub-primary-soft, #eff6ff);
+  color: var(--tku-hub-primary, #2563eb);
+  border: 1px solid var(--tku-hub-primary-border, #bfdbfe);
+  margin-bottom: 10px;
+}
+
+.tku-support-section-header__title {
+  font-size: clamp(22px, 2.5vw, 26px);
+  font-weight: 800;
+  color: var(--tku-hub-text-title, #0f172a);
+  margin: 0 0 6px;
+  letter-spacing: -0.01em;
+}
+
+.tku-support-section-header__subtitle {
+  font-size: 14px;
+  color: var(--tku-hub-text-muted, #64748b);
+  margin: 0;
+  line-height: 1.55;
+}
+
+/* Unified White Toolbar Card (đồng bộ QAPage & StudentNotificationsPage) */
+.tku-support-toolbar-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  margin-bottom: 22px;
+  background: var(--tku-hub-surface, #ffffff);
+  border: 1px solid var(--tku-hub-border, #e2e8f0);
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.tku-support-toolbar-top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 860px) {
+  .tku-support-toolbar-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .tku-support-toolbar-top .tku-courses-search-wrap {
+    max-width: 540px;
+    flex: 1;
+  }
+}
+
+.tku-support-toolbar-count {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+/* Category Filter Chips */
+.tku-support-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid #f1f5f9;
+  flex-wrap: wrap;
+}
+
+.tku-support-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  cursor: pointer;
+  outline: none;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.tku-support-tab-btn:focus-visible {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+}
+
+.tku-support-tab-btn:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.tku-support-tab-btn.is-active {
+  background: var(--tku-hub-primary, #2563eb);
+  border-color: var(--tku-hub-primary, #2563eb);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.22);
+}
+
+.tku-support-tab-btn.is-active svg {
+  color: #ffffff;
+}
+
+.tku-support-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.07);
+  color: #475569;
+  transition: all 0.18s ease;
+}
+
+.tku-support-tab-btn.is-active .tku-support-tab-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   3. ACCORDION FAQ ITEMS
+   -------------------------------------------------------------------------- */
+.tku-support-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tku-support-faq-card {
+  background: var(--tku-hub-surface, #ffffff);
+  border: 1px solid var(--tku-hub-border, #e2e8f0);
+  border-radius: 16px;
+  overflow: hidden;
+  transition: var(--tku-hub-transition, all 0.22s ease);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.tku-support-faq-card:hover {
+  border-color: #93c5fd;
+  box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.1);
+}
+
+.tku-support-faq-card.is-open {
+  border-color: #bfdbfe;
+  box-shadow: 0 10px 24px -6px rgba(37, 99, 235, 0.12);
+}
+
+.tku-support-faq-question-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 22px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  outline: none;
+  text-align: left;
+  font-family: inherit;
+  gap: 16px;
+  transition: background 0.18s ease;
+}
+
+.tku-support-faq-question-btn:focus-visible {
+  box-shadow: inset 0 0 0 2px rgba(37, 99, 235, 0.25);
+}
+
+.tku-support-faq-card.is-open .tku-support-faq-question-btn {
+  background: linear-gradient(135deg, #f0f7ff 0%, #f8fafc 100%);
+}
+
+.tku-support-faq-q-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tku-support-faq-q-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--cat-bg, #eff6ff);
+  border: 1px solid var(--cat-border, #bfdbfe);
+  color: var(--cat-fg, #2563eb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.tku-support-faq-q-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.tku-support-faq-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+
+.tku-support-faq-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2.5px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: var(--cat-bg, #eff6ff);
+  color: var(--cat-badge-fg, #1d4ed8);
+  border: 1px solid var(--cat-border, #bfdbfe);
+}
+
+.tku-support-faq-tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+}
+
+.tku-support-faq-question-text {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--tku-hub-text-title, #0f172a);
+  margin: 0;
+  line-height: 1.45;
+  transition: color 0.18s ease;
+}
+
+.tku-support-faq-card.is-open .tku-support-faq-question-text,
+.tku-support-faq-card:hover .tku-support-faq-question-text {
+  color: var(--tku-hub-primary, #2563eb);
+}
+
+.tku-support-faq-toggle-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.22s ease;
+  flex-shrink: 0;
+}
+
+.tku-support-faq-card.is-open .tku-support-faq-toggle-icon {
+  transform: rotate(180deg);
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: var(--tku-hub-primary, #2563eb);
+}
+
+.tku-support-faq-answer {
+  padding: 18px 24px 22px 74px;
+  border-top: 1px solid #f1f5f9;
+  background: #ffffff;
+  color: var(--tku-hub-text-body, #334155);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.tku-support-faq-answer p {
+  margin: 0 0 12px;
+}
+
+.tku-support-faq-answer p:last-child {
+  margin-bottom: 0;
+}
+
+.tku-support-faq-bullets {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tku-support-faq-bullets li {
+  position: relative;
+  padding-left: 16px;
+  margin: 0;
+  color: #334155;
+}
+
+.tku-support-faq-bullets li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3b82f6;
+}
+
+.tku-support-faq-note {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 14px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  color: #1e40af;
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 10px;
+}
+
+.tku-support-faq-note__icon {
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .tku-support-faq-question-btn {
+    padding: 16px;
+  }
+
+  .tku-support-faq-answer {
+    padding: 16px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. BOTTOM CTA BANNER (CHUYỂN TIẾP SANG HỎI ĐÁP & KHÓA HỌC)
+   -------------------------------------------------------------------------- */
+.tku-support-cta-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 24px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
+  border: 1px solid #bfdbfe;
+  box-shadow: 0 6px 20px -6px rgba(37, 99, 235, 0.1);
+}
+
+@media (min-width: 860px) {
+  .tku-support-cta-banner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.tku-support-cta-banner__left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tku-support-cta-banner__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--tku-hub-primary, #2563eb);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.25);
+}
+
+.tku-support-cta-banner__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 4px;
+}
+
+.tku-support-cta-banner__desc {
+  font-size: 13.5px;
+  color: #475569;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.tku-support-cta-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.tku-support-cta-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  outline: none;
+  transition: all 0.18s ease;
+}
+
+.tku-support-cta-btn-secondary:hover {
+  background: #f8fafc;
+  border-color: #93c5fd;
+  color: #2563eb;
+}
+
+.tku-support-cta-btn-secondary:focus-visible {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+}
+
+.tku-support-cta-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  background: var(--tku-hub-primary, #2563eb);
+  border: 1px solid var(--tku-hub-primary, #2563eb);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  outline: none;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
+  transition: all 0.18s ease;
+}
+
+.tku-support-cta-btn-primary:hover {
+  background: var(--tku-hub-primary-hover, #1d4ed8);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
+}
+
+.tku-support-cta-btn-primary:focus-visible {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.3);
+}
+
+.tku-support-empty-reset-btn {
+  margin: 16px auto 0;
+}
