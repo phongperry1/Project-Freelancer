@@ -1,4 +1,5 @@
 import { authService } from './auth.service';
+import { API_BASE_URL } from '../config/env';
 
 export interface NotificationItem {
   id: string;
@@ -39,9 +40,6 @@ export interface NotificationStreamEvent {
   };
   activationKey?: ActivationKeyUsedEvent;
 }
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
 
 class NotificationService {
   private hasActiveAuth(): boolean {

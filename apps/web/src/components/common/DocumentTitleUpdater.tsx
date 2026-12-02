@@ -86,9 +86,7 @@ const DYNAMIC_ROUTE_TITLE_RULES: RouteTitleRule[] = [
   },
 ];
 
-const resolveRouteTitle = (pathname: string): string => {
-  const normalizedPath =
-    pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+const resolveRouteTitle = (normalizedPath: string): string => {
   const exactTitle = EXACT_ROUTE_TITLES.get(normalizedPath);
   if (exactTitle) {
     return exactTitle;
@@ -100,14 +98,67 @@ const resolveRouteTitle = (pathname: string): string => {
   return matched ? matched.title : DEFAULT_TITLE;
 };
 
+const NON_INDEXABLE_PREFIXES = [
+  '/admin',
+  '/lecturer',
+  '/profile',
+  '/my-courses',
+  '/notifications',
+  '/wrong-questions',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/session-terminated',
+];
+
+const isNonIndexablePath = (pathname: string): boolean => {
+  if (NON_INDEXABLE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
+    return true;
+  }
+  return /^\/courses\/[^/]+\/(learn|exams|lessons)(\/|$)/.test(pathname);
+};
+
+const upsertMetaTag = (attr: 'name' | 'property', key: string, content: string): void => {
+  let tag = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+  if (!tag) {
+    tag = document.createElement('meta');
+    tag.setAttribute(attr, key);
+    document.head.appendChild(tag);
+  }
+  if (tag.content !== content) {
+    tag.content = content;
+  }
+};
+
 export const DocumentTitleUpdater: React.FC = memo(() => {
   const { pathname } = useLocation();
 
   useLayoutEffect(() => {
-    const nextTitle = resolveRouteTitle(pathname);
+    const normalizedPath =
+      pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+    const nextTitle = resolveRouteTitle(normalizedPath);
     if (document.title !== nextTitle) {
       document.title = nextTitle;
     }
+
+    const robotsDirective = isNonIndexablePath(normalizedPath)
+      ? 'noindex, nofollow'
+      : 'index, follow';
+    upsertMetaTag('name', 'robots', robotsDirective);
+
+    const canonicalUrl = `${window.location.origin}${normalizedPath || '/'}`;
+    let canonicalLink = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
+    }
+    if (canonicalLink.href !== canonicalUrl) {
+      canonicalLink.href = canonicalUrl;
+    }
+
+    upsertMetaTag('property', 'og:title', nextTitle);
+    upsertMetaTag('property', 'og:url', canonicalUrl);
   }, [pathname]);
 
   return null;

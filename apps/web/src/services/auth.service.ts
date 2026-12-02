@@ -21,9 +21,7 @@ import type {
   SetInitialPasswordPayload,
 } from '../types/auth.types';
 import { getOrCreateDeviceId, getDeviceName } from '../utils/device';
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
+import { API_BASE_URL } from '../config/env';
 
 const SESSION_FLAG_KEY = 'tku_has_session';
 const LAST_REFRESH_AT_KEY = 'tku_auth_last_refresh_at';

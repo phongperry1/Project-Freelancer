@@ -1,4 +1,5 @@
 import { authService } from './auth.service';
+import { API_BASE_URL } from '../config/env';
 import {
   isDatabaseAttachmentId,
   resolveAttachmentDownloadName,
@@ -653,9 +654,6 @@ export interface StudentStudySummaryResponse {
     isInProgress: boolean;
   } | null;
 }
-
-const RAW_API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
-const API_BASE_URL = RAW_API_URL.replace(/\/+$/, '');
 
 const CACHE_FRESH_TTL_MS = 30_000;
 const CACHE_STALE_TTL_MS = 5 * 60_000;
