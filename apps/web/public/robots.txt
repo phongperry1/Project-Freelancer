@@ -1,0 +1,22 @@
+User-agent: *
+Allow: /
+Allow: /courses
+Allow: /lessons
+Allow: /roadmap
+Allow: /qa
+Allow: /support
+Allow: /verify-certificate
+
+Disallow: /admin
+Disallow: /lecturer
+Disallow: /profile
+Disallow: /my-courses
+Disallow: /notifications
+Disallow: /wrong-questions
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /session-terminated
+Disallow: /api/
+
+Sitemap: https://tkuchemistry.vn/sitemap.xml

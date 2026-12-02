@@ -1,5 +1,4 @@
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
+import { API_BASE_URL } from '../config/env';
 
 export async function getApiMessage(): Promise<string> {
   const response = await fetch(API_BASE_URL);

@@ -1,8 +1,6 @@
 import { authService } from './auth.service';
+import { API_BASE_URL } from '../config/env';
 import type { LessonAttachmentRecord } from '../utils/lessonAttachments';
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
 
 export interface DashboardCourse {
   id: string;

@@ -1,4 +1,5 @@
 import { authService } from './auth.service';
+import { API_BASE_URL } from '../config/env';
 import type { TeacherEvaluationItem } from './course.service';
 import type {
   LessonAttachmentFileType,
@@ -6,9 +7,6 @@ import type {
 } from '../utils/lessonAttachments';
 
 export type { TeacherEvaluationItem };
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
 
 export type LessonAttachmentDto = LessonAttachmentRecord;
 
