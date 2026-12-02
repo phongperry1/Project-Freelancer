@@ -324,6 +324,16 @@ export class CourseController {
   }
 
   @Public()
+  @Get(':id/preview')
+  @ApiOperation({ summary: 'Xem thông tin video học thử công khai của khóa học' })
+  @ApiParam({ name: 'id', description: 'Mã UUID của khóa học' })
+  @ApiResponse({ status: 200, description: 'Thông tin bài học thử công khai (không lộ video khóa)' })
+  @ApiResponse({ status: 404, description: 'Không tìm thấy khóa học' })
+  async getCoursePreview(@Param('id', ParseUUIDPipe) id: string) {
+    return this.courseService.getCoursePreview(id);
+  }
+
+  @Public()
   @Get(':id')
   @ApiOperation({ summary: 'Xem chi tiết khóa học công khai theo ID' })
   @ApiParam({ name: 'id', description: 'Mã UUID của khóa học' })
