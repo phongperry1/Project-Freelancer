@@ -5,7 +5,6 @@ import {
   BellOff,
   Check,
   CheckCheck,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -24,7 +23,7 @@ import {
   notificationService,
   type NotificationItem,
 } from '../../services/notification.service';
-import { formatRelativeTime } from '../../utils/dateFormat';
+import { formatDateParts, formatRelativeTime } from '../../utils/dateFormat';
 import '../course/coursesPage.css';
 import './studentNotifications.css';
 
@@ -32,27 +31,36 @@ type TabType = 'ALL' | 'UNREAD' | 'QA' | 'EVALUATION' | 'EXAM';
 type NotificationCategory = 'EXAM' | 'QA' | 'EVALUATION' | 'GENERAL';
 
 const INITIAL_VISIBLE_COUNT = 10;
+const VI_WEEKDAY_FORMATTER = new Intl.DateTimeFormat('vi-VN', { weekday: 'long' });
 
-const getStartOfTodayMs = (): number => {
+const getTodayUtcDay = (): number => {
   const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 };
 
-const formatDateGroupLabel = (dateStr: string, startOfToday: number): string => {
+const formatDateGroupLabel = (
+  dateStr: string,
+  formattedDate: string,
+  todayUtcDay: number,
+): string => {
   const date = new Date(dateStr);
-  if (Number.isNaN(date.getTime())) return 'Gần đây';
-  const startOfItem = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const diffDays = Math.floor((startOfToday - startOfItem) / 86_400_000);
+  if (Number.isNaN(date.getTime())) return 'Không xác định ngày';
 
-  if (diffDays <= 0) return 'Hôm nay';
-  if (diffDays === 1) return 'Hôm qua';
-  if (diffDays < 7) return '7 ngày qua';
-  return 'Trước đó';
+  const itemUtcDay = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const diffDays = Math.round((todayUtcDay - itemUtcDay) / 86_400_000);
+
+  if (diffDays <= 0) return `Hôm nay · ${formattedDate}`;
+  if (diffDays === 1) return `Hôm qua · ${formattedDate}`;
+  return `${VI_WEEKDAY_FORMATTER.format(date)} · ${formattedDate}`;
 };
 
 type CategorizedNotification = {
   item: NotificationItem;
   category: NotificationCategory;
+  searchText: string;
+  formattedDate: string;
+  displayTime: string;
+  relativeTime: string;
 };
 
 const getNotificationCategory = (
@@ -165,6 +173,7 @@ export const StudentNotificationsPage: React.FC = () => {
 
   const isMountedRef = useRef<boolean>(true);
   const lastRefreshAtRef = useRef<number>(0);
+  const fetchSeqRef = useRef<number>(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -180,22 +189,24 @@ export const StudentNotificationsPage: React.FC = () => {
         return Promise.resolve();
       }
       lastRefreshAtRef.current = now;
+      const reqId = ++fetchSeqRef.current;
+
       return notificationService
         .getNotifications(50)
         .then((res) => {
-          if (!isMountedRef.current) return;
+          if (!isMountedRef.current || reqId !== fetchSeqRef.current) return;
           setNotifications(res.notifications || []);
           setUnreadCount(res.unreadCount || 0);
         })
         .catch((err: unknown) => {
-          if (isInitialLoad && isMountedRef.current) {
+          if (isInitialLoad && isMountedRef.current && reqId === fetchSeqRef.current) {
             const message =
               err instanceof Error ? err.message : 'Không thể tải thông báo học tập';
             toast.error(message);
           }
         })
         .finally(() => {
-          if (isInitialLoad && isMountedRef.current) {
+          if (isInitialLoad && isMountedRef.current && reqId === fetchSeqRef.current) {
             setIsLoading(false);
           }
         });
@@ -229,26 +240,28 @@ export const StudentNotificationsPage: React.FC = () => {
     };
   }, [fetchNotifications]);
 
-  const handleSelectTab = (tab: TabType) => {
+  const handleSelectTab = useCallback((tab: TabType) => {
     setActiveTab(tab);
     setVisibleLimit(INITIAL_VISIBLE_COUNT);
-  };
+  }, []);
 
-  const handleSearchChange = (value: string) => {
+  const handleSearchChange = useCallback((value: string) => {
     setSearchQuery(value);
     setVisibleLimit(INITIAL_VISIBLE_COUNT);
-  };
+  }, []);
 
-  const handleResetFilters = () => {
+  const handleResetFilters = useCallback(() => {
     setSearchQuery('');
     setActiveTab('ALL');
     setVisibleLimit(INITIAL_VISIBLE_COUNT);
-  };
+  }, []);
 
   const unreadCountRef = useRef(unreadCount);
   useEffect(() => {
     unreadCountRef.current = unreadCount;
   }, [unreadCount]);
+
+  const isMarkingAllRef = useRef(false);
 
   const markSingleAsReadLocally = useCallback((item: NotificationItem) => {
     if (item.isRead) return;
@@ -266,11 +279,18 @@ export const StudentNotificationsPage: React.FC = () => {
     void notificationService.markAsRead(item.id).catch(() => {});
   }, []);
 
-  const handleMarkAllAsRead = async () => {
-    if (unreadCount === 0 || isMarkingAll) return;
+  const handleMarkAllAsRead = useCallback(async () => {
+    if (unreadCountRef.current === 0 || isMarkingAllRef.current) return;
+    isMarkingAllRef.current = true;
     try {
       setIsMarkingAll(true);
-      await notificationService.markAllAsRead();
+      const ok = await notificationService.markAllAsRead();
+      if (!isMountedRef.current) return;
+      if (!ok) {
+        toast.error('Không thể đánh dấu đã đọc. Vui lòng thử lại.');
+        return;
+      }
+      unreadCountRef.current = 0;
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);
       toast.success('Đã đánh dấu tất cả thông báo là đã đọc');
@@ -280,71 +300,99 @@ export const StudentNotificationsPage: React.FC = () => {
         }),
       );
     } catch {
-      toast.error('Không thể đánh dấu đã đọc. Vui lòng thử lại.');
+      if (isMountedRef.current) {
+        toast.error('Không thể đánh dấu đã đọc. Vui lòng thử lại.');
+      }
     } finally {
-      setIsMarkingAll(false);
+      isMarkingAllRef.current = false;
+      if (isMountedRef.current) {
+        setIsMarkingAll(false);
+      }
     }
-  };
+  }, []);
 
-  const handleNotificationClick = (item: NotificationItem) => {
-    markSingleAsReadLocally(item);
-    if (item.targetUrl) {
-      navigate(item.targetUrl);
-    }
-  };
-
-  const handleQuickMarkRead = (
-    e: React.MouseEvent<HTMLButtonElement>,
-    item: NotificationItem,
-  ) => {
-    e.stopPropagation();
-    markSingleAsReadLocally(item);
-  };
-
-  // Phân loại danh mục 1 lần cho mỗi lần danh sách notifications thay đổi
-  const categorizedNotifications = useMemo<CategorizedNotification[]>(
-    () =>
-      notifications.map((item) => ({
-        item,
-        category: getNotificationCategory(item),
-      })),
-    [notifications],
+  const handleNotificationClick = useCallback(
+    (item: NotificationItem) => {
+      markSingleAsReadLocally(item);
+      if (item.targetUrl) {
+        navigate(item.targetUrl);
+      }
+    },
+    [markSingleAsReadLocally, navigate],
   );
 
-  // Thống kê danh mục
-  const categoryStats = useMemo(() => {
+  const handleQuickMarkRead = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>, item: NotificationItem) => {
+      e.stopPropagation();
+      markSingleAsReadLocally(item);
+    },
+    [markSingleAsReadLocally],
+  );
+
+  // Phân loại danh mục, thống kê và chuẩn hóa chuỗi tìm kiếm + mốc thời gian cụ thể trong 1 lượt duyệt duy nhất
+  const { categorizedNotifications, categoryStats } = useMemo(() => {
     let exam = 0;
     let qa = 0;
     let evaluation = 0;
+    const list: CategorizedNotification[] = [];
 
-    for (const { category } of categorizedNotifications) {
+    for (const item of notifications) {
+      const category = getNotificationCategory(item);
       if (category === 'EXAM') exam++;
       else if (category === 'QA') qa++;
       else if (category === 'EVALUATION') evaluation++;
+
+      const parsed = new Date(item.createdAt);
+      const isValidDate = !Number.isNaN(parsed.getTime());
+      const { date, time } = isValidDate
+        ? formatDateParts(item.createdAt)
+        : { date: 'Không rõ ngày', time: '' };
+      const displayTime = time ? `${time} · ${date}` : date;
+
+      list.push({
+        item,
+        category,
+        searchText: `${item.title || ''}\n${item.content || ''}`.toLowerCase(),
+        formattedDate: date,
+        displayTime,
+        relativeTime: formatRelativeTime(item.createdAt),
+      });
     }
 
-    return { exam, qa, evaluation };
-  }, [categorizedNotifications]);
+    return {
+      categorizedNotifications: list,
+      categoryStats: { exam, qa, evaluation },
+    };
+  }, [notifications]);
+
+  const tabCounts = useMemo<Record<TabType, number>>(
+    () => ({
+      ALL: notifications.length,
+      UNREAD: unreadCount,
+      QA: categoryStats.qa,
+      EVALUATION: categoryStats.evaluation,
+      EXAM: categoryStats.exam,
+    }),
+    [notifications.length, unreadCount, categoryStats],
+  );
+
+  const trimmedSearch = searchQuery.trim();
 
   // Lọc theo Tab & Từ khóa tìm kiếm
   const filteredNotifications = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = trimmedSearch.toLowerCase();
 
-    return categorizedNotifications.filter(({ item, category }) => {
+    return categorizedNotifications.filter(({ item, category, searchText }) => {
       if (activeTab === 'UNREAD' && item.isRead) return false;
       if (activeTab === 'EXAM' && category !== 'EXAM') return false;
       if (activeTab === 'QA' && category !== 'QA') return false;
       if (activeTab === 'EVALUATION' && category !== 'EVALUATION') return false;
 
-      if (q) {
-        const title = (item.title || '').toLowerCase();
-        const content = (item.content || '').toLowerCase();
-        return title.includes(q) || content.includes(q);
-      }
+      if (q && !searchText.includes(q)) return false;
 
       return true;
     });
-  }, [categorizedNotifications, activeTab, searchQuery]);
+  }, [categorizedNotifications, activeTab, trimmedSearch]);
 
   const displayedNotifications = useMemo(
     () => filteredNotifications.slice(0, visibleLimit),
@@ -352,10 +400,10 @@ export const StudentNotificationsPage: React.FC = () => {
   );
 
   const groupedNotifications = useMemo(() => {
-    const startOfToday = getStartOfTodayMs();
+    const todayUtcDay = getTodayUtcDay();
     const groupsMap = new Map<string, CategorizedNotification[]>();
     for (const entry of displayedNotifications) {
-      const label = formatDateGroupLabel(entry.item.createdAt, startOfToday);
+      const label = formatDateGroupLabel(entry.item.createdAt, entry.formattedDate, todayUtcDay);
       const bucket = groupsMap.get(label);
       if (bucket) {
         bucket.push(entry);
@@ -369,22 +417,23 @@ export const StudentNotificationsPage: React.FC = () => {
     }));
   }, [displayedNotifications]);
 
+  const heroStats = useMemo(
+    () => [
+      { tone: 'blue', Icon: Bell, num: notifications.length, lbl: 'Tổng thông báo' },
+      { tone: 'amber', Icon: Sparkles, num: unreadCount, lbl: 'Cần xem ngay' },
+      { tone: 'purple', Icon: MessageSquare, num: categoryStats.qa, lbl: 'Hỏi đáp & Thảo luận' },
+      {
+        tone: 'emerald',
+        Icon: Award,
+        num: categoryStats.evaluation + categoryStats.exam,
+        lbl: 'Đánh giá & Kiểm tra',
+      },
+    ],
+    [notifications.length, unreadCount, categoryStats],
+  );
+
   const hasMore = filteredNotifications.length > displayedNotifications.length;
   const remainingCount = filteredNotifications.length - displayedNotifications.length;
-
-  const resolveActionLabel = (
-    item: NotificationItem,
-    category: NotificationCategory,
-  ): string => {
-    if (category === 'EXAM') return 'Vào làm bài kiểm tra';
-    if (category === 'QA') {
-      return (item.title || '').toLowerCase().includes('ghim')
-        ? 'Xem lời giải được ghim'
-        : 'Xem phản hồi thảo luận';
-    }
-    if (category === 'EVALUATION') return 'Xem nhận xét từ giảng viên';
-    return 'Xem chi tiết';
-  };
 
   return (
     <div className="tku-notif-page">
@@ -425,47 +474,17 @@ export const StudentNotificationsPage: React.FC = () => {
               </div>
 
               <div className="tku-courses-hub-stats-grid">
-                <div className="tku-hub-glass-card">
-                  <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--blue">
-                    <Bell size={20} />
+                {heroStats.map(({ tone, Icon, num, lbl }) => (
+                  <div key={lbl} className="tku-hub-glass-card">
+                    <div className={`tku-hub-glass-card__icon tku-hub-glass-card__icon--${tone}`}>
+                      <Icon size={20} />
+                    </div>
+                    <div className="tku-hub-glass-card__content">
+                      <span className="tku-hub-glass-card__num">{num}</span>
+                      <span className="tku-hub-glass-card__lbl">{lbl}</span>
+                    </div>
                   </div>
-                  <div className="tku-hub-glass-card__content">
-                    <span className="tku-hub-glass-card__num">{notifications.length}</span>
-                    <span className="tku-hub-glass-card__lbl">Tổng thông báo</span>
-                  </div>
-                </div>
-
-                <div className="tku-hub-glass-card">
-                  <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--amber">
-                    <Sparkles size={20} />
-                  </div>
-                  <div className="tku-hub-glass-card__content">
-                    <span className="tku-hub-glass-card__num">{unreadCount}</span>
-                    <span className="tku-hub-glass-card__lbl">Cần xem ngay</span>
-                  </div>
-                </div>
-
-                <div className="tku-hub-glass-card">
-                  <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--purple">
-                    <MessageSquare size={20} />
-                  </div>
-                  <div className="tku-hub-glass-card__content">
-                    <span className="tku-hub-glass-card__num">{categoryStats.qa}</span>
-                    <span className="tku-hub-glass-card__lbl">Hỏi đáp & Thảo luận</span>
-                  </div>
-                </div>
-
-                <div className="tku-hub-glass-card">
-                  <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--emerald">
-                    <Award size={20} />
-                  </div>
-                  <div className="tku-hub-glass-card__content">
-                    <span className="tku-hub-glass-card__num">
-                      {categoryStats.evaluation + categoryStats.exam}
-                    </span>
-                    <span className="tku-hub-glass-card__lbl">Đánh giá & Kiểm tra</span>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
           </div>
@@ -476,7 +495,7 @@ export const StudentNotificationsPage: React.FC = () => {
             ================================================================ */}
         <div className="tku-container tku-notif-container">
           {/* Unified Toolbar Card */}
-          <div className="tku-courses-hub__toolbar tku-notif-toolbar-card">
+          <div className="tku-notif-toolbar-card">
             <div className="tku-notif-toolbar-top">
               {/* Ô tìm kiếm */}
               <div className="tku-courses-search-wrap">
@@ -501,9 +520,9 @@ export const StudentNotificationsPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Trạng thái & nút Đánh dấu tất cả đã đọc */}
-              <div className="tku-notif-toolbar-actions">
-                {unreadCount > 0 ? (
+              {/* Nút Đánh dấu tất cả đã đọc khi còn thông báo chưa xem */}
+              {unreadCount > 0 && (
+                <div className="tku-notif-toolbar-actions">
                   <button
                     type="button"
                     onClick={handleMarkAllAsRead}
@@ -512,19 +531,14 @@ export const StudentNotificationsPage: React.FC = () => {
                     title="Đánh dấu tất cả thông báo là đã đọc"
                   >
                     {isMarkingAll ? (
-                      <Loader2 size={15} className="tku-notif-spinner" />
+                      <Loader2 size={15} className="tku-spin" />
                     ) : (
                       <CheckCheck size={15} />
                     )}
                     <span>Đánh dấu tất cả đã đọc ({unreadCount})</span>
                   </button>
-                ) : notifications.length > 0 ? (
-                  <span className="tku-notif-all-read-pill">
-                    <CheckCircle2 size={14} />
-                    <span>Đã xem tất cả thông báo</span>
-                  </span>
-                ) : null}
-              </div>
+                </div>
+              )}
             </div>
 
             {/* Hàng chip lọc đồng bộ QAPage */}
@@ -536,16 +550,7 @@ export const StudentNotificationsPage: React.FC = () => {
               >
                 {FILTER_TAB_CONFIG.map(({ key, label, Icon }) => {
                   const isActive = activeTab === key;
-                  const count =
-                    key === 'ALL'
-                      ? notifications.length
-                      : key === 'UNREAD'
-                      ? unreadCount
-                      : key === 'QA'
-                      ? categoryStats.qa
-                      : key === 'EVALUATION'
-                      ? categoryStats.evaluation
-                      : categoryStats.exam;
+                  const count = tabCounts[key];
                   const unreadHighlight = key === 'UNREAD' && unreadCount > 0 && !isActive;
 
                   return (
@@ -570,17 +575,13 @@ export const StudentNotificationsPage: React.FC = () => {
                   );
                 })}
               </div>
-
-              <span className="tku-notif-summary-count">
-                {filteredNotifications.length} thông báo phù hợp
-              </span>
             </div>
           </div>
 
           {/* Danh sách thông báo */}
           {isLoading ? (
             <div className="tku-notif-loading-box">
-              <Loader2 size={32} className="tku-notif-spinner" />
+              <Loader2 size={32} className="tku-spin" />
               <span>Đang tải thông báo học tập...</span>
             </div>
           ) : filteredNotifications.length === 0 ? (
@@ -589,20 +590,20 @@ export const StudentNotificationsPage: React.FC = () => {
                 <BellOff size={32} />
               </div>
               <h3 className="tku-notif-empty-title">
-                {searchQuery.trim()
+                {trimmedSearch
                   ? 'Không tìm thấy thông báo phù hợp'
                   : activeTab === 'UNREAD'
                   ? 'Bạn đã đọc hết tất cả thông báo!'
                   : 'Chưa có thông báo nào trong mục này.'}
               </h3>
               <p className="tku-notif-empty-desc">
-                {searchQuery.trim()
-                  ? `Không có thông báo nào khớp với từ khóa "${searchQuery.trim()}".`
+                {trimmedSearch
+                  ? `Không có thông báo nào khớp với từ khóa "${trimmedSearch}".`
                   : activeTab === 'UNREAD'
                   ? 'Tuyệt vời! Hiện không còn thông báo học tập nào chưa được xử lý.'
                   : 'Mọi thông báo về bài kiểm tra mới, đánh giá giảng viên và phản hồi thảo luận sẽ hiển thị tại đây.'}
               </p>
-              {(searchQuery.trim() || activeTab !== 'ALL') && (
+              {(trimmedSearch || activeTab !== 'ALL') && (
                 <button
                   type="button"
                   className="tku-notif-empty-reset-btn"
@@ -623,7 +624,7 @@ export const StudentNotificationsPage: React.FC = () => {
                     </div>
 
                     <div className="tku-notif-list">
-                      {group.items.map(({ item, category }) => {
+                      {group.items.map(({ item, category, displayTime, relativeTime }) => {
                         const categoryMeta = CATEGORY_META[category];
                         const CategoryIcon = categoryMeta.Icon;
 
@@ -651,9 +652,9 @@ export const StudentNotificationsPage: React.FC = () => {
                                   <span className={`tku-notif-cat-badge ${categoryMeta.badgeClass}`}>
                                     {categoryMeta.label}
                                   </span>
-                                  <span className="tku-notif-time-inline">
+                                  <span className="tku-notif-time-inline" title={relativeTime}>
                                     <Clock size={12} />
-                                    <span>{formatRelativeTime(item.createdAt)}</span>
+                                    <span>{displayTime}</span>
                                   </span>
                                   {item.isRead && (
                                     <span className="tku-notif-read-indicator">
@@ -690,7 +691,7 @@ export const StudentNotificationsPage: React.FC = () => {
                                     handleNotificationClick(item);
                                   }}
                                 >
-                                  <span>{resolveActionLabel(item, category)}</span>
+                                  <span>Xem chi tiết</span>
                                   <ArrowRight size={14} className="tku-notif-card__arrow" />
                                 </button>
                               )}

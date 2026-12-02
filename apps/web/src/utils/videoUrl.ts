@@ -20,13 +20,37 @@ export function getYouTubeVideoId(url?: string | null): string | null {
   return match?.[1] ?? null;
 }
 
+export interface YouTubeEmbedOptions {
+  autoplay?: boolean;
+  startSeconds?: number;
+}
+
 /**
- * Returns the privacy-enhanced embeddable YouTube URL for a video URL, or null if invalid.
+ * Returns the standard embeddable YouTube URL for a video URL, or null if invalid.
+ * Uses www.youtube.com (instead of youtube-nocookie.com) so signed-in YouTube sessions work when cookies are permitted.
  */
-export function getYouTubeEmbedUrl(url?: string | null): string | null {
+export function getYouTubeEmbedUrl(
+  url?: string | null,
+  options?: YouTubeEmbedOptions,
+): string | null {
   const videoId = getYouTubeVideoId(url);
   if (!videoId) return null;
-  return `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`;
+
+  const params = new URLSearchParams({
+    rel: '0',
+    modestbranding: '1',
+    iv_load_policy: '3',
+    playsinline: '1',
+  });
+
+  if (options?.autoplay) {
+    params.set('autoplay', '1');
+  }
+  if (typeof options?.startSeconds === 'number' && options.startSeconds >= 3) {
+    params.set('start', String(Math.floor(options.startSeconds)));
+  }
+
+  return `https://www.youtube.com/embed/${videoId}?${params.toString()}`;
 }
 
 /**

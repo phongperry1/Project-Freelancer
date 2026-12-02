@@ -4,66 +4,86 @@
    Dữ liệu thực tế từ hệ thống, giao diện học thuật tinh chuẩn
    ========================================================================== */
 
-/* Active Roadmap Category Header Row */
-.tku-roadmap-stat-pills-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-  background: var(--tku-hub-surface, #ffffff);
-  border: 1px solid var(--tku-hub-border, #e2e8f0);
-  border-radius: 14px;
-  padding: 16px 20px;
-  margin: 20px 0 0;
-  box-shadow: var(--tku-hub-shadow-xs, 0 1px 3px rgba(15, 23, 42, 0.04));
-}
-
-@media (max-width: 900px) {
-  .tku-roadmap-stat-pills-row {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 500px) {
-  .tku-roadmap-stat-pills-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-.tku-roadmap-stat-pill {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.tku-roadmap-stat-pill svg {
-  color: var(--tku-hub-primary, #2563eb);
-  flex-shrink: 0;
-}
-
-.tku-roadmap-stat-pill__label {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--tku-hub-text-muted, #64748b);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-
-.tku-roadmap-stat-pill__value {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--tku-hub-text-title, #0f172a);
-}
-
-
 /* --------------------------------------------------------------------------
    ROADMAP STAGES LIST (CÁC CHẶNG LỘ TRÌNH KHÓA HỌC THẬT)
    -------------------------------------------------------------------------- */
+.tku-roadmap-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  margin-bottom: 24px;
+  color: #991b1b;
+  font-size: 14px;
+}
+
+.tku-roadmap-error-banner__msg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tku-roadmap-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid #f87171;
+  background: #ffffff;
+  color: #b91c1c;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.tku-roadmap-retry-btn:hover {
+  background: #fef2f2;
+  border-color: #ef4444;
+}
+
 .tku-roadmap-milestones-container {
   margin-bottom: 44px;
 }
 
 .tku-roadmap-section-header {
   margin-bottom: 28px;
+}
+
+.tku-roadmap-section-header__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tku-hub-primary, #2563eb);
+  background: var(--tku-hub-primary-soft, #eff6ff);
+  border: 1px solid var(--tku-hub-primary-border, #bfdbfe);
+  padding: 4px 12px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+
+.tku-roadmap-section-header__title {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--tku-hub-text-title, #0f172a);
+  margin: 4px 0 6px;
+}
+
+.tku-roadmap-section-header__subtitle {
+  font-size: 14.5px;
+  color: var(--tku-hub-text-muted, #64748b);
+  margin: 0;
 }
 
 .tku-roadmap-stepper-list {
@@ -107,6 +127,43 @@
 .tku-roadmap-stage-block.is-enrolled:hover {
   border-color: #6ee7b7;
   box-shadow: 0 12px 26px -6px rgba(16, 185, 129, 0.14);
+}
+
+/* Loading Skeleton Overrides (sau .tku-roadmap-stage-block:hover để tránh hiệu ứng hover giả) */
+.tku-roadmap-stage-skeleton {
+  opacity: 0.6;
+  cursor: default;
+  pointer-events: none;
+}
+
+.tku-roadmap-stage-skeleton:hover {
+  transform: none;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+  border-color: #e2e8f0;
+}
+
+.tku-roadmap-skeleton-line {
+  border-radius: 4px;
+}
+
+.tku-roadmap-skeleton-line--xs {
+  width: 120px;
+  height: 14px;
+  background: #e2e8f0;
+  margin-bottom: 12px;
+}
+
+.tku-roadmap-skeleton-line--md {
+  width: 40%;
+  height: 22px;
+  background: #e2e8f0;
+  margin-bottom: 10px;
+}
+
+.tku-roadmap-skeleton-line--lg {
+  width: 80%;
+  height: 14px;
+  background: #f1f5f9;
 }
 
 /* Step Header */
@@ -157,37 +214,37 @@
 
 /* Lớp 10: Xanh dương dịu */
 .tku-roadmap-stage-grade-badge.tku-academic-badge--10 {
-  background: #eff6ff !important;
-  border-color: #bfdbfe !important;
-  color: #1d4ed8 !important;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
 }
 
 /* Lớp 11: Xanh ngọc dịu */
 .tku-roadmap-stage-grade-badge.tku-academic-badge--11 {
-  background: #ecfdf5 !important;
-  border-color: #a7f3d0 !important;
-  color: #047857 !important;
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
 }
 
 /* Lớp 12: Tím dịu */
 .tku-roadmap-stage-grade-badge.tku-academic-badge--12 {
-  background: #faf5ff !important;
-  border-color: #e9d5ff !important;
-  color: #7e22ce !important;
+  background: #faf5ff;
+  border-color: #e9d5ff;
+  color: #7e22ce;
 }
 
 /* Luyện thi THPT & ĐGNL: Cam dịu */
 .tku-roadmap-stage-grade-badge.tku-academic-badge--exam {
-  background: #fff7ed !important;
-  border-color: #fed7aa !important;
-  color: #c2410c !important;
+  background: #fff7ed;
+  border-color: #fed7aa;
+  color: #c2410c;
 }
 
 /* Chuyên đề Hóa học: Xám xanh thanh lịch */
 .tku-roadmap-stage-grade-badge.tku-academic-badge--other {
-  background: #f1f5f9 !important;
-  border-color: #cbd5e1 !important;
-  color: #334155 !important;
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #334155;
 }
 
 .tku-roadmap-stage-enrolled-badge {
@@ -269,7 +326,6 @@
   align-items: flex-start;
   gap: 20px;
   width: 100%;
-  margin-bottom: 16px;
 }
 
 .tku-roadmap-stage-thumb {
@@ -322,7 +378,6 @@
   color: #0f172a;
   line-height: 1.35;
   margin: 0 0 6px;
-  cursor: pointer;
   transition: color 0.15s ease;
 }
 
@@ -336,6 +391,7 @@
   color: #64748b;
   margin: 0 0 12px;
   display: -webkit-box;
+  line-clamp: 2;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
@@ -361,18 +417,6 @@
   border-radius: 999px;
 }
 
-@media (max-width: 760px) {
-  .tku-roadmap-stage-main {
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .tku-roadmap-stage-thumb {
-    width: 100%;
-    max-width: 320px;
-  }
-}
-
 .tku-roadmap-stage-meta-item--chapters svg {
   color: #2563eb;
 }
@@ -385,116 +429,16 @@
   color: #059669;
 }
 
-/* Real Chapters List */
-.tku-roadmap-chapters-wrap {
-  margin-top: 2px;
-}
+@media (max-width: 760px) {
+  .tku-roadmap-stage-main {
+    flex-direction: column;
+    gap: 14px;
+  }
 
-.tku-roadmap-chapters-label {
-  font-size: 11.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #64748b;
-  margin-bottom: 10px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tku-roadmap-chapters-label svg {
-  color: #2563eb;
-}
-
-.tku-roadmap-chapters-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px;
-}
-
-.tku-roadmap-chapter-card {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 9px 13px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  transition: all 0.18s ease;
-}
-
-.tku-roadmap-chapter-card:hover {
-  background: #ffffff;
-  border-color: #cbd5e1;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-}
-
-.tku-roadmap-chapter-left {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-
-.tku-roadmap-chapter-num {
-  font-size: 11px;
-  font-weight: 800;
-  color: #2563eb;
-  background: #eff6ff;
-  border: 1px solid #dbeafe;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.tku-roadmap-chapter-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: #1e293b;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tku-roadmap-chapter-count {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #64748b;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  padding: 2px 8px;
-  border-radius: 999px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.tku-roadmap-chapter-count.has-lessons {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
-  font-weight: 700;
-}
-
-.tku-roadmap-chapters-empty {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: #64748b;
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
-  padding: 10px 14px;
-  border-radius: 8px;
-}
-
-.tku-roadmap-chapters-empty svg {
-  color: #94a3b8;
-  flex-shrink: 0;
+  .tku-roadmap-stage-thumb {
+    width: 100%;
+    max-width: 320px;
+  }
 }
 
 /* Enrolled Stage Progress Bar with Meta Info */
@@ -522,14 +466,9 @@
   color: #64748b;
 }
 
-.tku-roadmap-stage-progress-label svg {
-  color: #64748b;
-}
-
 .tku-roadmap-stage-progress-val {
   font-weight: 700;
   color: #64748b;
-  font-size: 12px;
 }
 
 .tku-roadmap-stage-progress-bar-wrap.is-active .tku-roadmap-stage-progress-label svg,
@@ -576,9 +515,6 @@
   .tku-roadmap-stage-link-hint {
     width: 100%;
     justify-content: center;
-  }
-  .tku-roadmap-chapters-grid {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -767,9 +703,14 @@
   border: 1px solid transparent;
   border-radius: 11px;
   cursor: pointer;
+  outline: none;
   white-space: nowrap;
   transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   user-select: none;
+}
+
+.tku-roadmap-tab-btn:focus-visible {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
 }
 
 .tku-roadmap-tab-btn:hover {

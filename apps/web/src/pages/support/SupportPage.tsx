@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -234,11 +234,38 @@ const CATEGORY_TABS: Array<{
   })),
 ];
 
-const TOPIC_ICON_BY_KEY: Record<SpecificCategory, React.ComponentType<{ size?: number }>> =
-  Object.fromEntries(TOPIC_HUBS.map((topic) => [topic.key, topic.Icon])) as Record<
-    SpecificCategory,
-    React.ComponentType<{ size?: number }>
-  >;
+const FAQ_ITEMS_WITH_SEARCH = FAQ_DATA.map((item) => ({
+  item,
+  searchText: [
+    item.question,
+    item.tag,
+    item.categoryLabel,
+    ...item.answerParagraphs,
+    ...(item.bulletPoints || []),
+    item.note || '',
+  ]
+    .join('\n')
+    .toLowerCase(),
+}));
+
+const TOPIC_ICON_BY_KEY: Record<SpecificCategory, React.ComponentType<{ size?: number }>> = {
+  activation: KeyRound,
+  learning: PlayCircle,
+  exam: FileText,
+  account: UserCheck,
+};
+
+const HERO_STATS: Array<{
+  tone: 'blue' | 'emerald' | 'amber' | 'purple';
+  num: string;
+  lbl: string;
+  Icon: React.ComponentType<{ size?: number }>;
+}> = [
+  { tone: 'blue', num: '< 15 phút', lbl: 'Phản hồi trung bình', Icon: Clock },
+  { tone: 'emerald', num: '100%', lbl: 'Tỷ lệ giải đáp yêu cầu', Icon: CheckCircle2 },
+  { tone: 'amber', num: `${FAQ_DATA.length}`, lbl: 'Chủ đề hướng dẫn', Icon: HelpCircle },
+  { tone: 'purple', num: '08:00 - 22:00', lbl: 'Hỗ trợ trực tuyến', Icon: Headphones },
+];
 
 const TAB_COUNTS: Record<SupportCategory, number> = FAQ_DATA.reduce(
   (counts, item) => {
@@ -254,76 +281,129 @@ const TAB_COUNTS: Record<SupportCategory, number> = FAQ_DATA.reduce(
   } as Record<SupportCategory, number>,
 );
 
+interface SupportFaqCardProps {
+  faq: FAQItem;
+  isOpen: boolean;
+  onToggle: (id: string) => void;
+}
+
+const SupportFaqCard: React.FC<SupportFaqCardProps> = React.memo(({ faq, isOpen, onToggle }) => {
+  const answerId = `faq-answer-${faq.id}`;
+  const FaqIcon = TOPIC_ICON_BY_KEY[faq.category];
+
+  return (
+    <div className={`tku-support-faq-card ${isOpen ? 'is-open' : ''}`}>
+      <button
+        type="button"
+        onClick={() => onToggle(faq.id)}
+        className="tku-support-faq-question-btn"
+        aria-expanded={isOpen}
+        aria-controls={answerId}
+      >
+        <div className="tku-support-faq-q-left">
+          <span className={`tku-support-faq-q-icon is-cat-${faq.category}`} aria-hidden="true">
+            <FaqIcon size={18} />
+          </span>
+
+          <div className="tku-support-faq-q-content">
+            <div className="tku-support-faq-meta-row">
+              <span className={`tku-support-faq-badge is-cat-${faq.category}`}>
+                {faq.categoryLabel}
+              </span>
+              <span className="tku-support-faq-tag">{faq.tag}</span>
+            </div>
+            <h3 className="tku-support-faq-question-text">{faq.question}</h3>
+          </div>
+        </div>
+
+        <div className="tku-support-faq-toggle-icon" aria-hidden="true">
+          <ChevronDown size={18} />
+        </div>
+      </button>
+
+      {isOpen && (
+        <div id={answerId} className="tku-support-faq-answer">
+          {faq.answerParagraphs.map((para, pIdx) => (
+            <p key={pIdx}>{para}</p>
+          ))}
+
+          {faq.bulletPoints && faq.bulletPoints.length > 0 && (
+            <ul className="tku-support-faq-bullets">
+              {faq.bulletPoints.map((b, bIdx) => (
+                <li key={bIdx}>{b}</li>
+              ))}
+            </ul>
+          )}
+
+          {faq.note && (
+            <div className="tku-support-faq-note">
+              <AlertCircle size={16} className="tku-support-faq-note__icon" />
+              <span>{faq.note}</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+});
+SupportFaqCard.displayName = 'SupportFaqCard';
+
 export const SupportPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<SupportCategory>('all');
-  const [openFaqIds, setOpenFaqIds] = useState<string[]>(['faq-1']);
+  const [openFaqIds, setOpenFaqIds] = useState<Set<string>>(() => new Set());
 
   const filteredFaqs = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return FAQ_DATA.filter((item) => {
-      if (selectedCategory !== 'all' && item.category !== selectedCategory) {
-        return false;
-      }
-      if (query) {
-        const inQuestion = item.question.toLowerCase().includes(query);
-        const inTag = item.tag.toLowerCase().includes(query);
-        const inCategory = item.categoryLabel.toLowerCase().includes(query);
-        const inAnswer = item.answerParagraphs.some((p) =>
-          p.toLowerCase().includes(query),
-        );
-        const inBullets = item.bulletPoints?.some((b) =>
-          b.toLowerCase().includes(query),
-        );
-        const inNote = item.note ? item.note.toLowerCase().includes(query) : false;
-        return inQuestion || inTag || inCategory || inAnswer || inBullets || inNote;
-      }
-      return true;
-    });
+    const results: FAQItem[] = [];
+
+    for (const entry of FAQ_ITEMS_WITH_SEARCH) {
+      if (selectedCategory !== 'all' && entry.item.category !== selectedCategory) continue;
+      if (query && !entry.searchText.includes(query)) continue;
+      results.push(entry.item);
+    }
+
+    return results;
   }, [selectedCategory, searchQuery]);
 
-  const openFaqSet = useMemo(() => new Set(openFaqIds), [openFaqIds]);
+  const handleToggleFaq = useCallback((id: string) => {
+    setOpenFaqIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
 
-  const allFilteredExpanded = useMemo(
-    () =>
-      filteredFaqs.length > 0 &&
-      filteredFaqs.every((item) => openFaqSet.has(item.id)),
-    [filteredFaqs, openFaqSet],
+  const handleSelectCategory = useCallback((cat: SupportCategory) => {
+    setSelectedCategory(cat);
+    setOpenFaqIds((prev) => (prev.size === 0 ? prev : new Set()));
+  }, []);
+
+  const handleTabClick = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      const cat = e.currentTarget.dataset.category as SupportCategory | undefined;
+      if (cat) handleSelectCategory(cat);
+    },
+    [handleSelectCategory],
   );
 
-  const handleToggleFaq = (id: string) => {
-    setOpenFaqIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  };
-
-  const handleToggleAllFiltered = () => {
-    const filteredIds = filteredFaqs.map((item) => item.id);
-    if (allFilteredExpanded) {
-      const filteredSet = new Set(filteredIds);
-      setOpenFaqIds((prev) => prev.filter((id) => !filteredSet.has(id)));
-    } else {
-      setOpenFaqIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
-    }
-  };
-
-  const handleSelectCategory = (cat: SupportCategory) => {
-    setSelectedCategory(cat);
-    const firstMatch = FAQ_DATA.find((item) => cat === 'all' || item.category === cat);
-    if (firstMatch) {
-      setOpenFaqIds((prev) =>
-        prev.includes(firstMatch.id) ? prev : [...prev, firstMatch.id],
-      );
-    }
-  };
-
-  const handleCategoryCardClick = (cat: SpecificCategory) => {
-    handleSelectCategory(selectedCategory === cat ? 'all' : cat);
+  const handleTopicCardClick = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
+    const cat = e.currentTarget.dataset.category as SpecificCategory | undefined;
+    if (!cat) return;
+    setSelectedCategory((prev) => (prev === cat ? 'all' : cat));
+    setOpenFaqIds((prev) => (prev.size === 0 ? prev : new Set()));
     const el = document.getElementById('support-faq-section');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  };
+  }, []);
+
+  const handleResetFilters = useCallback(() => {
+    setSearchQuery('');
+    setSelectedCategory('all');
+    setOpenFaqIds((prev) => (prev.size === 0 ? prev : new Set()));
+  }, []);
 
   return (
     <div className="tku-courses-page-wrapper">
@@ -364,45 +444,17 @@ export const SupportPage: React.FC = () => {
               </div>
 
               <div className="tku-courses-hub-stats-grid">
-                <div className="tku-hub-glass-card">
-                  <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--blue">
-                    <Clock size={20} />
+                {HERO_STATS.map(({ tone, num, lbl, Icon }) => (
+                  <div key={lbl} className="tku-hub-glass-card">
+                    <div className={`tku-hub-glass-card__icon tku-hub-glass-card__icon--${tone}`}>
+                      <Icon size={20} />
+                    </div>
+                    <div className="tku-hub-glass-card__content">
+                      <span className="tku-hub-glass-card__num">{num}</span>
+                      <span className="tku-hub-glass-card__lbl">{lbl}</span>
+                    </div>
                   </div>
-                  <div className="tku-hub-glass-card__content">
-                    <span className="tku-hub-glass-card__num">&lt; 15 phút</span>
-                    <span className="tku-hub-glass-card__lbl">Phản hồi trung bình</span>
-                  </div>
-                </div>
-
-                <div className="tku-hub-glass-card">
-                  <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--emerald">
-                    <CheckCircle2 size={20} />
-                  </div>
-                  <div className="tku-hub-glass-card__content">
-                    <span className="tku-hub-glass-card__num">100%</span>
-                    <span className="tku-hub-glass-card__lbl">Tỷ lệ giải đáp yêu cầu</span>
-                  </div>
-                </div>
-
-                <div className="tku-hub-glass-card">
-                  <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--amber">
-                    <HelpCircle size={20} />
-                  </div>
-                  <div className="tku-hub-glass-card__content">
-                    <span className="tku-hub-glass-card__num">{FAQ_DATA.length}</span>
-                    <span className="tku-hub-glass-card__lbl">Chủ đề hướng dẫn</span>
-                  </div>
-                </div>
-
-                <div className="tku-hub-glass-card">
-                  <div className="tku-hub-glass-card__icon tku-hub-glass-card__icon--purple">
-                    <Headphones size={20} />
-                  </div>
-                  <div className="tku-hub-glass-card__content">
-                    <span className="tku-hub-glass-card__num">08:00 - 22:00</span>
-                    <span className="tku-hub-glass-card__lbl">Hỗ trợ trực tuyến</span>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
           </div>
@@ -419,7 +471,8 @@ export const SupportPage: React.FC = () => {
                 <button
                   key={topic.key}
                   type="button"
-                  onClick={() => handleCategoryCardClick(topic.key)}
+                  data-category={topic.key}
+                  onClick={handleTopicCardClick}
                   className={`tku-support-topic-card is-tone-${topic.tone} ${
                     isSelected ? 'is-active' : ''
                   }`}
@@ -464,26 +517,10 @@ export const SupportPage: React.FC = () => {
                   Tìm nhanh hướng dẫn cho các thao tác kích hoạt khóa học, xem bài giảng và làm bài kiểm tra trên TKU.
                 </p>
               </div>
-
-              {filteredFaqs.length > 1 && (
-                <button
-                  type="button"
-                  onClick={handleToggleAllFiltered}
-                  className="tku-support-expand-all-btn"
-                >
-                  <span>{allFilteredExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}</span>
-                  <ChevronDown
-                    size={15}
-                    className={`tku-support-expand-icon ${
-                      allFilteredExpanded ? 'is-rotated' : ''
-                    }`}
-                  />
-                </button>
-              )}
             </div>
 
             {/* Unified White Toolbar Card (đồng bộ chuẩn TKU Hub) */}
-            <div className="tku-courses-hub__toolbar tku-support-toolbar-card">
+            <div className="tku-support-toolbar-card">
               <div className="tku-support-toolbar-top">
                 <div className="tku-courses-search-wrap">
                   <Search size={18} className="tku-courses-search-icon" aria-hidden="true" />
@@ -522,8 +559,9 @@ export const SupportPage: React.FC = () => {
                       key={tab.key}
                       type="button"
                       role="tab"
+                      data-category={tab.key}
                       aria-selected={isActive}
-                      onClick={() => handleSelectCategory(tab.key)}
+                      onClick={handleTabClick}
                       className={`tku-support-tab-btn ${isActive ? 'is-active' : ''}`}
                     >
                       <tab.Icon size={14} />
@@ -538,73 +576,14 @@ export const SupportPage: React.FC = () => {
             {/* FAQ Accordion List */}
             {filteredFaqs.length > 0 ? (
               <div className="tku-support-faq-list">
-                {filteredFaqs.map((faq) => {
-                  const isOpen = openFaqSet.has(faq.id);
-                  const answerId = `faq-answer-${faq.id}`;
-
-                  const FaqIcon = TOPIC_ICON_BY_KEY[faq.category];
-
-                  return (
-                    <div
-                      key={faq.id}
-                      className={`tku-support-faq-card ${isOpen ? 'is-open' : ''}`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleToggleFaq(faq.id)}
-                        className="tku-support-faq-question-btn"
-                        aria-expanded={isOpen}
-                        aria-controls={answerId}
-                      >
-                        <div className="tku-support-faq-q-left">
-                          <span
-                            className={`tku-support-faq-q-icon is-cat-${faq.category}`}
-                            aria-hidden="true"
-                          >
-                            <FaqIcon size={18} />
-                          </span>
-
-                          <div className="tku-support-faq-q-content">
-                            <div className="tku-support-faq-meta-row">
-                              <span className={`tku-support-faq-badge is-cat-${faq.category}`}>
-                                {faq.categoryLabel}
-                              </span>
-                              <span className="tku-support-faq-tag">{faq.tag}</span>
-                            </div>
-                            <h3 className="tku-support-faq-question-text">{faq.question}</h3>
-                          </div>
-                        </div>
-
-                        <div className="tku-support-faq-toggle-icon" aria-hidden="true">
-                          <ChevronDown size={18} />
-                        </div>
-                      </button>
-
-                      {isOpen && (
-                        <div id={answerId} className="tku-support-faq-answer">
-                          {faq.answerParagraphs.map((para, pIdx) => (
-                            <p key={pIdx}>{para}</p>
-                          ))}
-
-                          {faq.bulletPoints && faq.bulletPoints.length > 0 && (
-                            <ul className="tku-support-faq-bullets">
-                              {faq.bulletPoints.map((b, bIdx) => (
-                                <li key={bIdx}>{b}</li>
-                              ))}
-                            </ul>
-                          )}
-
-                          {faq.note && (
-                            <div className="tku-support-faq-note">
-                              <AlertCircle size={16} className="tku-support-faq-note__icon" />
-                              <span>{faq.note}</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                {filteredFaqs.map((faq) => (
+                  <SupportFaqCard
+                    key={faq.id}
+                    faq={faq}
+                    isOpen={openFaqIds.has(faq.id)}
+                    onToggle={handleToggleFaq}
+                  />
+                ))}
               </div>
             ) : (
               <div className="tku-qa-empty-state">
@@ -617,10 +596,7 @@ export const SupportPage: React.FC = () => {
                 </p>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSelectedCategory('all');
-                  }}
+                  onClick={handleResetFilters}
                   className="tku-qa-ask-btn tku-support-empty-reset-btn"
                 >
                   <span>Xem tất cả câu hỏi</span>

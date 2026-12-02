@@ -35,6 +35,7 @@ import {
   type StudentSubmissionDetail,
 } from '../../services/lecturer.service';
 import { downloadCsvFile } from '../../utils/csvExport';
+import { getSafeExternalUrl } from '../../utils/urlSafety';
 import { useStudentMonitoringContext } from './LecturerStudentMonitoringLayout';
 import './lecturerResults.css';
 
@@ -1703,24 +1704,28 @@ export const LecturerResultsPage: React.FC = () => {
                                 ? 'Học sinh nộp bài làm tự luận bằng ảnh chụp bên dưới.'
                                 : 'Học sinh bỏ trống, chưa nhập câu trả lời tự luận.'}
                           </div>
-                          {ans.answerImageUrl && (
-                            <div className="tku-review-essay-image-wrap">
-                              <img
-                                src={ans.answerImageUrl}
-                                alt={`Bài làm tự luận câu ${ans.questionNumber}`}
-                                className="tku-review-essay-image"
-                              />
-                              <a
-                                href={ans.answerImageUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="tku-review-essay-image-link"
-                              >
-                                <ExternalLink size={13} />
-                                <span>Xem ảnh bài làm kích thước đầy đủ</span>
-                              </a>
-                            </div>
-                          )}
+                          {(() => {
+                            const safeAnswerImg = getSafeExternalUrl(ans.answerImageUrl, { allowRelative: true });
+                            if (!safeAnswerImg) return null;
+                            return (
+                              <div className="tku-review-essay-image-wrap">
+                                <img
+                                  src={safeAnswerImg}
+                                  alt={`Bài làm tự luận câu ${ans.questionNumber}`}
+                                  className="tku-review-essay-image"
+                                />
+                                <a
+                                  href={safeAnswerImg}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="tku-review-essay-image-link"
+                                >
+                                  <ExternalLink size={13} />
+                                  <span>Xem ảnh bài làm kích thước đầy đủ</span>
+                                </a>
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         {ans.correctOptionContent && (

@@ -38,10 +38,15 @@
   text-align: left;
   font-family: inherit;
   cursor: pointer;
+  outline: none;
   transition: var(--tku-hub-transition, all 0.22s ease);
   position: relative;
   overflow: hidden;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.tku-support-topic-card:focus-visible {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.24);
 }
 
 .tku-support-topic-card.is-tone-blue {
@@ -62,7 +67,9 @@
 
 .tku-support-topic-card:hover {
   transform: translateY(-3px);
-  border-color: #93c5fd;
+  border-right-color: #93c5fd;
+  border-bottom-color: #93c5fd;
+  border-left-color: #93c5fd;
   box-shadow: 0 12px 24px -6px rgba(37, 99, 235, 0.12);
 }
 
@@ -86,6 +93,9 @@
   width: 44px;
   height: 44px;
   border-radius: 12px;
+  background: var(--cat-bg, #eff6ff);
+  color: var(--cat-fg, #2563eb);
+  border: 1px solid var(--cat-border, #bfdbfe);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -97,28 +107,41 @@
   transform: scale(1.06);
 }
 
-.tku-support-topic-card__icon-box--blue {
-  background: #eff6ff;
-  color: #2563eb;
-  border: 1px solid #bfdbfe;
+/* Category Tone Custom Properties (Tránh lặp 12 block màu giữa Topic Cards, Icons & Badges) */
+.tku-support-topic-card.is-tone-blue,
+.tku-support-topic-card__icon-box--blue,
+.is-cat-activation {
+  --cat-bg: #eff6ff;
+  --cat-border: #bfdbfe;
+  --cat-fg: #2563eb;
+  --cat-badge-fg: #1d4ed8;
 }
 
-.tku-support-topic-card__icon-box--emerald {
-  background: #ecfdf5;
-  color: #059669;
-  border: 1px solid #a7f3d0;
+.tku-support-topic-card.is-tone-emerald,
+.tku-support-topic-card__icon-box--emerald,
+.is-cat-learning {
+  --cat-bg: #ecfdf5;
+  --cat-border: #a7f3d0;
+  --cat-fg: #059669;
+  --cat-badge-fg: #047857;
 }
 
-.tku-support-topic-card__icon-box--amber {
-  background: #fffbeb;
-  color: #d97706;
-  border: 1px solid #fde68a;
+.tku-support-topic-card.is-tone-amber,
+.tku-support-topic-card__icon-box--amber,
+.is-cat-exam {
+  --cat-bg: #fffbeb;
+  --cat-border: #fde68a;
+  --cat-fg: #d97706;
+  --cat-badge-fg: #b45309;
 }
 
-.tku-support-topic-card__icon-box--purple {
-  background: #f5f3ff;
-  color: #7c3aed;
-  border: 1px solid #ddd6fe;
+.tku-support-topic-card.is-tone-purple,
+.tku-support-topic-card__icon-box--purple,
+.is-cat-account {
+  --cat-bg: #f5f3ff;
+  --cat-border: #ddd6fe;
+  --cat-fg: #7c3aed;
+  --cat-badge-fg: #6d28d9;
 }
 
 .tku-support-topic-card__count-pill {
@@ -190,16 +213,8 @@
 }
 
 .tku-support-section-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 20px;
-}
-
-.tku-support-section-header__left {
   max-width: 780px;
+  margin-bottom: 20px;
 }
 
 .tku-support-section-header__badge {
@@ -231,38 +246,6 @@
   color: var(--tku-hub-text-muted, #64748b);
   margin: 0;
   line-height: 1.55;
-}
-
-.tku-support-expand-all-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 10px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  color: #334155;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.18s ease;
-  white-space: nowrap;
-}
-
-.tku-support-expand-all-btn:hover {
-  background: #eff6ff;
-  border-color: #93c5fd;
-  color: #2563eb;
-}
-
-.tku-support-expand-icon {
-  transition: transform 0.2s ease;
-}
-
-.tku-support-expand-icon.is-rotated {
-  transform: rotate(180deg);
 }
 
 /* Unified White Toolbar Card (đồng bộ QAPage & StudentNotificationsPage) */
@@ -329,8 +312,13 @@
   border: 1px solid #e2e8f0;
   border-radius: 999px;
   cursor: pointer;
+  outline: none;
   transition: all 0.18s ease;
   white-space: nowrap;
+}
+
+.tku-support-tab-btn:focus-visible {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
 }
 
 .tku-support-tab-btn:hover {
@@ -407,10 +395,15 @@
   background: transparent;
   border: none;
   cursor: pointer;
+  outline: none;
   text-align: left;
   font-family: inherit;
   gap: 16px;
   transition: background 0.18s ease;
+}
+
+.tku-support-faq-question-btn:focus-visible {
+  box-shadow: inset 0 0 0 2px rgba(37, 99, 235, 0.25);
 }
 
 .tku-support-faq-card.is-open .tku-support-faq-question-btn {
@@ -429,35 +422,14 @@
   width: 38px;
   height: 38px;
   border-radius: 11px;
+  background: var(--cat-bg, #eff6ff);
+  border: 1px solid var(--cat-border, #bfdbfe);
+  color: var(--cat-fg, #2563eb);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   margin-top: 2px;
-}
-
-.tku-support-faq-q-icon.is-cat-activation {
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #2563eb;
-}
-
-.tku-support-faq-q-icon.is-cat-learning {
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  color: #059669;
-}
-
-.tku-support-faq-q-icon.is-cat-exam {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  color: #d97706;
-}
-
-.tku-support-faq-q-icon.is-cat-account {
-  background: #f5f3ff;
-  border: 1px solid #ddd6fe;
-  color: #7c3aed;
 }
 
 .tku-support-faq-q-content {
@@ -481,30 +453,9 @@
   font-weight: 700;
   border-radius: 999px;
   white-space: nowrap;
-}
-
-.tku-support-faq-badge.is-cat-activation {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
-}
-
-.tku-support-faq-badge.is-cat-learning {
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
-}
-
-.tku-support-faq-badge.is-cat-exam {
-  background: #fffbeb;
-  color: #b45309;
-  border: 1px solid #fde68a;
-}
-
-.tku-support-faq-badge.is-cat-account {
-  background: #f5f3ff;
-  color: #6d28d9;
-  border: 1px solid #ddd6fe;
+  background: var(--cat-bg, #eff6ff);
+  color: var(--cat-badge-fg, #1d4ed8);
+  border: 1px solid var(--cat-border, #bfdbfe);
 }
 
 .tku-support-faq-tag {
@@ -704,6 +655,7 @@
   font-size: 13.5px;
   font-weight: 600;
   text-decoration: none;
+  outline: none;
   transition: all 0.18s ease;
 }
 
@@ -711,6 +663,10 @@
   background: #f8fafc;
   border-color: #93c5fd;
   color: #2563eb;
+}
+
+.tku-support-cta-btn-secondary:focus-visible {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
 }
 
 .tku-support-cta-btn-primary {
@@ -726,6 +682,7 @@
   font-size: 13.5px;
   font-weight: 700;
   text-decoration: none;
+  outline: none;
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
   transition: all 0.18s ease;
 }
@@ -736,6 +693,10 @@
   box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
 }
 
+.tku-support-cta-btn-primary:focus-visible {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.3);
+}
+
 .tku-support-empty-reset-btn {
-  margin: 0 auto;
+  margin: 16px auto 0;
 }

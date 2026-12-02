@@ -14,6 +14,7 @@ import {
   Clock,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   FileCheck,
   FileDown,
@@ -68,8 +69,10 @@ import { LessonResourcePreviewModal } from './components/LessonResourcePreviewMo
 import { ChemistryReferenceModal } from '../../components/common/ChemistryReferenceModal';
 import { downloadCourseCertificatePdf } from '../../utils/certificatePdf';
 import { formatDateParts, formatDateTime, formatVideoTime } from '../../utils/dateFormat';
+import DOMPurify from 'dompurify';
 import { getInitials } from '../../utils/userDisplay';
-import { getYouTubeVideoId, isDirectVideoUrl } from '../../utils/videoUrl';
+import { getSafeExternalUrl } from '../../utils/urlSafety';
+import { getYouTubeEmbedUrl, getYouTubeVideoId, isDirectVideoUrl } from '../../utils/videoUrl';
 import './courseLearningRoom.css';
 
 // ============================================================================
@@ -101,6 +104,25 @@ interface YouTubeNamespace {
     },
   ) => YouTubePlayerInstance;
 }
+
+const YOUTUBE_FALLBACK_LINK_STYLE: React.CSSProperties = {
+  position: 'absolute',
+  top: '12px',
+  right: '12px',
+  zIndex: 4,
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  padding: '6px 11px',
+  borderRadius: '999px',
+  background: 'rgba(15, 23, 42, 0.78)',
+  color: '#f8fafc',
+  border: '1px solid rgba(255, 255, 255, 0.2)',
+  fontSize: '12px',
+  fontWeight: 600,
+  textDecoration: 'none',
+  backdropFilter: 'blur(6px)',
+};
 
 const getYT = (): YouTubeNamespace | undefined => {
   if (typeof window === 'undefined') return undefined;
@@ -150,12 +172,11 @@ const MAX_ALLOWED_SEEK_FORWARD_SECONDS = 10;
 const PROGRESS_SAVE_INTERVAL_MS = 12_000;
 
 const sanitizeLessonHtml = (rawHtml: string): string => {
-  return rawHtml
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
-    .replace(/<(object|embed)[\s\S]*?>[\s\S]*?<\/\1>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+  return DOMPurify.sanitize(rawHtml, {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select'],
+    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur', 'srcdoc'],
+  });
 };
 
 const formatLessonTitle = (title: string, index: number): string => {
@@ -349,17 +370,31 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
   }, [resumeTrigger]);
 
   if (apiFailed) {
+    const fallbackEmbedSrc =
+      getYouTubeEmbedUrl(videoId, { startSeconds: safeInitialPosition }) ??
+      `https://www.youtube.com/embed/${videoId}`;
     return (
-      <iframe
-        key={`yt-fallback-${videoId}`}
-        className="tku-learning-video-iframe"
-        src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1${
-          safeInitialPosition >= 3 ? `&start=${safeInitialPosition}` : ''
-        }`}
-        title={title}
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-        allowFullScreen
-      />
+      <>
+        <iframe
+          key={`yt-fallback-${videoId}`}
+          className="tku-learning-video-iframe"
+          src={fallbackEmbedSrc}
+          title={title}
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+        />
+        <a
+          href={`https://youtu.be/${videoId}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Nếu trình duyệt chặn cookie khiến không phát được trong khung nhúng, bấm để mở trực tiếp trên YouTube"
+          style={YOUTUBE_FALLBACK_LINK_STYLE}
+        >
+          <ExternalLink size={13} />
+          <span>Mở trên YouTube</span>
+        </a>
+      </>
     );
   }
 
@@ -1202,6 +1237,12 @@ export const CourseLearningRoomPage: React.FC = () => {
     return allLessons[0];
   }, [allLessons, lessonId, data]);
 
+  const activeLessonContent = activeLesson?.content;
+  const sanitizedLessonHtml = useMemo<string>(() => {
+    if (!activeLessonContent) return '';
+    return sanitizeLessonHtml(activeLessonContent).replace(/\n/g, '<br/>');
+  }, [activeLessonContent]);
+
   // 4. Identify the chapter of the active lesson
   const activeChapter = useMemo<LearningChapterItem | null>(() => {
     if (!data?.chapters || !activeLesson) return null;
@@ -1239,8 +1280,14 @@ export const CourseLearningRoomPage: React.FC = () => {
 
   const handleDownloadAttachment = useCallback(
     async (att: LessonAttachment) => {
+      const safeUrl = getSafeExternalUrl(att.url, { allowRelative: true });
+
       if (isWebPageAttachmentUrl(att.url, att.type)) {
-        window.open(att.url, '_blank', 'noopener,noreferrer');
+        if (!safeUrl) {
+          toast.error('Liên kết tài liệu không hợp lệ hoặc không an toàn.');
+          return;
+        }
+        window.open(safeUrl, '_blank', 'noopener,noreferrer');
         toast.success(`Đang mở liên kết tài liệu: ${att.title}`);
         return;
       }
@@ -1262,7 +1309,11 @@ export const CourseLearningRoomPage: React.FC = () => {
       const isUuidAttachment = isDatabaseAttachmentId(att.id);
 
       if (!att.url.startsWith('http') && !isUuidAttachment) {
-        triggerDownload(att.url, initialFilename, true);
+        if (!safeUrl) {
+          toast.error('Liên kết tài liệu không hợp lệ hoặc không an toàn.');
+          return;
+        }
+        triggerDownload(safeUrl, initialFilename, true);
         toast.success(`Đang tải xuống: ${initialFilename}`);
         return;
       }
@@ -1276,7 +1327,11 @@ export const CourseLearningRoomPage: React.FC = () => {
         });
 
         if (resolved.isHtmlPage || !resolved.blob) {
-          window.open(att.url, '_blank', 'noopener,noreferrer');
+          if (!safeUrl) {
+            toast.error('Liên kết tài liệu không hợp lệ hoặc không an toàn.');
+            return;
+          }
+          window.open(safeUrl, '_blank', 'noopener,noreferrer');
           toast.success(`Đang mở tài liệu: ${att.title}`);
           return;
         }
@@ -1289,12 +1344,12 @@ export const CourseLearningRoomPage: React.FC = () => {
         }
         toast.success(`Đã tải về đúng định dạng: ${resolved.filename}`);
       } catch (err: unknown) {
-        if (isUuidAttachment) {
+        if (isUuidAttachment || !safeUrl) {
           toast.error(
             err instanceof Error ? err.message : `Không thể tải xuống tệp ${initialFilename}.`,
           );
         } else {
-          window.open(att.url, '_blank', 'noopener,noreferrer');
+          window.open(safeUrl, '_blank', 'noopener,noreferrer');
           toast.info(`Đang mở tệp để tải xuống: ${initialFilename}`);
         }
       } finally {
@@ -2013,11 +2068,11 @@ export const CourseLearningRoomPage: React.FC = () => {
               {/* TAB 1: NỘI DUNG BÀI HỌC */}
               {activeTab === 'content' && (
                 <div className="tku-learning-content-pane">
-                  {activeLesson?.content ? (
-                    <article key={activeLesson.id} className="tku-learning-markdown-body">
+                  {sanitizedLessonHtml ? (
+                    <article key={activeLesson?.id} className="tku-learning-markdown-body">
                       <div
                         dangerouslySetInnerHTML={{
-                          __html: sanitizeLessonHtml(activeLesson.content).replace(/\n/g, '<br/>'),
+                          __html: sanitizedLessonHtml,
                         }}
                       />
                     </article>

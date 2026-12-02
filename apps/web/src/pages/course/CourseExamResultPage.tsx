@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { SafeExternalLink } from '../../components/common/SafeExternalLink';
+import { getSafeExternalUrl } from '../../utils/urlSafety';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   AlertCircle,
@@ -764,26 +766,30 @@ export const CourseExamResultPage: React.FC = () => {
                             <em style={{ color: '#94a3b8' }}>Chưa nhập câu trả lời</em>
                           )}
                         </div>
-                        {q.answerImageUrl && (
-                          <div className="tku-essay-preview-wrap" style={{ marginTop: 10 }}>
-                            <img
-                              src={q.answerImageUrl}
-                              alt={`Ảnh bài làm câu ${questionNumber}`}
-                              className="tku-essay-preview-img"
-                            />
-                            <div className="tku-essay-preview-actions">
-                              <a
-                                href={q.answerImageUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="tku-essay-upload-btn"
-                              >
-                                <ExternalLink size={13} />
-                                <span>Mở ảnh bài làm trong tab mới</span>
-                              </a>
+                        {(() => {
+                          const safeAnswerImg = getSafeExternalUrl(q.answerImageUrl, { allowRelative: true });
+                          if (!safeAnswerImg) return null;
+                          return (
+                            <div className="tku-essay-preview-wrap" style={{ marginTop: 10 }}>
+                              <img
+                                src={safeAnswerImg}
+                                alt={`Ảnh bài làm câu ${questionNumber}`}
+                                className="tku-essay-preview-img"
+                              />
+                              <div className="tku-essay-preview-actions">
+                                <a
+                                  href={safeAnswerImg}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="tku-essay-upload-btn"
+                                >
+                                  <ExternalLink size={13} />
+                                  <span>Mở ảnh bài làm trong tab mới</span>
+                                </a>
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
                       </div>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1185,16 +1191,15 @@ export const CourseExamResultPage: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <a
-                  href={previewSolutionUrl.url}
-                  target="_blank"
-                  rel="noreferrer"
+                <SafeExternalLink
+                  url={previewSolutionUrl.url}
+                  allowRelative
                   className="tku-exam-back-btn"
                   style={{ padding: '6px 12px', fontSize: 12.5 }}
                 >
                   <ExternalLink size={13} />
                   <span>Mở tab mới</span>
-                </a>
+                </SafeExternalLink>
                 <button
                   type="button"
                   onClick={() => setPreviewSolutionUrl(null)}

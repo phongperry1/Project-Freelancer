@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SafeExternalLink } from '../../components/common/SafeExternalLink';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -58,18 +59,15 @@ const renderSolutionExplainBox = (
           <MathText content={solutionText} />
         </div>
       )}
-      {solutionFileUrl && (
-        <a
-          href={solutionFileUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="tku-essay-upload-btn"
-          style={{ marginTop: 8, width: 'fit-content' }}
-        >
-          <ExternalLink size={13} />
-          <span>{linkLabel}</span>
-        </a>
-      )}
+      <SafeExternalLink
+        url={solutionFileUrl}
+        allowRelative
+        className="tku-essay-upload-btn"
+        style={{ marginTop: 8, width: 'fit-content' }}
+      >
+        <ExternalLink size={13} />
+        <span>{linkLabel}</span>
+      </SafeExternalLink>
     </div>
   );
 };

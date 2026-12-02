@@ -57,11 +57,11 @@ const wipeLocalAuthState = (): void => {
     localStorage.removeItem(SESSION_FLAG_KEY);
     localStorage.removeItem(LAST_REFRESH_AT_KEY);
 
-    const keysToRemove: string[] = [];
+    const keysToRemove = new Set<string>(LEGACY_STORAGE_KEYS);
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && key.startsWith('tku_enrolled_')) {
-        keysToRemove.push(key);
+      if (key && key.startsWith('tku_') && key !== DEVICE_ID_STORAGE_KEY) {
+        keysToRemove.add(key);
       }
     }
     keysToRemove.forEach((k) => localStorage.removeItem(k));
@@ -101,6 +101,8 @@ if (authSyncChannel) {
   );
 }
 
+let inMemoryRefreshQueue: Promise<unknown> = Promise.resolve();
+
 const runWithRefreshLock = async <T>(fn: () => Promise<T>): Promise<T> => {
   const lockManager =
     typeof navigator !== 'undefined'
@@ -117,7 +119,11 @@ const runWithRefreshLock = async <T>(fn: () => Promise<T>): Promise<T> => {
   if (lockManager && typeof lockManager.request === 'function') {
     return lockManager.request('tku_auth_refresh_lock', fn);
   }
-  return fn();
+
+  // Fallback in-memory single-flight queue when Web Locks API is unavailable.
+  const next = inMemoryRefreshQueue.then(fn, fn);
+  inMemoryRefreshQueue = next.catch(() => undefined);
+  return next;
 };
 
 if (typeof window !== 'undefined') {
@@ -355,6 +361,7 @@ export const authService = {
       '/auth/resend-device-otp',
       payload,
       'Không thể gửi lại mã OTP thiết bị. Vui lòng thử lại sau.',
+      true,
     );
   },
 
@@ -486,6 +493,7 @@ export const authService = {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       credentials: 'include',
+      keepalive: true,
       body: JSON.stringify({}),
     }).catch(() => {});
 

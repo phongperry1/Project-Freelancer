@@ -210,7 +210,11 @@ export function useGoogleAuth(
 
   const signInWithGoogle = useCallback(async () => {
     if (!googleClientId) {
-      setIsDevModalOpen(true);
+      if (import.meta.env.DEV) {
+        setIsDevModalOpen(true);
+      } else {
+        toast.error('Đăng nhập bằng Google chưa được cấu hình trên môi trường này.');
+      }
       return;
     }
 
@@ -271,6 +275,10 @@ export function useGoogleAuth(
 
   const signInWithDemoAccount = useCallback(
     (email?: string) => {
+      if (!import.meta.env.DEV) {
+        toast.error('Chế độ đăng nhập demo chỉ khả dụng ở môi trường phát triển.');
+        return;
+      }
       setIsDevModalOpen(false);
       void handleGoogleSuccess("demo-google-credential", email);
     },

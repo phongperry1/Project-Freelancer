@@ -322,7 +322,6 @@ const ActivationKeyModal: React.FC<ActivationKeyModalProps> = React.memo(
         if (user?.id) {
           localStorage.setItem(`tku_enrolled_${user.id}_${courseId}`, 'true');
         }
-        localStorage.setItem(`tku_enrolled_${courseId}`, 'true');
         toast.success(
           result.message ||
             'Kích hoạt khóa học thành công! Toàn bộ nội dung bài giảng chi tiết đã được mở khóa.',
@@ -778,7 +777,6 @@ export const CourseDetailPage: React.FC = () => {
         setTeacherEvaluations(res.teacherEvaluations ?? []);
         if (res.isEnrolled) {
           if (userId) localStorage.setItem(`tku_enrolled_${userId}_${id}`, 'true');
-          localStorage.setItem(`tku_enrolled_${id}`, 'true');
         } else {
           if (userId) localStorage.removeItem(`tku_enrolled_${userId}_${id}`);
           localStorage.removeItem(`tku_enrolled_${id}`);

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { SafeExternalLink } from './SafeExternalLink';
 import {
   ArrowRight,
   BookOpen,
@@ -70,7 +71,7 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
   onRequestLogin,
 }) => {
   const youtubeEmbedUrl = useMemo(
-    () => getYouTubeEmbedUrl(previewLesson.videoUrl),
+    () => getYouTubeEmbedUrl(previewLesson.videoUrl, { autoplay: true }),
     [previewLesson.videoUrl],
   );
   const directVideo = useMemo(
@@ -157,8 +158,9 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
                 {youtubeEmbedUrl ? (
                   <iframe
                     className="tku-pv-iframe"
-                    src={`${youtubeEmbedUrl}&autoplay=1`}
+                    src={youtubeEmbedUrl}
                     title={`Học thử: ${formattedLessonTitle}`}
+                    referrerPolicy="strict-origin-when-cross-origin"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen
                   />
@@ -176,15 +178,13 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
                   <div className="tku-pv-fallback">
                     <PlayCircle size={40} />
                     <p>Video bài giảng được lưu trữ qua liên kết ngoài.</p>
-                    <a
-                      href={previewLesson.videoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <SafeExternalLink
+                      url={previewLesson.videoUrl}
                       className="tku-pv-ext-link"
                     >
                       <span>Mở video học thử</span>
                       <ExternalLink size={15} />
-                    </a>
+                    </SafeExternalLink>
                   </div>
                 )}
               </div>

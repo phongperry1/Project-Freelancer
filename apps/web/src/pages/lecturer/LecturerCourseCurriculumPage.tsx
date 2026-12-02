@@ -29,6 +29,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { toast } from '../../context/toastService';
+import { SafeExternalLink } from '../../components/common/SafeExternalLink';
 import {
   lecturerService,
   type LecturerCourseItem,
@@ -1365,10 +1366,10 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                         />
                       ) : (
                         <div className="tku-video-preview-link-fallback">
-                          <a href={lessonForm.videoUrl} target="_blank" rel="noreferrer">
+                          <SafeExternalLink url={lessonForm.videoUrl}>
                             <ExternalLink size={14} />
                             <span>Mở liên kết video bài giảng trong tab mới</span>
-                          </a>
+                          </SafeExternalLink>
                         </div>
                       )}
                     </div>
@@ -1556,15 +1557,14 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                           </div>
 
                           <div className="tku-attachment-actions">
-                            <a
-                              href={att.url}
-                              target="_blank"
-                              rel="noreferrer"
+                            <SafeExternalLink
+                              url={att.url}
+                              allowRelative
                               className="tku-attachment-action-btn"
                               title="Mở xem tài liệu trong tab mới"
                             >
                               <ExternalLink size={13} />
-                            </a>
+                            </SafeExternalLink>
                             <button
                               type="button"
                               className="tku-attachment-action-btn tku-attachment-action-btn--delete"
@@ -1683,10 +1683,10 @@ export const LecturerCourseCurriculumPage: React.FC = () => {
                   />
                 ) : (
                   <div className="tku-video-preview-link-fallback">
-                    <a href={previewVideoUrl} target="_blank" rel="noreferrer">
+                    <SafeExternalLink url={previewVideoUrl}>
                       <ExternalLink size={14} />
                       <span>Mở liên kết video bài giảng trong tab mới</span>
-                    </a>
+                    </SafeExternalLink>
                   </div>
                 )}
               </div>

@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { SafeExternalLink } from '../../components/common/SafeExternalLink';
+import { getSafeExternalUrl } from '../../utils/urlSafety';
 import {
   FileText,
   BookOpen,
@@ -31,6 +33,7 @@ import {
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from '../../context/toastService';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
+import { getYouTubeEmbedUrl, isDirectVideoUrl } from '../../utils/videoUrl';
 import './adminContent.css';
 
 const CONTENT_STATUS_OPTIONS: CustomSelectOption[] = [
@@ -38,23 +41,6 @@ const CONTENT_STATUS_OPTIONS: CustomSelectOption[] = [
   { value: 'ACTIVE', label: 'Đang hiển thị', icon: <Eye size={14} style={{ color: '#10b981' }} /> },
   { value: 'HIDDEN', label: 'Đã ẩn', icon: <EyeOff size={14} style={{ color: '#ef4444' }} /> },
 ];
-
-const getYouTubeEmbedUrl = (url: string | null | undefined): string | null => {
-  if (!url) return null;
-  const match = url
-    .trim()
-    .match(
-      /(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?|shorts|live)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/,
-    );
-  return match?.[1]
-    ? `https://www.youtube-nocookie.com/embed/${match[1]}?rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`
-    : null;
-};
-
-const isDirectVideoUrl = (url: string | null | undefined): boolean => {
-  if (!url) return false;
-  return /\.(mp4|webm|ogg)($|\?)/i.test(url);
-};
 
 export const AdminContentPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -887,40 +873,48 @@ export const AdminContentPage: React.FC = () => {
               {/* Video Player */}
               {previewLesson.videoUrl ? (
                 <div style={{ width: '100%', aspectRatio: '16/9', background: '#000', borderRadius: '8px', overflow: 'hidden' }}>
-                  {getYouTubeEmbedUrl(previewLesson.videoUrl) ? (
-                    <iframe
-                      src={getYouTubeEmbedUrl(previewLesson.videoUrl)!}
-                      title={previewLesson.title}
-                      style={{ width: '100%', height: '100%', border: 'none' }}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
-                  ) : isDirectVideoUrl(previewLesson.videoUrl) ? (
-                    <video
-                      src={previewLesson.videoUrl}
-                      controls
-                      style={{ width: '100%', height: '100%' }}
-                    >
-                      Trình duyệt không hỗ trợ xem video.
-                    </video>
-                  ) : (
-                    <div style={{ padding: '28px', textAlign: 'center', color: '#fff' }}>
-                      <Video size={36} style={{ margin: '0 auto 10px' }} />
-                      <p style={{ margin: '0 0 12px', fontSize: '13.5px' }}>
-                        Video bài giảng lưu trữ tại nguồn bên ngoài:
-                      </p>
-                      <a
-                        href={previewLesson.videoUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="tku-content-view-btn"
-                        style={{ height: '34px', padding: '0 16px', background: '#1d68f2', color: '#fff', border: 'none' }}
-                      >
-                        <span>Mở liên kết video</span>
-                        <ExternalLink size={13} />
-                      </a>
-                    </div>
-                  )}
+                  {(() => {
+                    const embedUrl = getYouTubeEmbedUrl(previewLesson.videoUrl);
+                    if (embedUrl) {
+                      return (
+                        <iframe
+                          src={embedUrl}
+                          title={previewLesson.title}
+                          style={{ width: '100%', height: '100%', border: 'none' }}
+                          referrerPolicy="strict-origin-when-cross-origin"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                        />
+                      );
+                    }
+                    if (isDirectVideoUrl(previewLesson.videoUrl)) {
+                      return (
+                        <video
+                          src={previewLesson.videoUrl}
+                          controls
+                          style={{ width: '100%', height: '100%' }}
+                        >
+                          Trình duyệt không hỗ trợ xem video.
+                        </video>
+                      );
+                    }
+                    return (
+                      <div style={{ padding: '28px', textAlign: 'center', color: '#fff' }}>
+                        <Video size={36} style={{ margin: '0 auto 10px' }} />
+                        <p style={{ margin: '0 0 12px', fontSize: '13.5px' }}>
+                          Video bài giảng lưu trữ tại nguồn bên ngoài:
+                        </p>
+                        <SafeExternalLink
+                          url={previewLesson.videoUrl}
+                          className="tku-content-view-btn"
+                          style={{ height: '34px', padding: '0 16px', background: '#1d68f2', color: '#fff', border: 'none' }}
+                        >
+                          <span>Mở liên kết video</span>
+                          <ExternalLink size={13} />
+                        </SafeExternalLink>
+                      </div>
+                    );
+                  })()}
                 </div>
               ) : (
                 <div style={{ padding: '28px 16px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1', textAlign: 'center', color: '#64748b' }}>
@@ -951,24 +945,28 @@ export const AdminContentPage: React.FC = () => {
                     Tài liệu & Slide đính kèm ({previewLesson.attachments.length}):
                   </span>
                   <div className="tku-content-preview-attachments-list">
-                    {previewLesson.attachments.map((att) => (
-                      <a
-                        key={att.id}
-                        href={att.fileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="tku-content-preview-attachment-link"
-                      >
-                        <span className="tku-content-preview-attachment-main">
-                          <Paperclip size={14} className="tku-content-preview-attachment-icon" />
-                          <span className="tku-content-preview-attachment-name">{att.title}</span>
-                        </span>
-                        <span className="tku-content-preview-attachment-meta">
-                          <span>{att.fileType.toUpperCase()}</span>
-                          <ExternalLink size={13} />
-                        </span>
-                      </a>
-                    ))}
+                    {previewLesson.attachments.map((att) => {
+                      const safeFileUrl = getSafeExternalUrl(att.fileUrl, { allowRelative: true });
+                      if (!safeFileUrl) return null;
+                      return (
+                        <a
+                          key={att.id}
+                          href={safeFileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="tku-content-preview-attachment-link"
+                        >
+                          <span className="tku-content-preview-attachment-main">
+                            <Paperclip size={14} className="tku-content-preview-attachment-icon" />
+                            <span className="tku-content-preview-attachment-name">{att.title}</span>
+                          </span>
+                          <span className="tku-content-preview-attachment-meta">
+                            <span>{att.fileType.toUpperCase()}</span>
+                            <ExternalLink size={13} />
+                          </span>
+                        </a>
+                      );
+                    })}
                   </div>
                 </div>
               )}
