@@ -10,12 +10,14 @@ import {
   HttpCode,
   HttpStatus,
   BadRequestException,
+  ParseUUIDPipe,
   UseInterceptors,
   UploadedFile,
   UseGuards,
   Query,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -30,19 +32,30 @@ import {
   type UploadedFileDto,
 } from '../cloudinary/cloudinary.service.js';
 import {
+  CreateAssessmentBodyDto,
+  GradeSubmissionDto,
+  ImportAssessmentToBankDto,
+  LecturerChapterTitleDto,
+  LecturerCreateLessonDto,
+  LecturerUpdateLessonDto,
+  NotifyAssessmentDto,
+  PickFromQuestionBankDto,
+  SaveLessonFlashcardsDto,
+  SaveStudentProgressNoteDto,
+  SaveSubmissionFeedbackDto,
+  UpdateAssessmentBodyDto,
+  UpdateQuestionBankBodyDto,
+  UpsertQuestionBankBodyDto,
+} from './dto/lecturer-actions.dto.js';
+import {
   LecturerService,
   type LecturerCoursesResponse,
   type LecturerCourseItem,
   type LecturerAssessmentItem,
-  type CreateAssessmentDto,
-  type UpdateAssessmentDto,
   type MonitoredStudentsResponse,
   type StudentProgressDetailResponse,
-  type LessonAttachmentInput,
   type QuestionBankResponse,
   type QuestionBankItemDto,
-  type UpsertQuestionBankPayload,
-  type QuestionDifficultyLevel,
   type CourseGradebookExportResponse,
   type LecturerFeedbackAnalyticsResponse,
   type LessonFlashcardDto,
@@ -86,7 +99,7 @@ export class LecturerController {
     description: 'Chi tiết cấu trúc giáo trình khóa học.',
   })
   async getCourseDetail(
-    @Param('id') courseId: string,
+    @Param('id', ParseUUIDPipe) courseId: string,
     @CurrentUser() user: RequestUser,
   ): Promise<LecturerCourseItem> {
     return this.lecturerService.getCourseDetail(user.id, courseId, user.role);
@@ -103,7 +116,7 @@ export class LecturerController {
     description: 'Danh sách học viên theo học khóa học.',
   })
   async getCourseStudents(
-    @Param('id') courseId: string,
+    @Param('id', ParseUUIDPipe) courseId: string,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.getCourseStudents(user.id, courseId, user.role);
@@ -116,7 +129,7 @@ export class LecturerController {
     summary: 'Xuất dữ liệu bảng điểm và tiến độ học tập tổng hợp cả lớp theo khóa học (tùy chọn lọc theo tháng)',
   })
   async getCourseGradebook(
-    @Param('id') courseId: string,
+    @Param('id', ParseUUIDPipe) courseId: string,
     @CurrentUser() user: RequestUser,
     @Query('month') month?: string,
   ): Promise<CourseGradebookExportResponse> {
@@ -156,7 +169,7 @@ export class LecturerController {
     description: 'Chi tiết tiến độ bài học, kết quả bài thi và các mốc học tập của học sinh.',
   })
   async getStudentProgress(
-    @Param('studentId') studentId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
     @Query('courseId') courseId: string,
     @CurrentUser() user: RequestUser,
   ): Promise<StudentProgressDetailResponse> {
@@ -178,20 +191,17 @@ export class LecturerController {
     summary: 'Lưu nhận xét & đánh giá học tập của giảng viên và gửi thông báo tới học sinh',
   })
   async saveStudentProgressNote(
-    @Param('studentId') studentId: string,
-    @Body() body: { courseId: string; note: string; noteId?: string },
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+    @Body() body: SaveStudentProgressNoteDto,
     @CurrentUser() user: RequestUser,
   ) {
-    if (!body?.courseId) {
-      throw new BadRequestException('Vui lòng cung cấp mã khóa học (courseId).');
-    }
     return this.lecturerService.saveStudentProgressNote(
       user.id,
       studentId,
       body.courseId,
-      body?.note ?? '',
+      body.note ?? '',
       user.role,
-      body?.noteId,
+      body.noteId,
     );
   }
 
@@ -202,7 +212,7 @@ export class LecturerController {
     summary: 'Xóa một nhận xét đánh giá học sinh trong khóa học',
   })
   async deleteStudentProgressNote(
-    @Param('studentId') studentId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
     @Param('noteId') noteId: string,
     @Query('courseId') courseId: string,
     @CurrentUser() user: RequestUser,
@@ -238,11 +248,11 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Thêm chương học mới cho khóa học' })
   async addChapter(
-    @Param('id') courseId: string,
-    @Body() body: { title: string },
+    @Param('id', ParseUUIDPipe) courseId: string,
+    @Body() body: LecturerChapterTitleDto,
     @CurrentUser() user: RequestUser,
   ) {
-    return this.lecturerService.addChapter(user.id, courseId, user.role, body?.title);
+    return this.lecturerService.addChapter(user.id, courseId, user.role, body.title);
   }
 
   @Put('chapters/:id')
@@ -250,15 +260,15 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Cập nhật tiêu đề chương học' })
   async updateChapter(
-    @Param('id') chapterId: string,
-    @Body() body: { title: string },
+    @Param('id', ParseUUIDPipe) chapterId: string,
+    @Body() body: LecturerChapterTitleDto,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.updateChapter(
       user.id,
       chapterId,
       user.role,
-      body?.title,
+      body.title,
     );
   }
 
@@ -267,7 +277,7 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Xóa chương học' })
   async deleteChapter(
-    @Param('id') chapterId: string,
+    @Param('id', ParseUUIDPipe) chapterId: string,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.deleteChapter(user.id, chapterId, user.role);
@@ -278,14 +288,8 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Thêm bài học mới vào chương' })
   async addLesson(
-    @Param('id') chapterId: string,
-    @Body()
-    body: {
-      title: string;
-      content?: string;
-      videoUrl?: string;
-      attachments?: LessonAttachmentInput[];
-    },
+    @Param('id', ParseUUIDPipe) chapterId: string,
+    @Body() body: LecturerCreateLessonDto,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.addLesson(user.id, chapterId, user.role, body);
@@ -296,14 +300,8 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Cập nhật bài học' })
   async updateLesson(
-    @Param('id') lessonId: string,
-    @Body()
-    body: {
-      title?: string;
-      content?: string;
-      videoUrl?: string;
-      attachments?: LessonAttachmentInput[];
-    },
+    @Param('id', ParseUUIDPipe) lessonId: string,
+    @Body() body: LecturerUpdateLessonDto,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.updateLesson(user.id, lessonId, user.role, body);
@@ -314,12 +312,13 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Xóa bài học' })
   async deleteLesson(
-    @Param('id') lessonId: string,
+    @Param('id', ParseUUIDPipe) lessonId: string,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.deleteLesson(user.id, lessonId, user.role);
   }
 
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post('upload/video')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
@@ -334,6 +333,7 @@ export class LecturerController {
     return { url };
   }
 
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post('upload/solution')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
@@ -346,13 +346,13 @@ export class LecturerController {
   async uploadSolutionFile(
     @UploadedFile() file: UploadedFileDto,
   ): Promise<{ url: string }> {
-    if (!file) {
-      throw new BadRequestException('Vui lòng chọn tệp hình ảnh hoặc tài liệu PDF lời giải.');
-    }
-    const url = await this.cloudinaryService.uploadImage(file, 'solutions');
+    const url = await this.cloudinaryService.uploadImage(file, 'solutions', {
+      allowPdf: true,
+    });
     return { url };
   }
 
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post('upload/question-image')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
@@ -365,16 +365,11 @@ export class LecturerController {
   async uploadQuestionImage(
     @UploadedFile() file: UploadedFileDto,
   ): Promise<{ url: string }> {
-    if (!file) {
-      throw new BadRequestException('Vui lòng chọn tệp hình ảnh minh họa.');
-    }
-    if (!file.mimetype?.startsWith('image/')) {
-      throw new BadRequestException('Chỉ chấp nhận tệp hình ảnh (JPG, PNG, WEBP, GIF...).');
-    }
     const url = await this.cloudinaryService.uploadImage(file, 'questions');
     return { url };
   }
 
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post('upload/document')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
@@ -387,9 +382,6 @@ export class LecturerController {
   async uploadDocument(
     @UploadedFile() file: UploadedFileDto,
   ): Promise<{ url: string; originalname: string }> {
-    if (!file) {
-      throw new BadRequestException('Vui lòng chọn tệp tài liệu để tải lên.');
-    }
     return this.cloudinaryService.uploadDocument(file, 'documents');
   }
 
@@ -411,7 +403,7 @@ export class LecturerController {
   @ApiOperation({ summary: 'Lấy chi tiết đề thi và câu hỏi của một bài tập' })
   @ApiResponse({ status: 200, description: 'Chi tiết bài tập và danh sách câu hỏi.' })
   async getAssessmentDetail(
-    @Param('id') assessmentId: string,
+    @Param('id', ParseUUIDPipe) assessmentId: string,
     @CurrentUser() user: RequestUser,
   ): Promise<LecturerAssessmentItem> {
     return this.lecturerService.getAssessmentById(user.id, assessmentId, user.role);
@@ -423,7 +415,7 @@ export class LecturerController {
   @ApiOperation({ summary: 'Lấy kết quả bài làm và thống kê của học sinh từ database' })
   @ApiResponse({ status: 200, description: 'Dữ liệu kết quả bài làm và thống kê.' })
   async getAssessmentResults(
-    @Param('id') assessmentId: string,
+    @Param('id', ParseUUIDPipe) assessmentId: string,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.getAssessmentResults(user.id, assessmentId, user.role);
@@ -435,14 +427,14 @@ export class LecturerController {
   @ApiOperation({ summary: 'Lưu nhận xét cho bài nộp của học sinh và gửi thông báo kết quả' })
   @ApiResponse({ status: 200, description: 'Lưu nhận xét thành công và đã gửi thông báo.' })
   async saveSubmissionFeedback(
-    @Param('id') submissionId: string,
-    @Body() body: { feedback: string },
+    @Param('id', ParseUUIDPipe) submissionId: string,
+    @Body() body: SaveSubmissionFeedbackDto,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.saveSubmissionFeedback(
       user.id,
       submissionId,
-      body?.feedback ?? '',
+      body.feedback ?? '',
       user.role,
     );
   }
@@ -453,12 +445,8 @@ export class LecturerController {
   @ApiOperation({ summary: 'Chấm điểm câu tự luận và cập nhật lời phê cho bài nộp' })
   @ApiResponse({ status: 200, description: 'Cập nhật điểm bài nộp thành công.' })
   async gradeSubmission(
-    @Param('id') submissionId: string,
-    @Body()
-    body: {
-      grades?: Array<{ questionId: string; score: number }>;
-      feedback?: string;
-    },
+    @Param('id', ParseUUIDPipe) submissionId: string,
+    @Body() body: GradeSubmissionDto,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.gradeSubmission(
@@ -475,7 +463,7 @@ export class LecturerController {
   @ApiOperation({ summary: 'Tạo bài tập / bài kiểm tra mới trong database' })
   @ApiResponse({ status: 201, description: 'Bài tập đã được tạo thành công.' })
   async createAssessment(
-    @Body() body: CreateAssessmentDto,
+    @Body() body: CreateAssessmentBodyDto,
     @CurrentUser() user: RequestUser,
   ): Promise<LecturerAssessmentItem> {
     return this.lecturerService.createAssessment(user.id, body, user.role);
@@ -487,8 +475,8 @@ export class LecturerController {
   @ApiOperation({ summary: 'Cập nhật đề thi, thang điểm, đáp án hoặc lịch giao' })
   @ApiResponse({ status: 200, description: 'Bài tập đã được cập nhật thành công.' })
   async updateAssessment(
-    @Param('id') assessmentId: string,
-    @Body() body: UpdateAssessmentDto,
+    @Param('id', ParseUUIDPipe) assessmentId: string,
+    @Body() body: UpdateAssessmentBodyDto,
     @CurrentUser() user: RequestUser,
   ): Promise<LecturerAssessmentItem> {
     return this.lecturerService.updateAssessment(user.id, assessmentId, body, user.role);
@@ -500,7 +488,7 @@ export class LecturerController {
   @ApiOperation({ summary: 'Xóa bài tập' })
   @ApiResponse({ status: 200, description: 'Xóa bài tập thành công.' })
   async deleteAssessment(
-    @Param('id') assessmentId: string,
+    @Param('id', ParseUUIDPipe) assessmentId: string,
     @CurrentUser() user: RequestUser,
   ): Promise<{ success: boolean }> {
     return this.lecturerService.deleteAssessment(user.id, assessmentId, user.role);
@@ -512,8 +500,8 @@ export class LecturerController {
   @ApiOperation({ summary: 'Gửi thông báo bài kiểm tra tới các học sinh trong khóa học' })
   @ApiResponse({ status: 200, description: 'Đã gửi thông báo thành công.' })
   async notifyAssessment(
-    @Param('id') assessmentId: string,
-    @Body() body: { targetStudentIds?: string[]; force?: boolean; customMessage?: string },
+    @Param('id', ParseUUIDPipe) assessmentId: string,
+    @Body() body: NotifyAssessmentDto,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.notifyStudentsAboutAssessment(assessmentId, user.id, user.role, body);
@@ -565,7 +553,7 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Tạo câu hỏi mới trong ngân hàng câu hỏi' })
   async createQuestionBankItem(
-    @Body() body: UpsertQuestionBankPayload,
+    @Body() body: UpsertQuestionBankBodyDto,
     @CurrentUser() user: RequestUser,
   ): Promise<QuestionBankItemDto> {
     return this.lecturerService.createQuestionBankItem(user.id, user.role, body);
@@ -576,8 +564,8 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Cập nhật câu hỏi trong ngân hàng câu hỏi' })
   async updateQuestionBankItem(
-    @Param('id') itemId: string,
-    @Body() body: Partial<UpsertQuestionBankPayload>,
+    @Param('id', ParseUUIDPipe) itemId: string,
+    @Body() body: UpdateQuestionBankBodyDto,
     @CurrentUser() user: RequestUser,
   ): Promise<QuestionBankItemDto> {
     return this.lecturerService.updateQuestionBankItem(
@@ -593,7 +581,7 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Xóa câu hỏi khỏi ngân hàng câu hỏi' })
   async deleteQuestionBankItem(
-    @Param('id') itemId: string,
+    @Param('id', ParseUUIDPipe) itemId: string,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.deleteQuestionBankItem(user.id, user.role, itemId);
@@ -604,14 +592,7 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lưu câu hỏi từ bài kiểm tra hiện có vào ngân hàng câu hỏi' })
   async importAssessmentToBank(
-    @Body()
-    body: {
-      assessmentId: string;
-      topic: string;
-      difficulty?: QuestionDifficultyLevel;
-      isShared?: boolean;
-      questionIds?: string[];
-    },
+    @Body() body: ImportAssessmentToBankDto,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.importAssessmentQuestionsToBank(
@@ -626,18 +607,8 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Bốc nhanh câu hỏi từ ngân hàng câu hỏi vào đề thi (ngẫu nhiên, chọn tay hoặc ma trận độ khó)' })
   async pickFromQuestionBank(
-    @Param('id') assessmentId: string,
-    @Body()
-    body: {
-      questionBankIds?: string[];
-      courseId?: string;
-      topic?: string;
-      difficulty?: string;
-      type?: string;
-      count?: number;
-      matrix?: Partial<Record<QuestionDifficultyLevel, number>>;
-      mode?: 'append' | 'replace';
-    },
+    @Param('id', ParseUUIDPipe) assessmentId: string,
+    @Body() body: PickFromQuestionBankDto,
     @CurrentUser() user: RequestUser,
   ) {
     return this.lecturerService.pickQuestionsFromBankToAssessment(
@@ -653,7 +624,7 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy danh sách thẻ ghi nhớ (Flashcards) của một bài học' })
   async getLessonFlashcards(
-    @Param('lessonId') lessonId: string,
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @CurrentUser() user: RequestUser,
   ): Promise<{ lessonTitle: string; courseTitle: string; flashcards: LessonFlashcardDto[] }> {
     return this.lecturerService.getLessonFlashcards(user.id, user.role, lessonId);
@@ -664,8 +635,8 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lưu toàn bộ bộ thẻ ghi nhớ (Flashcards) cho bài học' })
   async saveLessonFlashcards(
-    @Param('lessonId') lessonId: string,
-    @Body() body: { flashcards?: LessonFlashcardInput[] },
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
+    @Body() body: SaveLessonFlashcardsDto,
     @CurrentUser() user: RequestUser,
   ): Promise<{ lessonTitle: string; courseTitle: string; flashcards: LessonFlashcardDto[] }> {
     return this.lecturerService.saveLessonFlashcards(
@@ -681,7 +652,7 @@ export class LecturerController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Tự động gợi ý bộ thẻ ghi nhớ nhanh từ nội dung bài học & bài tập' })
   async autoGenerateLessonFlashcards(
-    @Param('lessonId') lessonId: string,
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @CurrentUser() user: RequestUser,
   ): Promise<{ suggestions: LessonFlashcardInput[]; usedAi: boolean }> {
     return this.lecturerService.autoGenerateLessonFlashcards(user.id, user.role, lessonId);

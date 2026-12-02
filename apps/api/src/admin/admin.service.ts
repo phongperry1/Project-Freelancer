@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import {
   Injectable,
   BadRequestException,
@@ -128,6 +128,7 @@ export interface AdminCourseItem {
   lessonCount: number;
   status: 'ACTIVE' | 'HIDDEN';
   statusText: string;
+  requiresKey: boolean;
   updatedAt: string;
   createdAt: string;
 }
@@ -668,6 +669,7 @@ export class AdminService {
     chapters: Array<{ _count: { lessons: number } }>;
     _count: { enrollments: number };
     status: string;
+    requiresKey?: boolean;
     updatedAt?: Date | null;
     createdAt: Date;
   }): AdminCourseItem {
@@ -695,6 +697,7 @@ export class AdminService {
       lessonCount,
       status: (course.status === 'HIDDEN' ? 'HIDDEN' : 'ACTIVE') as 'ACTIVE' | 'HIDDEN',
       statusText,
+      requiresKey: course.requiresKey ?? true,
       updatedAt: `Cập nhật ${dateFormatted}`,
       createdAt: course.createdAt.toISOString(),
     };
@@ -753,6 +756,7 @@ export class AdminService {
         description: dto.description.trim(),
         thumbnailUrl: dto.thumbnailUrl.trim(),
         status: courseStatus,
+        requiresKey: dto.requiresKey ?? true,
         ...(dto.initialChapters && dto.initialChapters.length > 0
           ? {
               chapters: {
@@ -916,6 +920,7 @@ export class AdminService {
           ? { thumbnailUrl: dto.thumbnailUrl.trim() }
           : {}),
         ...(dto.status ? { status: dto.status } : {}),
+        ...(dto.requiresKey !== undefined ? { requiresKey: dto.requiresKey } : {}),
       },
       include: {
         teacher: { select: { id: true, fullName: true } },
@@ -1295,7 +1300,8 @@ export class AdminService {
       throw new ConflictException('Email này đã được sử dụng trên hệ thống.');
     }
 
-    const rawPassword = dto.password?.trim() || 'Giangvien@123';
+    const rawPassword =
+      dto.password?.trim() || `${randomBytes(12).toString('base64url')}!A1a`;
     const passwordHash = await argon2.hash(rawPassword, { type: argon2.argon2id });
     const parsedDob = this.parseDateString(dto.dateOfBirth);
 
@@ -1353,17 +1359,24 @@ export class AdminService {
       select: { email: true },
     });
     const existingEmailSet = new Set(existingUsers.map((u) => u.email));
-    const defaultRawPassword = 'Giangvien@123';
-    const uniqueRawPasswords = Array.from(
-      new Set(dto.users.map((u) => u.password?.trim() || defaultRawPassword)),
+    const userPasswords = dto.users.map(
+      (u) => u.password?.trim() || `${randomBytes(12).toString('base64url')}!A1a`,
     );
-    const hashedPairs = await Promise.all(
-      uniqueRawPasswords.map(async (pwd) => [
-        pwd,
-        await argon2.hash(pwd, { type: argon2.argon2id }),
-      ] as const),
-    );
-    const passwordHashMap = new Map<string, string>(hashedPairs);
+    const uniqueRawPasswords = Array.from(new Set(userPasswords));
+    const passwordHashMap = new Map<string, string>();
+    const HASH_BATCH_SIZE = 4;
+    for (let i = 0; i < uniqueRawPasswords.length; i += HASH_BATCH_SIZE) {
+      const batch = uniqueRawPasswords.slice(i, i + HASH_BATCH_SIZE);
+      const hashedPairs = await Promise.all(
+        batch.map(async (pwd) => [
+          pwd,
+          await argon2.hash(pwd, { type: argon2.argon2id }),
+        ] as const),
+      );
+      for (const [pwd, hashed] of hashedPairs) {
+        passwordHashMap.set(pwd, hashed);
+      }
+    }
 
     const userSelect = {
       id: true,
@@ -1388,14 +1401,14 @@ export class AdminService {
       dateOfBirth: Date | null;
     }> = [];
 
-    for (const item of dto.users) {
+    for (const [idx, item] of dto.users.entries()) {
       const normalizedEmail = item.email.trim().toLowerCase();
       if (existingEmailSet.has(normalizedEmail)) {
         errors.push({ email: normalizedEmail, reason: 'Email này đã tồn tại trên hệ thống.' });
         continue;
       }
       existingEmailSet.add(normalizedEmail);
-      const rawPassword = item.password?.trim() || defaultRawPassword;
+      const rawPassword = userPasswords[idx];
       toCreate.push({
         email: normalizedEmail,
         fullName: item.fullName.trim(),

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { SafeExternalLink } from '../../../components/common/SafeExternalLink';
 import {
   AlertCircle,
   BookOpen,
@@ -468,15 +469,14 @@ export const LessonResourcePreviewModal: React.FC<LessonResourcePreviewModalProp
                     <Download size={14} />
                     <span>Tải về máy</span>
                   </button>
-                  <a
-                    href={attachment.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <SafeExternalLink
+                    url={attachment.url}
+                    allowRelative
                     className="tku-rp-action-btn"
                   >
                     <ExternalLink size={14} />
                     <span>Mở liên kết gốc</span>
-                  </a>
+                  </SafeExternalLink>
                 </div>
               </div>
             )

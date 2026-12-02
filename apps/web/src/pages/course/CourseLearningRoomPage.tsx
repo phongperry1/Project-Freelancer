@@ -14,6 +14,7 @@ import {
   Clock,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   FileCheck,
   FileDown,
@@ -67,6 +68,11 @@ import { LessonFlashcardsPane } from './components/LessonFlashcardsPane';
 import { LessonResourcePreviewModal } from './components/LessonResourcePreviewModal';
 import { ChemistryReferenceModal } from '../../components/common/ChemistryReferenceModal';
 import { downloadCourseCertificatePdf } from '../../utils/certificatePdf';
+import { formatDateParts, formatDateTime, formatVideoTime } from '../../utils/dateFormat';
+import DOMPurify from 'dompurify';
+import { getInitials } from '../../utils/userDisplay';
+import { getSafeExternalUrl } from '../../utils/urlSafety';
+import { getYouTubeEmbedUrl, getYouTubeVideoId, isDirectVideoUrl } from '../../utils/videoUrl';
 import './courseLearningRoom.css';
 
 // ============================================================================
@@ -74,6 +80,7 @@ import './courseLearningRoom.css';
 // ============================================================================
 interface YouTubePlayerInstance {
   getCurrentTime: () => number;
+  getDuration?: () => number;
   getPlayerState: () => number;
   seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
   pauseVideo: () => void;
@@ -98,33 +105,28 @@ interface YouTubeNamespace {
   ) => YouTubePlayerInstance;
 }
 
+const YOUTUBE_FALLBACK_LINK_STYLE: React.CSSProperties = {
+  position: 'absolute',
+  top: '12px',
+  right: '12px',
+  zIndex: 4,
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  padding: '6px 11px',
+  borderRadius: '999px',
+  background: 'rgba(15, 23, 42, 0.78)',
+  color: '#f8fafc',
+  border: '1px solid rgba(255, 255, 255, 0.2)',
+  fontSize: '12px',
+  fontWeight: 600,
+  textDecoration: 'none',
+  backdropFilter: 'blur(6px)',
+};
+
 const getYT = (): YouTubeNamespace | undefined => {
   if (typeof window === 'undefined') return undefined;
   return (window as unknown as { YT?: YouTubeNamespace }).YT;
-};
-
-const getYouTubeVideoId = (url: string | null | undefined): string | null => {
-  if (!url) return null;
-  const clean = url.trim();
-  if (/^[a-zA-Z0-9_-]{11}$/.test(clean)) {
-    return clean;
-  }
-  const match = clean.match(
-    /(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?|shorts|live)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/,
-  );
-  return match?.[1] || null;
-};
-
-const isDirectVideoUrl = (url: string | null | undefined): boolean => {
-  if (!url) return false;
-  return /\.(mp4|webm|ogg|mov)($|\?)/i.test(url) || url.includes('cloudinary');
-};
-
-const formatVideoTime = (seconds: number): string => {
-  if (isNaN(seconds) || seconds < 0) return '00:00';
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
 export type LessonAttachment = ParsedLessonAttachmentItem;
@@ -157,6 +159,7 @@ const loadYouTubeIframeApi = (): Promise<void> => {
         resolve();
       } else if (attempts > 40) {
         if (interval) clearInterval(interval);
+        youtubeApiPromise = null;
         resolve();
       }
     }, 100);
@@ -169,12 +172,11 @@ const MAX_ALLOWED_SEEK_FORWARD_SECONDS = 10;
 const PROGRESS_SAVE_INTERVAL_MS = 12_000;
 
 const sanitizeLessonHtml = (rawHtml: string): string => {
-  return rawHtml
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
-    .replace(/<(object|embed)[\s\S]*?>[\s\S]*?<\/\1>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+  return DOMPurify.sanitize(rawHtml, {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select'],
+    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur', 'srcdoc'],
+  });
 };
 
 const formatLessonTitle = (title: string, index: number): string => {
@@ -195,7 +197,7 @@ interface YouTubeVideoPlayerProps {
   onEnded: () => void;
   onSeekWarning: (maxWatchedSec: number) => void;
   resumeTrigger: number;
-  onTimeUpdate?: (seconds: number) => void;
+  onTimeUpdate?: (seconds: number, duration?: number) => void;
   seekTarget?: { time: number; trigger: number } | null;
 }
 
@@ -311,8 +313,15 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
         // 1: PLAYING, 3: BUFFERING
         if (state === 1 || state === 3) {
           const currentTime = player.getCurrentTime();
+          const duration =
+            typeof player.getDuration === 'function' ? player.getDuration() : undefined;
           if (typeof currentTime === 'number' && !isNaN(currentTime)) {
-            onTimeUpdateRef.current?.(currentTime);
+            onTimeUpdateRef.current?.(
+              currentTime,
+              typeof duration === 'number' && !isNaN(duration) && duration > 0
+                ? duration
+                : undefined,
+            );
             // Chỉ hiển thị cảnh báo và kéo lùi nếu tua video nhanh quá 10 giây
             if (currentTime > maxWatchedTimeRef.current + MAX_ALLOWED_SEEK_FORWARD_SECONDS) {
               player.seekTo(maxWatchedTimeRef.current, true);
@@ -361,17 +370,31 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
   }, [resumeTrigger]);
 
   if (apiFailed) {
+    const fallbackEmbedSrc =
+      getYouTubeEmbedUrl(videoId, { startSeconds: safeInitialPosition }) ??
+      `https://www.youtube.com/embed/${videoId}`;
     return (
-      <iframe
-        key={`yt-fallback-${videoId}`}
-        className="tku-learning-video-iframe"
-        src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1${
-          safeInitialPosition >= 3 ? `&start=${safeInitialPosition}` : ''
-        }`}
-        title={title}
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-        allowFullScreen
-      />
+      <>
+        <iframe
+          key={`yt-fallback-${videoId}`}
+          className="tku-learning-video-iframe"
+          src={fallbackEmbedSrc}
+          title={title}
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+        />
+        <a
+          href={`https://youtu.be/${videoId}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Nếu trình duyệt chặn cookie khiến không phát được trong khung nhúng, bấm để mở trực tiếp trên YouTube"
+          style={YOUTUBE_FALLBACK_LINK_STYLE}
+        >
+          <ExternalLink size={13} />
+          <span>Mở trên YouTube</span>
+        </a>
+      </>
     );
   }
 
@@ -388,7 +411,7 @@ interface NativeVideoPlayerProps {
   onEnded: () => void;
   onSeekWarning: (maxWatchedSec: number) => void;
   resumeTrigger: number;
-  onTimeUpdate?: (seconds: number) => void;
+  onTimeUpdate?: (seconds: number, duration?: number) => void;
   seekTarget?: { time: number; trigger: number } | null;
 }
 
@@ -482,7 +505,11 @@ const NativeVideoPlayer: React.FC<NativeVideoPlayerProps> = ({
       onSeeking={checkSeeking}
       onTimeUpdate={(e) => {
         checkSeeking();
-        onTimeUpdateRef.current?.(e.currentTarget.currentTime);
+        const duration = e.currentTarget.duration;
+        onTimeUpdateRef.current?.(
+          e.currentTarget.currentTime,
+          Number.isFinite(duration) && duration > 0 ? duration : undefined,
+        );
       }}
       onEnded={handleEnded}
     >
@@ -502,21 +529,6 @@ const sortLessonNotes = (list: LessonNoteItem[]): LessonNoteItem[] =>
     if (ta !== tb) return ta - tb;
     return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
   });
-
-const formatNoteCreatedDate = (dateStr: string): string => {
-  try {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return dateStr;
-  }
-};
 
 interface LessonNotesPaneProps {
   courseId: string;
@@ -777,7 +789,7 @@ const LessonNotesPane: React.FC<LessonNotesPaneProps> = React.memo(
                             Ghi chú chung
                           </span>
                         )}
-                        <span className="tku-note-item__date">{formatNoteCreatedDate(note.createdAt)}</span>
+                        <span className="tku-note-item__date">{formatDateTime(note.createdAt, note.createdAt)}</span>
                       </div>
 
                       <div className="tku-note-item__actions">
@@ -1225,6 +1237,12 @@ export const CourseLearningRoomPage: React.FC = () => {
     return allLessons[0];
   }, [allLessons, lessonId, data]);
 
+  const activeLessonContent = activeLesson?.content;
+  const sanitizedLessonHtml = useMemo<string>(() => {
+    if (!activeLessonContent) return '';
+    return sanitizeLessonHtml(activeLessonContent).replace(/\n/g, '<br/>');
+  }, [activeLessonContent]);
+
   // 4. Identify the chapter of the active lesson
   const activeChapter = useMemo<LearningChapterItem | null>(() => {
     if (!data?.chapters || !activeLesson) return null;
@@ -1262,8 +1280,14 @@ export const CourseLearningRoomPage: React.FC = () => {
 
   const handleDownloadAttachment = useCallback(
     async (att: LessonAttachment) => {
+      const safeUrl = getSafeExternalUrl(att.url, { allowRelative: true });
+
       if (isWebPageAttachmentUrl(att.url, att.type)) {
-        window.open(att.url, '_blank', 'noopener,noreferrer');
+        if (!safeUrl) {
+          toast.error('Liên kết tài liệu không hợp lệ hoặc không an toàn.');
+          return;
+        }
+        window.open(safeUrl, '_blank', 'noopener,noreferrer');
         toast.success(`Đang mở liên kết tài liệu: ${att.title}`);
         return;
       }
@@ -1285,7 +1309,11 @@ export const CourseLearningRoomPage: React.FC = () => {
       const isUuidAttachment = isDatabaseAttachmentId(att.id);
 
       if (!att.url.startsWith('http') && !isUuidAttachment) {
-        triggerDownload(att.url, initialFilename, true);
+        if (!safeUrl) {
+          toast.error('Liên kết tài liệu không hợp lệ hoặc không an toàn.');
+          return;
+        }
+        triggerDownload(safeUrl, initialFilename, true);
         toast.success(`Đang tải xuống: ${initialFilename}`);
         return;
       }
@@ -1299,7 +1327,11 @@ export const CourseLearningRoomPage: React.FC = () => {
         });
 
         if (resolved.isHtmlPage || !resolved.blob) {
-          window.open(att.url, '_blank', 'noopener,noreferrer');
+          if (!safeUrl) {
+            toast.error('Liên kết tài liệu không hợp lệ hoặc không an toàn.');
+            return;
+          }
+          window.open(safeUrl, '_blank', 'noopener,noreferrer');
           toast.success(`Đang mở tài liệu: ${att.title}`);
           return;
         }
@@ -1312,12 +1344,12 @@ export const CourseLearningRoomPage: React.FC = () => {
         }
         toast.success(`Đã tải về đúng định dạng: ${resolved.filename}`);
       } catch (err: unknown) {
-        if (isUuidAttachment) {
+        if (isUuidAttachment || !safeUrl) {
           toast.error(
             err instanceof Error ? err.message : `Không thể tải xuống tệp ${initialFilename}.`,
           );
         } else {
-          window.open(att.url, '_blank', 'noopener,noreferrer');
+          window.open(safeUrl, '_blank', 'noopener,noreferrer');
           toast.info(`Đang mở tệp để tải xuống: ${initialFilename}`);
         }
       } finally {
@@ -1417,6 +1449,8 @@ export const CourseLearningRoomPage: React.FC = () => {
           progressPercent: 100,
         });
 
+        completedLessonIdsRef.current.add(activeLesson.id);
+
         setData((prev) => {
           if (!prev) return null;
           const updatedChapters = prev.chapters.map((ch) => ({
@@ -1485,19 +1519,56 @@ export const CourseLearningRoomPage: React.FC = () => {
   }, []);
 
   const currentVideoTimeRef = useRef<number>(0);
+  const currentVideoDurationRef = useRef<number>(0);
   const lastSavedPositionRef = useRef<number>(0);
-  const [seekTarget, setSeekTarget] = useState<{ time: number; trigger: number } | null>(null);
+  const activeLessonLastPosRef = useRef<number>(0);
+  const activeLessonIdRef = useRef<string | undefined>(undefined);
+  const completedLessonIdsRef = useRef<Set<string>>(new Set());
+  const hasPrecedingBlocker = Boolean(firstIncompletePrecedingLesson);
+
+  useEffect(() => {
+    activeLessonLastPosRef.current = activeLesson?.lastPosition ?? 0;
+    activeLessonIdRef.current = activeLesson?.id;
+    if (activeLesson?.id && activeLesson.isCompleted) {
+      completedLessonIdsRef.current.add(activeLesson.id);
+    }
+  }, [activeLesson?.id, activeLesson?.lastPosition, activeLesson?.isCompleted]);
+
+  const [seekTarget, setSeekTarget] = useState<{
+    lessonId: string;
+    time: number;
+    trigger: number;
+  } | null>(null);
 
   const flushLessonPosition = useCallback(
-    (targetCourseId: string | undefined, targetLessonId: string | undefined, targetCompleted: boolean | undefined) => {
-      if (!targetCourseId || !targetLessonId || targetCompleted) return;
+    (
+      targetCourseId: string | undefined,
+      targetLessonId: string | undefined,
+      targetCompleted: boolean | undefined,
+      hasBlocker: boolean,
+    ) => {
+      if (
+        !targetCourseId ||
+        !targetLessonId ||
+        targetCompleted ||
+        hasBlocker ||
+        completedLessonIdsRef.current.has(targetLessonId)
+      ) {
+        return;
+      }
       const currentPos = Math.floor(currentVideoTimeRef.current);
       if (currentPos < 3 || Math.abs(currentPos - lastSavedPositionRef.current) < 5) {
         return;
       }
       lastSavedPositionRef.current = currentPos;
+      const duration = currentVideoDurationRef.current;
+      const computedPercent =
+        duration > 0 ? Math.min(99, Math.max(1, Math.round((currentPos / duration) * 100))) : undefined;
       void courseService
-        .updateLessonProgress(targetCourseId, targetLessonId, { lastPosition: currentPos })
+        .updateLessonProgress(targetCourseId, targetLessonId, {
+          lastPosition: currentPos,
+          ...(computedPercent !== undefined ? { progressPercent: computedPercent } : {}),
+        })
         .then(() => {
           setData((prev) => {
             if (!prev) return null;
@@ -1506,7 +1577,15 @@ export const CourseLearningRoomPage: React.FC = () => {
               chapters: prev.chapters.map((ch) => ({
                 ...ch,
                 lessons: ch.lessons.map((les) =>
-                  les.id === targetLessonId ? { ...les, lastPosition: currentPos } : les,
+                  les.id === targetLessonId
+                    ? {
+                        ...les,
+                        lastPosition: currentPos,
+                        ...(computedPercent !== undefined
+                          ? { progressPercent: Math.max(les.progressPercent, computedPercent) }
+                          : {}),
+                      }
+                    : les,
                 ),
               })),
             };
@@ -1517,25 +1596,30 @@ export const CourseLearningRoomPage: React.FC = () => {
     [],
   );
 
+  // Chỉ khởi tạo lại bộ đếm vị trí video khi chuyển bài học khác (tránh reset khi heartbeat lưu tiến độ)
+  useEffect(() => {
+    const initialPos = activeLessonLastPosRef.current;
+    currentVideoTimeRef.current = initialPos;
+    currentVideoDurationRef.current = 0;
+    lastSavedPositionRef.current = initialPos;
+  }, [activeLesson?.id]);
+
   useEffect(() => {
     const lessonIdSnap = activeLesson?.id;
     const isCompletedSnap = activeLesson?.isCompleted;
-    const initialPos = activeLesson?.lastPosition ?? 0;
+    const hasPrecedingBlockerSnap = hasPrecedingBlocker;
 
-    currentVideoTimeRef.current = initialPos;
-    lastSavedPositionRef.current = initialPos;
-
-    if (!courseId || !lessonIdSnap || isCompletedSnap) {
+    if (!courseId || !lessonIdSnap || isCompletedSnap || hasPrecedingBlockerSnap) {
       return;
     }
 
     const timerId = setInterval(() => {
-      flushLessonPosition(courseId, lessonIdSnap, isCompletedSnap);
+      flushLessonPosition(courseId, lessonIdSnap, isCompletedSnap, hasPrecedingBlockerSnap);
     }, PROGRESS_SAVE_INTERVAL_MS);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        flushLessonPosition(courseId, lessonIdSnap, isCompletedSnap);
+        flushLessonPosition(courseId, lessonIdSnap, isCompletedSnap, hasPrecedingBlockerSnap);
       }
     };
 
@@ -1544,18 +1628,30 @@ export const CourseLearningRoomPage: React.FC = () => {
     return () => {
       clearInterval(timerId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      flushLessonPosition(courseId, lessonIdSnap, isCompletedSnap);
+      flushLessonPosition(courseId, lessonIdSnap, isCompletedSnap, hasPrecedingBlockerSnap);
     };
-  }, [courseId, activeLesson?.id, activeLesson?.isCompleted, activeLesson?.lastPosition, flushLessonPosition]);
+  }, [
+    courseId,
+    activeLesson?.id,
+    activeLesson?.isCompleted,
+    hasPrecedingBlocker,
+    flushLessonPosition,
+  ]);
 
-  const handleTimeUpdate = useCallback((seconds: number) => {
+  const handleTimeUpdate = useCallback((seconds: number, duration?: number) => {
     currentVideoTimeRef.current = seconds;
+    if (typeof duration === 'number' && duration > 0) {
+      currentVideoDurationRef.current = duration;
+    }
   }, []);
 
   const getCurrentVideoTime = useCallback(() => currentVideoTimeRef.current, []);
 
   const handleSeekToTimestamp = useCallback((seconds: number) => {
-    setSeekTarget({ time: seconds, trigger: Date.now() });
+    const targetLessonId = activeLessonIdRef.current;
+    if (targetLessonId) {
+      setSeekTarget({ lessonId: targetLessonId, time: seconds, trigger: Date.now() });
+    }
     const playerCard = document.getElementById('main-learning-content');
     if (playerCard) {
       playerCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1573,18 +1669,18 @@ export const CourseLearningRoomPage: React.FC = () => {
 
   // Format teacher initials
   const teacherFullName = data?.course?.teacher?.fullName;
-  const teacherInitials = useMemo(() => {
-    if (!teacherFullName) return 'GV';
-    const parts = teacherFullName.trim().split(/\s+/);
-    return parts.length >= 2
-      ? (parts[parts.length - 2][0] + parts[parts.length - 1][0]).toUpperCase()
-      : parts[0].slice(0, 2).toUpperCase();
-  }, [teacherFullName]);
+  const teacherInitials = useMemo(
+    () => getInitials(teacherFullName, 'GV'),
+    [teacherFullName],
+  );
 
   // --------------------------------------------------------------------------
   // RENDER: LOADING STATE
   // --------------------------------------------------------------------------
-  if (isLoading) {
+  const isCourseTransitioning = Boolean(
+    courseId && data?.course?.id && data.course.id !== courseId && !errorMessage,
+  );
+  if (isLoading || isCourseTransitioning) {
     return (
       <div className="tku-learning-loading-screen" role="status" aria-live="polite">
         <Loader2 className="tku-learning-spinner" size={48} />
@@ -1726,7 +1822,11 @@ export const CourseLearningRoomPage: React.FC = () => {
                     onSeekWarning={handleSeekWarning}
                     resumeTrigger={resumeTrigger}
                     onTimeUpdate={handleTimeUpdate}
-                    seekTarget={seekTarget}
+                    seekTarget={
+                      seekTarget && seekTarget.lessonId === activeLesson?.id
+                        ? seekTarget
+                        : null
+                    }
                   />
                 ) : isDirectVideo && activeLesson?.videoUrl ? (
                   <NativeVideoPlayer
@@ -1738,7 +1838,11 @@ export const CourseLearningRoomPage: React.FC = () => {
                     onSeekWarning={handleSeekWarning}
                     resumeTrigger={resumeTrigger}
                     onTimeUpdate={handleTimeUpdate}
-                    seekTarget={seekTarget}
+                    seekTarget={
+                      seekTarget && seekTarget.lessonId === activeLesson?.id
+                        ? seekTarget
+                        : null
+                    }
                   />
                 ) : (
                   <div className="tku-learning-no-video">
@@ -1964,11 +2068,11 @@ export const CourseLearningRoomPage: React.FC = () => {
               {/* TAB 1: NỘI DUNG BÀI HỌC */}
               {activeTab === 'content' && (
                 <div className="tku-learning-content-pane">
-                  {activeLesson?.content ? (
-                    <article key={activeLesson.id} className="tku-learning-markdown-body">
+                  {sanitizedLessonHtml ? (
+                    <article key={activeLesson?.id} className="tku-learning-markdown-body">
                       <div
                         dangerouslySetInnerHTML={{
-                          __html: sanitizeLessonHtml(activeLesson.content).replace(/\n/g, '<br/>'),
+                          __html: sanitizedLessonHtml,
                         }}
                       />
                     </article>
@@ -2637,9 +2741,7 @@ export const CourseLearningRoomPage: React.FC = () => {
                             <span>Ngày cấp</span>
                           </span>
                           <strong>
-                            {new Date(certificateData.certificate.issuedAt).toLocaleDateString(
-                              'vi-VN',
-                            )}
+                            {formatDateParts(certificateData.certificate.issuedAt).date}
                           </strong>
                         </div>
                       </div>

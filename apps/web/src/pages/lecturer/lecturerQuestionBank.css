@@ -384,17 +384,24 @@
 .tku-qbank-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 16px 18px;
+  border-radius: 16px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.025);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.tku-qbank-card:hover {
+  border-color: #bfdbfe;
+  box-shadow: 0 8px 22px -6px rgba(29, 104, 242, 0.08);
 }
 
 .tku-qbank-card__top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
@@ -402,19 +409,25 @@
 .tku-qbank-badges {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 
 .tku-qbank-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   font-size: 11.5px;
   font-weight: 700;
   padding: 3px 10px;
   border-radius: 999px;
   border: 1px solid transparent;
+}
+
+.tku-qbank-badge--index {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
 }
 
 .tku-qbank-badge--topic {
@@ -448,6 +461,18 @@
 }
 
 .tku-qbank-badge--neutral {
+  background: #f8fafc;
+  color: #475569;
+  border-color: #e2e8f0;
+}
+
+.tku-qbank-badge--shared {
+  background: #f0f9ff;
+  color: #0369a1;
+  border-color: #bae6fd;
+}
+
+.tku-qbank-badge--private {
   background: #f1f5f9;
   color: #475569;
   border-color: #cbd5e1;
@@ -460,21 +485,25 @@
 }
 
 .tku-qbank-icon-btn {
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
   background: #ffffff;
-  color: #475569;
-  border-radius: 8px;
-  padding: 6px 10px;
+  color: #334155;
+  border-radius: 9px;
+  padding: 6px 12px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-family: inherit;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
+  transition: all 0.16s ease;
 }
 
 .tku-qbank-icon-btn:hover {
-  background: #f8fafc;
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d68f2;
 }
 
 .tku-qbank-icon-btn--danger {
@@ -484,13 +513,15 @@
 
 .tku-qbank-icon-btn--danger:hover {
   background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
 }
 
 .tku-qbank-question-text {
-  font-size: 14.5px;
+  font-size: 15px;
   color: #0f172a;
   line-height: 1.55;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .tku-qbank-question-img {
@@ -512,13 +543,34 @@
 .tku-qbank-option {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 8px 11px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid #e2e8f0;
   background: #f8fafc;
-  font-size: 13px;
+  font-size: 13.5px;
   color: #334155;
+}
+
+.tku-qbank-option__letter {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-qbank-option__body {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
 }
 
 .tku-qbank-option.is-correct {
@@ -526,6 +578,25 @@
   border-color: #6ee7b7;
   color: #065f46;
   font-weight: 600;
+}
+
+.tku-qbank-option.is-correct .tku-qbank-option__letter {
+  background: #10b981;
+  border-color: #10b981;
+  color: #ffffff;
+}
+
+.tku-qbank-option__correct-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 
 .tku-qbank-opt-img {
@@ -538,6 +609,34 @@
   object-fit: contain;
 }
 
+.tku-qbank-solution-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fbff;
+  border: 1px solid #dbeafe;
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.tku-qbank-solution-strip__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: #1d68f2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tku-qbank-solution-strip__body {
+  flex: 1;
+  min-width: 0;
+}
+
 .tku-qbank-card__footer {
   display: flex;
   align-items: center;
@@ -546,14 +645,32 @@
   flex-wrap: wrap;
   border-top: 1px solid #f1f5f9;
   padding-top: 10px;
-  font-size: 12px;
+  font-size: 12.5px;
   color: #64748b;
 }
 
-.tku-qbank-footer-meta {
+.tku-qbank-card__footer-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.tku-qbank-footer-dot {
+  color: #cbd5e1;
+}
+
+.tku-qbank-footer-course {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  color: #475569;
+  font-weight: 500;
+}
+
+.tku-qbank-footer-course svg {
+  color: #1d68f2;
 }
 
 .tku-qbank-modal-overlay {
@@ -571,8 +688,8 @@
 
 .tku-qbank-modal {
   width: 100%;
-  max-width: 740px;
-  max-height: 90vh;
+  max-width: 780px;
+  max-height: 92vh;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 18px;
@@ -599,9 +716,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 24px;
+  padding: 16px 24px;
   border-bottom: 1px solid #e2e8f0;
   background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+  flex-shrink: 0;
 }
 
 .tku-qbank-modal__title-wrap {
@@ -661,17 +779,40 @@
 }
 
 .tku-qbank-modal__body {
-  padding: 20px 24px;
+  padding: 16px 22px 20px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  background: #f8fafc;
+}
+
+.tku-qbank-modal-section {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tku-qbank-modal-section__title {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #1d68f2;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f1f5f9;
 }
 
 .tku-qbank-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px 14px;
 }
 
 .tku-qbank-field {
@@ -680,7 +821,8 @@
   gap: 6px;
 }
 
-.tku-qbank-field label {
+.tku-qbank-field > label,
+.tku-qbank-field__header > label {
   font-size: 12.5px;
   font-weight: 700;
   color: #334155;
@@ -694,18 +836,15 @@
   flex-wrap: wrap;
 }
 
-.tku-qbank-required {
-  color: #dc2626;
+.tku-qbank-field__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.tku-qbank-hint-pill {
-  font-size: 11px;
-  font-weight: 700;
-  color: #1d68f2;
-  background: #eff6ff;
-  border: 1px solid #dbeafe;
-  padding: 2px 9px;
-  border-radius: 999px;
+.tku-qbank-required {
+  color: #dc2626;
 }
 
 .tku-qbank-field__hint {
@@ -737,23 +876,24 @@
   z-index: 140;
 }
 
-.tku-qbank-media-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+.tku-qbank-loading {
+  min-height: 260px;
+}
+
+.tku-qbank-hidden-input {
+  display: none;
 }
 
 .tku-qbank-media-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 12px;
-  border-radius: 9px;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
   border: 1px dashed #cbd5e1;
   background: #f8fafc;
   color: #334155;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
@@ -775,7 +915,7 @@
 .tku-qbank-media-btn--danger:hover {
   background: #fee2e2;
   border-color: #fca5a5;
-  color: #b91c1c;
+  color: #b91c1c !important;
 }
 
 .tku-qbank-media-preview {
@@ -805,25 +945,29 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 7px 10px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
+  padding: 6px 10px;
+  border-radius: 11px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
   transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
+.tku-qbank-opt-card:hover {
+  border-color: #cbd5e1;
+}
+
 .tku-qbank-opt-card:focus-within {
-  border-color: #93c5fd;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.08);
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.09);
 }
 
 .tku-qbank-opt-card.is-correct {
-  background: #ecfdf5;
-  border-color: #6ee7b7;
+  background: #f0fdf4;
+  border-color: #34d399;
 }
 
 .tku-qbank-opt-card.is-correct:focus-within {
+  border-color: #10b981;
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
 }
 
@@ -834,30 +978,31 @@
 }
 
 .tku-qbank-opt-check {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
   cursor: pointer;
   flex-shrink: 0;
   margin: 0;
 }
 
-.tku-qbank-opt-check input {
-  width: 16px;
-  height: 16px;
+.tku-qbank-opt-native-input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
   margin: 0;
-  accent-color: #10b981;
-  cursor: pointer;
+  pointer-events: none;
 }
 
 .tku-qbank-opt-letter {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
   color: #475569;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -865,41 +1010,63 @@
   transition: all 0.15s ease;
 }
 
+.tku-qbank-opt-check:hover .tku-qbank-opt-letter {
+  border-color: #94a3b8;
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.tku-qbank-opt-native-input:focus-visible + .tku-qbank-opt-letter {
+  box-shadow: 0 0 0 3px rgba(29, 104, 242, 0.25);
+}
+
 .tku-qbank-opt-card.is-correct .tku-qbank-opt-letter {
   background: #10b981;
   border-color: #10b981;
   color: #ffffff;
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.28);
 }
 
 .tku-qbank-opt-input {
   flex: 1;
   min-width: 0;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 7px 10px;
-  font-size: 13.5px;
+  border: none;
+  padding: 6px 4px;
+  font-size: 13.75px;
+  font-weight: 500;
   color: #0f172a;
-  background: #ffffff;
+  background: transparent;
   font-family: inherit;
   outline: none;
-  transition: border-color 0.15s ease;
 }
 
-.tku-qbank-opt-input:focus {
-  border-color: #cbd5e1;
+.tku-qbank-opt-input::placeholder {
+  color: #94a3b8;
+  font-weight: 400;
 }
 
-.tku-qbank-opt-card.is-correct .tku-qbank-opt-input {
-  background: rgba(255, 255, 255, 0.85);
+.tku-qbank-opt-correct-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tku-qbank-opt-action-btn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #475569;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -927,7 +1094,7 @@
 }
 
 .tku-qbank-opt-preview {
-  margin-left: 62px;
+  margin-left: 40px;
   padding: 6px;
   border-radius: 8px;
   border: 1px solid #cbd5e1;
@@ -953,6 +1120,7 @@
   border: 1px solid #e2e8f0;
   background: #f8fafc;
   cursor: pointer;
+  flex-shrink: 0;
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
@@ -1054,9 +1222,10 @@
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding: 15px 24px;
+  padding: 14px 24px;
   border-top: 1px solid #e2e8f0;
-  background: #f8fafc;
+  background: #ffffff;
+  flex-shrink: 0;
 }
 
 .tku-qbank-empty {

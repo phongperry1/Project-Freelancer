@@ -10,7 +10,6 @@ import {
   Body,
   HttpCode,
   HttpStatus,
-  BadRequestException,
   ForbiddenException,
   ParseUUIDPipe,
   Res,
@@ -21,18 +20,31 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiOperation,
   ApiParam,
-  ApiProperty,
   ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Min, MinLength } from 'class-validator';
 
 import { CourseService } from './course.service.js';
+import {
+  CreateCommentDto,
+  CreateLessonNoteDto,
+  EnrollWithKeyDto,
+  GeneratePracticeExamDto,
+  SaveAssessmentDraftDto,
+  SubmitAssessmentDto,
+  UpdateFlashcardProgressDto,
+  UpdateLessonNoteDto,
+  UpdateLessonProgressDto,
+  UpdateWeeklyGoalDto,
+  UpsertCourseReviewDto,
+  UpsertLessonFeedbackDto,
+} from './dto/course-actions.dto.js';
 import {
   CloudinaryService,
   type UploadedFileDto,
@@ -45,87 +57,6 @@ import {
   Roles,
   type RequestUser,
 } from '../auth/decorators/index.js';
-
-export class EnrollWithKeyDto {
-  @ApiProperty({
-    description: 'Mã Key tham gia khóa học (dùng 1 lần, định dạng: TKU-CHEM-XXXX-YYYY)',
-    example: 'TKU-CHEM-8X92-KL41',
-  })
-  @IsNotEmpty({ message: 'Vui lòng nhập mã Key kích hoạt.' })
-  @IsString({ message: 'Mã Key phải là chuỗi ký tự.' })
-  @MinLength(6, { message: 'Mã Key kích hoạt phải có độ dài tối thiểu 6 ký tự.' })
-  key!: string;
-}
-
-export class CreateCommentDto {
-  @ApiProperty({
-    description: 'Nội dung câu hỏi hoặc phản hồi thảo luận',
-    example: 'Thầy cho em hỏi ở mốc 05:24 tại sao chất X lại phản ứng tạo kết tủa?',
-  })
-  @IsNotEmpty({ message: 'Nội dung thảo luận không được để trống.' })
-  @IsString({ message: 'Nội dung thảo luận phải là chuỗi ký tự.' })
-  content!: string;
-
-  @ApiProperty({
-    description: 'Mã UUID của câu hỏi gốc nếu là câu trả lời phân cấp (Nested Reply)',
-    required: false,
-    example: 'd290f1ee-6c54-4b01-90e6-d701748f0851',
-  })
-  @IsOptional()
-  @IsUUID(undefined, { message: 'Mã câu hỏi gốc không đúng định dạng UUID.' })
-  parentId?: string;
-
-  @ApiProperty({
-    description: 'Mốc thời gian video bài giảng (tính bằng giây, ví dụ 324 cho 05:24)',
-    required: false,
-    example: 324,
-  })
-  @IsOptional()
-  @IsInt({ message: 'Mốc thời gian video phải là số nguyên (giây).' })
-  @Min(0, { message: 'Mốc thời gian video không được là số âm.' })
-  videoTimestamp?: number;
-}
-
-export class CreateLessonNoteDto {
-  @ApiProperty({
-    description: 'Nội dung ghi chú của học sinh',
-    example: 'Este no, đơn chức mạch hở: CnH2nO2 (n >= 2).',
-  })
-  @IsNotEmpty({ message: 'Nội dung ghi chú không được để trống.' })
-  @IsString({ message: 'Nội dung ghi chú phải là chuỗi ký tự.' })
-  content!: string;
-
-  @ApiProperty({
-    description: 'Mốc thời gian video bài giảng tính theo giây (ví dụ: 225 = 03:45)',
-    example: 225,
-    required: false,
-  })
-  @IsOptional()
-  @IsInt({ message: 'Mốc thời gian video phải là số nguyên giây.' })
-  @Min(0, { message: 'Mốc thời gian không được âm.' })
-  videoTimestamp?: number;
-}
-
-export class UpdateLessonNoteDto {
-  @ApiProperty({
-    description: 'Nội dung ghi chú cập nhật',
-    example: 'Este no, đơn chức mạch hở: CnH2nO2 (n >= 2). Phản ứng thủy phân kiềm là phản ứng một chiều.',
-    required: false,
-  })
-  @IsOptional()
-  @IsString({ message: 'Nội dung ghi chú phải là chuỗi ký tự.' })
-  content?: string;
-
-  @ApiProperty({
-    description: 'Mốc thời gian video bài giảng tính theo giây',
-    example: 240,
-    required: false,
-  })
-  @IsOptional()
-  @IsInt({ message: 'Mốc thời gian video phải là số nguyên giây.' })
-  @Min(0, { message: 'Mốc thời gian không được âm.' })
-  videoTimestamp?: number;
-}
 
 @ApiTags('Courses')
 @Controller('api/v1/courses')
@@ -237,12 +168,7 @@ export class CourseController {
   @ApiOperation({ summary: 'Học sinh tự sinh đề luyện tập tương tác theo ma trận độ khó từ ngân hàng câu hỏi' })
   async generateStudentPracticeExam(
     @CurrentUser('id') studentId: string,
-    @Body()
-    body: {
-      courseId?: string;
-      topic?: string;
-      matrix?: Partial<Record<'RECOGNITION' | 'UNDERSTANDING' | 'APPLICATION' | 'HIGH_APPLICATION', number>>;
-    },
+    @Body() body: GeneratePracticeExamDto,
   ) {
     return this.courseService.generateStudentPracticeExam(studentId, body || {});
   }
@@ -272,7 +198,7 @@ export class CourseController {
   @ApiResponse({ status: 200, description: 'Đã cập nhật mục tiêu tuần' })
   async updateStudentWeeklyGoal(
     @CurrentUser('id') studentId: string,
-    @Body() body: { weeklyGoalLessons?: number },
+    @Body() body: UpdateWeeklyGoalDto,
   ) {
     return this.courseService.updateStudentWeeklyGoal(
       studentId,
@@ -324,6 +250,16 @@ export class CourseController {
   }
 
   @Public()
+  @Get(':id/preview')
+  @ApiOperation({ summary: 'Xem thông tin video học thử công khai của khóa học' })
+  @ApiParam({ name: 'id', description: 'Mã UUID của khóa học' })
+  @ApiResponse({ status: 200, description: 'Thông tin bài học thử công khai (không lộ video khóa)' })
+  @ApiResponse({ status: 404, description: 'Không tìm thấy khóa học' })
+  async getCoursePreview(@Param('id', ParseUUIDPipe) id: string) {
+    return this.courseService.getCoursePreview(id);
+  }
+
+  @Public()
   @Get(':id')
   @ApiOperation({ summary: 'Xem chi tiết khóa học công khai theo ID' })
   @ApiParam({ name: 'id', description: 'Mã UUID của khóa học' })
@@ -345,6 +281,7 @@ export class CourseController {
     return this.courseService.checkStudentEnrollment(id, user?.id, user?.role);
   }
 
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Roles('STUDENT')
   @Post(':id/enroll-with-key')
   @ApiBearerAuth()
@@ -360,10 +297,6 @@ export class CourseController {
     @Body() body: EnrollWithKeyDto,
     @CurrentUser('id') studentId: string,
   ) {
-    if (!body?.key?.trim()) {
-      throw new BadRequestException('Vui lòng nhập mã Key kích hoạt.');
-    }
-
     return this.courseService.enrollWithKey(id, studentId, body.key);
   }
 
@@ -410,7 +343,7 @@ export class CourseController {
   async updateLessonProgress(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
-    @Body() body: { isCompleted?: boolean; lastPosition?: number; progressPercent?: number },
+    @Body() body: UpdateLessonProgressDto,
     @CurrentUser('id') studentId: string,
   ) {
     return this.courseService.updateLessonProgress(id, lessonId, studentId, body);
@@ -493,6 +426,7 @@ export class CourseController {
     return this.courseService.getAssessmentForTake(id, assessmentId, studentId);
   }
 
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Roles('STUDENT')
   @Post(':id/assessments/:assessmentId/upload-answer')
   @HttpCode(HttpStatus.OK)
@@ -512,12 +446,6 @@ export class CourseController {
     @UploadedFile() file: UploadedFileDto,
     @CurrentUser('id') studentId: string,
   ): Promise<{ url: string }> {
-    if (!file) {
-      throw new BadRequestException('Vui lòng chọn hình ảnh bài làm để tải lên.');
-    }
-    if (!file.mimetype?.startsWith('image/')) {
-      throw new BadRequestException('Chỉ chấp nhận tệp hình ảnh (JPG, PNG, WEBP...).');
-    }
     await this.courseService.assertStudentAssessmentAccess(id, assessmentId, studentId);
     const url = await this.cloudinaryService.uploadImage(file, 'essay-answers');
     return { url };
@@ -531,28 +459,7 @@ export class CourseController {
   async saveAssessmentDraft(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
-    @Body()
-    body: {
-      answers?: Record<
-        string,
-        {
-          selectedOptionId?: string;
-          selectedOptionIds?: string[];
-          answerText?: string;
-          answerImageUrl?: string;
-        }
-      >;
-      flaggedQuestionIds?: string[];
-      antiCheat?: {
-        tabSwitchCount?: number;
-        fullscreenExitCount?: number;
-        violationLogs?: Array<{
-          type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT';
-          timestamp: string;
-          detail?: string;
-        }>;
-      };
-    },
+    @Body() body: SaveAssessmentDraftDto,
     @CurrentUser('id') studentId: string,
   ) {
     return this.courseService.saveAssessmentDraft(id, assessmentId, studentId, body || {});
@@ -569,25 +476,7 @@ export class CourseController {
   async submitAssessment(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
-    @Body()
-    body: {
-      answers: Array<{
-        questionId: string;
-        selectedOptionId?: string;
-        selectedOptionIds?: string[];
-        answerText?: string;
-        answerImageUrl?: string;
-      }>;
-      antiCheat?: {
-        tabSwitchCount?: number;
-        fullscreenExitCount?: number;
-        violationLogs?: Array<{
-          type: 'TAB_SWITCH' | 'FULLSCREEN_EXIT';
-          timestamp: string;
-          detail?: string;
-        }>;
-      };
-    },
+    @Body() body: SubmitAssessmentDto,
     @CurrentUser('id') studentId: string,
   ) {
     return this.courseService.submitAssessment(id, assessmentId, studentId, body);
@@ -640,6 +529,7 @@ export class CourseController {
     return this.courseService.getLessonComments(id, lessonId);
   }
 
+  @Roles('STUDENT', 'TEACHER', 'ADMIN')
   @Post(':id/lessons/:lessonId/comments')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Đặt câu hỏi hoặc gửi phản hồi thảo luận kèm mốc thời gian video' })
@@ -719,10 +609,11 @@ export class CourseController {
   @ApiParam({ name: 'lessonId', description: 'Mã UUID của bài học' })
   @ApiResponse({ status: 200, description: 'Danh sách ghi chú kèm mốc thời gian video' })
   async getLessonNotes(
+    @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @CurrentUser('id') studentId: string,
   ) {
-    return this.courseService.getLessonNotes(lessonId, studentId);
+    return this.courseService.getLessonNotes(id, lessonId, studentId);
   }
 
   @Roles('STUDENT')
@@ -792,7 +683,7 @@ export class CourseController {
   async upsertLessonFeedback(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
-    @Body() body: { understanding: 'EASY' | 'NEED_EXPLANATION'; comment?: string; rating?: number },
+    @Body() body: UpsertLessonFeedbackDto,
     @CurrentUser('id') studentId: string,
   ) {
     return this.courseService.upsertLessonFeedback(id, lessonId, studentId, body || {});
@@ -834,7 +725,7 @@ export class CourseController {
   @ApiOperation({ summary: 'Gửi hoặc cập nhật đánh giá sao và nhận xét về khóa học' })
   async upsertCourseReview(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { rating: number; comment?: string },
+    @Body() body: UpsertCourseReviewDto,
     @CurrentUser('id') studentId: string,
   ) {
     return this.courseService.upsertCourseReview(id, studentId, body || {});
@@ -861,7 +752,7 @@ export class CourseController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @Param('flashcardId', ParseUUIDPipe) flashcardId: string,
-    @Body() body: { isMastered?: boolean },
+    @Body() body: UpdateFlashcardProgressDto,
     @CurrentUser('id') studentId: string,
   ) {
     return this.courseService.updateStudentFlashcardProgress(

@@ -41,12 +41,7 @@
 }
 
 /* Variant: Khóa học chưa tham gia (Royal Blue Theme - Đồng bộ hoàn toàn với Ảnh Chương trình Hóa học Lớp 11) */
-.tku-cd-hero--unenrolled,
-.tku-cd-hero--11,
-.tku-cd-hero--other,
-.tku-cd-hero--10,
-.tku-cd-hero--12,
-.tku-cd-hero--exam {
+.tku-cd-hero--unenrolled {
   background: linear-gradient(135deg, #0f2744 0%, #1e3a8a 50%, #2563eb 100%) !important;
 }
 
@@ -184,31 +179,31 @@
 }
 
 /* ==========================================================================
-   MAIN CONTENT LAYOUT (Two columns, 1fr : 380px)
+   MAIN CONTENT LAYOUT (Two columns, 1fr : 390px)
    ========================================================================== */
 .tku-cd-body {
-  padding: 40px 0 80px;
+  padding: 28px 0 68px;
 }
 
 .tku-cd-layout {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 32px;
+  gap: 24px;
 }
 
 @media (min-width: 1024px) {
   .tku-cd-layout {
-    grid-template-columns: minmax(0, 1fr) 390px;
+    grid-template-columns: minmax(0, 1fr) 380px;
     align-items: start;
-    gap: 36px;
+    gap: 28px;
   }
 }
 
 @media (min-width: 1280px) {
   .tku-cd-layout {
-    grid-template-columns: minmax(0, 1fr) 420px;
+    grid-template-columns: minmax(0, 1fr) 405px;
     align-items: start;
-    gap: clamp(32px, 2.5vw, 48px);
+    gap: clamp(28px, 2.2vw, 36px);
   }
 }
 
@@ -218,41 +213,49 @@
 .tku-cd-content-col {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 20px;
 }
 
 .tku-cd-card {
   background-color: #ffffff;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  padding: 32px;
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05);
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 24px 26px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
   transition: all var(--transition-normal);
 }
 
 .tku-cd-card:hover {
-  box-shadow: 0 8px 26px -4px rgba(15, 23, 42, 0.07);
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 22px -6px rgba(15, 23, 42, 0.06);
 }
 
 .tku-cd-card__header {
   display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 22px;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
 .tku-cd-card__icon-box {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-md);
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  color: var(--color-primary);
-  border: 1px solid var(--color-primary-border);
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.1);
+  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.08);
+}
+
+.tku-cd-card__icon-box--amber {
+  background: #fffbeb;
+  color: #d97706;
+  border-color: #fde68a;
+  box-shadow: 0 2px 5px rgba(217, 119, 6, 0.08);
 }
 
 .tku-cd-card__header-info {
@@ -263,10 +266,10 @@
 }
 
 .tku-cd-card__title {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 800;
   color: var(--color-text-main);
-  margin: 0 0 4px;
+  margin: 0 0 3px;
   line-height: 1.3;
   letter-spacing: -0.015em;
   display: flex;
@@ -305,27 +308,29 @@
 }
 
 .tku-cd-features-chips {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 10px;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 .tku-cd-chip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 14px;
-  border-radius: var(--radius-pill);
-  background: var(--color-bg-subtle);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-body);
+  gap: 9px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #334155;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.4;
 }
 
 .tku-cd-chip svg {
-  color: #10b981;
+  color: #059669;
+  flex-shrink: 0;
 }
 
 /* Description Fallback Box */
@@ -444,25 +449,38 @@
 
 .tku-cd-chapter-summary-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--color-border);
-  background-color: var(--color-bg-subtle);
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
   transition: all var(--transition-fast);
 }
 
-.tku-cd-chapter-summary-item:hover {
-  border-color: var(--color-primary-border);
+.tku-cd-chapter-summary-item.has-preview {
+  border-color: #a7f3d0;
   background-color: #ffffff;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.tku-cd-chapter-summary-main {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tku-cd-chapter-summary-item:hover {
+  border-color: #93c5fd;
+  background-color: #ffffff;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.06);
 }
 
 .tku-cd-chapter-summary-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -472,16 +490,17 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: var(--radius-md);
-  background-color: var(--color-primary-light);
-  color: var(--color-primary);
-  font-size: 13px;
-  font-weight: 700;
+  border-radius: 8px;
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #2563eb;
+  font-size: 12.5px;
+  font-weight: 800;
   flex-shrink: 0;
 }
 
 .tku-cd-chapter-summary-title {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--color-text-main);
   white-space: nowrap;
@@ -492,47 +511,57 @@
 .tku-cd-chapter-summary-right {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  color: var(--color-text-muted);
+  gap: 10px;
   flex-shrink: 0;
+}
+
+.tku-cd-chapter-count-pill {
+  padding: 2.5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  white-space: nowrap;
 }
 
 .tku-cd-chapter-lock-icon {
   color: #94a3b8;
 }
 
-/* Locked Content Notice Box (No redundant button) */
+/* Locked Content Notice Box */
 .tku-cd-locked-notice {
-  margin-top: 24px;
-  padding: 20px 22px;
-  border-radius: var(--radius-xl);
+  margin-top: 18px;
+  padding: 16px 20px;
+  border-radius: 14px;
   background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
   border: 1px solid #bfdbfe;
   display: flex;
-  align-items: flex-start;
-  gap: 18px;
-  box-shadow: 0 4px 16px -2px rgba(37, 99, 235, 0.08);
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
 }
 
 .tku-cd-locked-notice-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
   background: #ffffff;
   color: var(--color-primary);
   border: 1px solid #bfdbfe;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.1);
   flex-shrink: 0;
 }
 
 .tku-cd-locked-notice-content {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   flex: 1;
 }
 
@@ -541,30 +570,30 @@
   align-items: center;
   gap: 5px;
   align-self: flex-start;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  color: #2563eb;
+  color: #1d4ed8;
   background: #ffffff;
   border: 1px solid #bfdbfe;
   padding: 2px 9px;
-  border-radius: var(--radius-pill);
+  border-radius: 999px;
   margin-bottom: 2px;
 }
 
 .tku-cd-locked-notice-title {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--color-text-main);
   margin: 0;
 }
 
 .tku-cd-locked-notice-desc {
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--color-text-body);
   margin: 0;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
 /* ==========================================================================
@@ -730,20 +759,6 @@
   margin: 0;
 }
 
-.tku-cd-enroll-btn--outline {
-  background: #ffffff;
-  color: var(--color-text-main, #0f172a);
-  border: 1px solid var(--color-border, #cbd5e1);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.tku-cd-enroll-btn--outline:hover {
-  background: #f8fafc;
-  border-color: var(--color-primary, #2563eb);
-  color: var(--color-primary, #2563eb);
-  transform: translateY(-2px);
-}
-
 .tku-cd-locked-notice--teacher {
   background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
   border-color: #cbd5e1;
@@ -766,11 +781,6 @@
   margin-bottom: 18px;
   flex-wrap: wrap;
   gap: 12px;
-}
-
-.tku-cd-curriculum-summary {
-  font-size: 13.5px;
-  color: var(--color-text-muted);
 }
 
 .tku-cd-expand-all-btn {
@@ -916,12 +926,12 @@
    ========================================================================== */
 .tku-cd-instructor-card {
   display: flex;
-  gap: 22px;
+  gap: 18px;
   align-items: flex-start;
-  padding: 24px;
-  background: var(--color-bg-subtle);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
+  padding: 18px 20px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
   transition: all var(--transition-fast);
 }
 
@@ -1058,10 +1068,10 @@
 
 .tku-cd-enroll-card {
   background-color: #ffffff;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 12px 32px -4px rgba(15, 23, 42, 0.08), 0 0 1px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 10px 28px -6px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
 .tku-cd-enroll-thumb {
@@ -1070,6 +1080,44 @@
   background-color: #0f172a;
   position: relative;
   overflow: hidden;
+}
+
+.tku-cd-thumb-overlay {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.tku-cd-thumb-grade-pill,
+.tku-cd-thumb-enrolled-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.tku-cd-thumb-grade-pill {
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.tku-cd-thumb-enrolled-pill {
+  background: rgba(5, 150, 105, 0.9);
+  border: 1px solid rgba(167, 243, 208, 0.4);
+  color: #ffffff;
 }
 
 .tku-cd-enroll-thumb-img {
@@ -1159,7 +1207,7 @@
 
 /* Card Body */
 .tku-cd-enroll-body {
-  padding: 24px;
+  padding: 20px 22px 22px;
   display: flex;
   flex-direction: column;
 }
@@ -1168,57 +1216,65 @@
 .tku-cd-cta-group {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 
 .tku-cd-enroll-btn {
   width: 100%;
-  height: 50px;
-  border-radius: var(--radius-pill);
+  height: 46px;
+  border-radius: 12px;
   background: linear-gradient(135deg, #1d68f2 0%, #2563eb 100%);
   color: #ffffff;
   border: none;
-  font-size: 15px;
+  font-family: inherit;
+  font-size: 14.5px;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(29, 104, 242, 0.3);
+  box-shadow: 0 4px 14px rgba(29, 104, 242, 0.28);
   transition: all var(--transition-normal);
   text-decoration: none;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 
 .tku-cd-enroll-btn:hover {
   background: linear-gradient(135deg, #1555c8 0%, #1d4ed8 100%);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 22px rgba(29, 104, 242, 0.4);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(29, 104, 242, 0.36);
 }
 
 .tku-cd-enroll-btn--key {
   margin-bottom: 0;
-  background: linear-gradient(135deg, #1d68f2 0%, #2563eb 100%);
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.35);
-}
-
-.tku-cd-enroll-btn--key:hover {
-  background: linear-gradient(135deg, #1555c8 0%, #1d4ed8 100%);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.45);
 }
 
 .tku-cd-enroll-btn--enrolled {
   background: linear-gradient(135deg, #059669 0%, #10b981 100%);
-  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.3);
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.28);
 }
 
 .tku-cd-enroll-btn--enrolled:hover {
   background: linear-gradient(135deg, #047857 0%, #059669 100%);
-  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.4);
+  box-shadow: 0 8px 20px rgba(16, 185, 129, 0.36);
+}
+
+.tku-cd-enroll-btn--outline {
+  background: #ffffff;
+  color: var(--color-text-main, #0f172a);
+  border: 1px solid var(--color-border, #cbd5e1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.tku-cd-enroll-btn--outline:hover {
+  background: #f8fafc;
+  border-color: var(--color-primary, #2563eb);
+  color: var(--color-primary, #2563eb);
+  box-shadow: 0 4px 12px rgba(29, 104, 242, 0.14);
+  transform: translateY(-1px);
 }
 
 .tku-cd-key-badge-hint {
@@ -1238,16 +1294,16 @@
 
 /* Course Benefits Checklist */
 .tku-cd-benefits {
-  margin-bottom: 22px;
-  padding-bottom: 20px;
-  border-bottom: 1px dashed var(--color-border);
+  margin-bottom: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px dashed #e2e8f0;
 }
 
 .tku-cd-benefits-title {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--color-text-main);
-  margin: 0 0 12px;
+  margin: 0 0 11px;
   letter-spacing: -0.01em;
 }
 
@@ -1257,7 +1313,7 @@
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
 .tku-cd-benefits-list li {
@@ -1270,16 +1326,23 @@
 }
 
 .tku-cd-benefits-list li svg {
-  color: var(--color-primary);
+  width: 24px;
+  height: 24px;
+  padding: 5px;
+  border-radius: 7px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  color: #2563eb;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 
 /* Course Metadata Table (Real data from DB) */
 .tku-cd-meta-table-title {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--color-text-main);
-  margin: 0 0 12px;
+  color: #475569;
+  margin: 0 0 10px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -1287,19 +1350,26 @@
 .tku-cd-meta-table {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border-radius: var(--radius-lg);
-  background-color: var(--color-bg-subtle);
-  border: 1px solid var(--color-border);
-  margin-bottom: 18px;
+  gap: 0;
+  padding: 6px 14px;
+  border-radius: 12px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 16px;
 }
 
 .tku-cd-meta-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 13.5px;
+  gap: 12px;
+  padding: 9px 0;
+  font-size: 13px;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.tku-cd-meta-row:last-child {
+  border-bottom: none;
 }
 
 .tku-cd-meta-label {
@@ -1314,7 +1384,7 @@
 }
 
 .tku-cd-meta-value {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text-main);
   text-align: right;
 }
@@ -1322,11 +1392,13 @@
 /* Share Button */
 .tku-cd-share-btn {
   width: 100%;
-  padding: 10px;
-  border-radius: var(--radius-pill);
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
   background-color: #ffffff;
-  border: 1px solid var(--color-border);
-  color: var(--color-text-body);
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-family: inherit;
   font-size: 13.5px;
   font-weight: 600;
   display: flex;
@@ -1338,9 +1410,9 @@
 }
 
 .tku-cd-share-btn:hover {
-  background-color: var(--color-bg-subtle);
-  border-color: #cbd5e1;
-  color: var(--color-text-main);
+  background-color: #eff6ff;
+  border-color: #93c5fd;
+  color: #2563eb;
 }
 
 /* ==========================================================================
@@ -1422,6 +1494,19 @@
 .tku-cd-mobile-btn--key:hover {
   background: linear-gradient(135deg, #1555c8 0%, #1d4ed8 100%);
   transform: translateY(-1px);
+}
+
+.tku-cd-mobile-btn--outline {
+  background: #ffffff;
+  color: var(--color-text-main, #0f172a);
+  border: 1px solid var(--color-border, #cbd5e1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.tku-cd-mobile-btn--outline:hover {
+  background: #f8fafc;
+  border-color: var(--color-primary, #2563eb);
+  color: var(--color-primary, #2563eb);
 }
 
 /* Skeleton Loading */
@@ -1874,3 +1959,292 @@
   transform: translateY(-1px);
 }
 
+
+/* ==========================================================================
+   COURSE REVIEWS SECTION (ĐỒNG BỘ CHUẨN TKU CARD & INPUT)
+   ========================================================================== */
+.tku-cd-review-composer {
+  padding: 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tku-cd-review-composer__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tku-cd-review-composer__label {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tku-cd-review-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tku-cd-review-star-btn {
+  background: none;
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s ease;
+}
+
+.tku-cd-review-star-btn:hover {
+  transform: scale(1.12);
+}
+
+.tku-cd-review-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tku-cd-review-input {
+  flex: 1;
+  min-width: 220px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.tku-cd-review-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.tku-cd-review-submit-btn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: none;
+  background: #2563eb;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+
+.tku-cd-review-submit-btn:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.tku-cd-review-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tku-cd-reviews-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tku-cd-review-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tku-cd-review-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tku-cd-review-card__author {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tku-cd-review-card__stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tku-cd-review-card__comment {
+  margin: 0;
+  font-size: 13.5px;
+  color: #475569;
+  line-height: 1.55;
+}
+
+.tku-cd-reviews-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  color: #64748b;
+  font-size: 13.5px;
+}
+
+.tku-cd-reviews-empty svg {
+  color: #f59e0b;
+  flex-shrink: 0;
+}
+
+/* Preview Trial Video Controls */
+.tku-cd-chapter-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  border: 1px solid #6ee7b7;
+  color: #047857;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.tku-cd-chapter-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  flex-wrap: wrap;
+}
+
+.tku-cd-chapter-preview-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tku-cd-chapter-preview-icon {
+  color: #059669;
+  flex-shrink: 0;
+}
+
+.tku-cd-chapter-preview-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #064e3b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tku-cd-chapter-free-pill {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #6ee7b7;
+  color: #047857;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.tku-cd-chapter-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #059669;
+  background: #059669;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.tku-cd-chapter-preview-btn:hover {
+  background: #047857;
+  transform: translateY(-1px);
+}
+
+.tku-cd-thumb-preview-trigger {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(6px);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.tku-cd-thumb-preview-trigger:hover {
+  background: #059669;
+  border-color: #34d399;
+  transform: translateY(-1px);
+}
+
+.tku-cd-enroll-btn--preview {
+  background: #ecfdf5;
+  border: 1.5px solid #10b981;
+  color: #047857;
+  box-shadow: none;
+  margin-bottom: 0;
+}
+
+.tku-cd-enroll-btn--preview:hover {
+  background: #d1fae5;
+  border-color: #059669;
+  color: #065f46;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.16);
+}
+
+.tku-cd-mobile-btn--preview {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #6ee7b7;
+}

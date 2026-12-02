@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import {
@@ -19,9 +20,10 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../../context/useAuth';
 import { toast } from '../../../context/useToast';
+import { getInitials } from '../../../utils/userDisplay';
 import {
   courseService,
   type LessonAiMessage,
@@ -275,8 +277,23 @@ function renderMarkdownWithKatex(rawText: string): string {
     finalHtml = finalHtml.split(`@@CODE_INLINE_${i}@@`).join(html);
   });
 
-  return finalHtml;
+  return DOMPurify.sanitize(finalHtml, {
+    USE_PROFILES: { html: true },
+    ADD_ATTR: ['aria-hidden', 'xmlns'],
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form'],
+  });
 }
+
+const AiRenderedAnswer: React.FC<{ content: string }> = React.memo(({ content }) => {
+  const sanitizedHtml = useMemo(() => renderMarkdownWithKatex(content), [content]);
+  return (
+    <div
+      className="tku-ai-rendered-content"
+      dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
+    />
+  );
+});
+AiRenderedAnswer.displayName = 'AiRenderedAnswer';
 
 export const LessonAiAssistantPane: React.FC<LessonAiAssistantPaneProps> = React.memo(({
   courseId,
@@ -548,15 +565,10 @@ export const LessonAiAssistantPane: React.FC<LessonAiAssistantPaneProps> = React
     }
   };
 
-  // Tên viết tắt của học sinh
-  const studentFullName = user?.fullName;
-  const studentInitials = (() => {
-    if (!studentFullName) return 'HS';
-    const parts = studentFullName.trim().split(/\s+/);
-    return parts.length >= 2
-      ? (parts[parts.length - 2][0] + parts[parts.length - 1][0]).toUpperCase()
-      : parts[0].slice(0, 2).toUpperCase();
-  })();
+  const studentInitials = useMemo(
+    () => getInitials(user?.fullName, 'HS'),
+    [user?.fullName],
+  );
 
   return (
     <div className="tku-ai-pane">
@@ -768,12 +780,7 @@ export const LessonAiAssistantPane: React.FC<LessonAiAssistantPaneProps> = React
                         <span className="tku-ai-msg__time">{formatTime(item.createdAt)}</span>
                       </div>
                       <div className="tku-ai-bubble tku-ai-bubble--bot">
-                        <div
-                          className="tku-ai-rendered-content"
-                          dangerouslySetInnerHTML={{
-                            __html: renderMarkdownWithKatex(item.answer),
-                          }}
-                        />
+                        <AiRenderedAnswer content={item.answer} />
                         <div className="tku-ai-bubble__actions">
                           <button
                             type="button"

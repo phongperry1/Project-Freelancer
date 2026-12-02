@@ -65,6 +65,7 @@ export interface StudentLessonItem {
   courseGrade: '10' | '11' | '12' | 'exam' | 'other';
   teacher: PublicCourseTeacher;
   hasVideo: boolean;
+  isPreview?: boolean;
   videoUrl?: string | null;
   hasContent: boolean;
   isBookmarked?: boolean;
@@ -104,10 +105,22 @@ export interface PublicCoursesResponse {
   total: number;
 }
 
+export interface CoursePreviewLesson {
+  id: string;
+  title: string;
+  sortOrder: number;
+  chapterId: string;
+  chapterTitle: string;
+  chapterOrder: number;
+  videoUrl: string;
+}
+
 export interface PublicCourseDetailLesson {
   id: string;
   title: string;
   sortOrder: number;
+  hasVideo?: boolean;
+  isPreview?: boolean;
 }
 
 export interface PublicCourseDetailChapter {
@@ -118,6 +131,7 @@ export interface PublicCourseDetailChapter {
 }
 
 export interface PublicCourseDetailResponse extends PublicCourseItem {
+  previewLesson?: CoursePreviewLesson | null;
   chapters: PublicCourseDetailChapter[];
 }
 

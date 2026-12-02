@@ -1,3 +1,5 @@
+import { getSafeRelativeUrl } from './urlSafety';
+
 /**
  * Helper xác định đường dẫn điều hướng an toàn dựa theo vai trò (Role-based Redirect)
  * Đảm bảo:
@@ -10,13 +12,7 @@ export const getRoleRedirectTarget = (
   role?: string,
   redirectParam?: string | null,
 ): string => {
-  const isSafeRelativeUrl =
-    typeof redirectParam === 'string' &&
-    redirectParam.startsWith('/') &&
-    !redirectParam.startsWith('//') &&
-    !redirectParam.startsWith('/\\');
-
-  const cleanRedirect = isSafeRelativeUrl ? redirectParam.trim() : null;
+  const cleanRedirect = getSafeRelativeUrl(redirectParam);
 
   if (role === 'ADMIN') {
     if (cleanRedirect && cleanRedirect.startsWith('/admin')) {

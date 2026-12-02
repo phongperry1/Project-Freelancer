@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -64,6 +65,7 @@ export class AiAssistantController {
     return this.aiAssistantService.getLessonAiHistory(courseId, lessonId, studentId, sessionId);
   }
 
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post('ask')
   @ApiBearerAuth('JWT')
   @ApiOperation({
@@ -134,6 +136,7 @@ export class AiAssistantController {
 export class StudentStudyAiController {
   constructor(private readonly aiAssistantService: AiAssistantService) {}
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Get('weakness-analysis')
   @ApiBearerAuth('JWT')
   @ApiOperation({ summary: 'Phân tích điểm yếu cá nhân của học sinh từ lịch sử làm bài & kho câu sai' })

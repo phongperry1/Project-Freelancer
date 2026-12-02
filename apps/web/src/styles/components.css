@@ -1203,3 +1203,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.w-full {
+  width: 100%;
+}

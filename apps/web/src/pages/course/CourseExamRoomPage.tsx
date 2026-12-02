@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getSafeExternalUrl } from '../../utils/urlSafety';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -827,6 +828,12 @@ export const CourseExamRoomPage: React.FC = () => {
     [questions, currentIndex],
   );
 
+  const rawEssayImageUrl = currentQuestion ? imageAnswers[currentQuestion.id] : undefined;
+  const safeEssayImageUrl = useMemo(
+    () => getSafeExternalUrl(rawEssayImageUrl, { allowRelative: true }),
+    [rawEssayImageUrl],
+  );
+
   const isQuestionAnswered = useCallback(
     (q: TakeAssessmentQuestion) => {
       if (q.type === 'TEXT') {
@@ -1323,16 +1330,16 @@ export const CourseExamRoomPage: React.FC = () => {
                         </button>
                       </div>
 
-                      {imageAnswers[currentQuestion.id] && (
+                      {safeEssayImageUrl && (
                         <div className="tku-essay-preview-wrap">
                           <img
-                            src={imageAnswers[currentQuestion.id]}
+                            src={safeEssayImageUrl}
                             alt={`Bài làm tự luận câu ${currentIndex + 1}`}
                             className="tku-essay-preview-img"
                           />
                           <div className="tku-essay-preview-actions">
                             <a
-                              href={imageAnswers[currentQuestion.id]}
+                              href={safeEssayImageUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="tku-essay-upload-btn"

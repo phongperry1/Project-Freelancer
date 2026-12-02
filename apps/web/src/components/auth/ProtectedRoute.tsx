@@ -8,11 +8,23 @@ import { getRoleRedirectTarget } from '../../utils/authRedirect';
 interface ProtectedRouteProps {
   children: React.ReactNode;
   allowedRoles?: string[];
+  unauthorizedMessage?: string | ((role?: string) => string);
 }
+
+const getDefaultUnauthorizedMessage = (role?: string): string => {
+  if (role === 'ADMIN') {
+    return 'Tài khoản Quản trị viên chỉ có quyền truy cập trang Quản trị.';
+  }
+  if (role === 'TEACHER') {
+    return 'Tài khoản Giảng viên không có quyền truy cập vào trang học tập của Sinh viên.';
+  }
+  return 'Bạn không có quyền truy cập vào nội dung này.';
+};
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
   allowedRoles = ['STUDENT'],
+  unauthorizedMessage,
 }) => {
   const { user, token, isLoading, logout } = useAuth();
   const location = useLocation();
@@ -29,15 +41,20 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     }
 
     if (isActuallyAuthenticated && userRole && !allowedRoles.includes(userRole)) {
-      if (userRole === 'ADMIN') {
-        toast.error('Tài khoản Quản trị viên chỉ có quyền truy cập trang Quản trị.');
-      } else if (userRole === 'TEACHER') {
-        toast.error('Tài khoản Giảng viên không có quyền truy cập vào trang học tập của Sinh viên.');
-      } else {
-        toast.error('Bạn không có quyền truy cập vào nội dung này.');
-      }
+      const message =
+        typeof unauthorizedMessage === 'function'
+          ? unauthorizedMessage(userRole)
+          : unauthorizedMessage || getDefaultUnauthorizedMessage(userRole);
+      toast.error(message);
     }
-  }, [isActuallyAuthenticated, userStatus, userRole, allowedRoles, logout]);
+  }, [
+    isActuallyAuthenticated,
+    userStatus,
+    userRole,
+    allowedRoles,
+    unauthorizedMessage,
+    logout,
+  ]);
 
   if (isLoading) {
     return <LoadingSpinner />;

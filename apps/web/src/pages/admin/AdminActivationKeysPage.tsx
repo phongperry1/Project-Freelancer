@@ -15,7 +15,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from '../../context/toastService';
 import {
@@ -29,7 +29,20 @@ import {
 } from '../../services/notification.service';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
 import { downloadCsvFile } from '../../utils/csvExport';
+import { formatDateParts, formatDateTime } from '../../utils/dateFormat';
 import './adminActivationKeys.css';
+
+type KeyRowItem = AdminActivationKeyItem & { courseTitle: string };
+
+const DURATION_PRESETS: ReadonlyArray<{ hours: number; label: string }> = [
+  { hours: 24, label: '24 Giờ (1 ngày)' },
+  { hours: 72, label: '3 Ngày (72h)' },
+  { hours: 168, label: '7 Ngày (1 tuần)' },
+  { hours: 336, label: '14 Ngày (2 tuần)' },
+  { hours: 720, label: '30 Ngày (1 tháng)' },
+];
+
+const QUANTITY_PRESETS: readonly number[] = [1, 10, 30, 50];
 
 const KEY_STATUS_OPTIONS: CustomSelectOption[] = [
   { value: 'ALL', label: 'Tất cả trạng thái' },
@@ -50,26 +63,11 @@ const KEY_STATUS_OPTIONS: CustomSelectOption[] = [
   },
 ];
 
-const formatDateTime = (dateString?: string | null): string => {
-  if (!dateString) return '—';
-  try {
-    return new Date(dateString).toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return dateString;
-  }
-};
-
 const formatTimeRemaining = (expiresAtStr: string, status: string): string => {
   if (status === 'USED') return 'Đã sử dụng';
-  const now = new Date().getTime();
   const exp = new Date(expiresAtStr).getTime();
-  const diffMs = exp - now;
+  if (Number.isNaN(exp)) return '—';
+  const diffMs = exp - Date.now();
 
   if (diffMs <= 0) return 'Đã hết hạn';
 
@@ -126,16 +124,150 @@ function exportActivationKeysCsv(
   toast.success(`Đã xuất ${count} mã key ra file CSV (mở trực tiếp bằng Excel).`);
 }
 
+interface ActivationKeyRowProps {
+  keyItem: KeyRowItem;
+  isCopied: boolean;
+  onCopy: (keyCode: string, keyId: string) => void;
+  onDelete: (keyId: string) => void;
+}
+
+const ActivationKeyRow: React.FC<ActivationKeyRowProps> = memo(
+  ({ keyItem, isCopied, onCopy, onDelete }) => {
+    const expiryParts = formatDateParts(keyItem.expiresAt);
+    const createdParts = formatDateParts(keyItem.createdAt);
+
+    return (
+      <tr>
+        <td className="tku-keys-col-code">
+          <div className="tku-key-code-box">
+            <span className="tku-key-code-str">{keyItem.key}</span>
+            <button
+              type="button"
+              onClick={() => onCopy(keyItem.key, keyItem.id)}
+              className={`tku-key-copy-icon-btn ${
+                isCopied ? 'tku-key-copy-icon-btn--copied' : ''
+              }`}
+              title="Sao chép mã"
+            >
+              {isCopied ? <Check size={13} /> : <Copy size={13} />}
+            </button>
+          </div>
+        </td>
+
+        <td className="tku-keys-col-course">
+          <div className="tku-key-course-badge" title={keyItem.courseTitle}>
+            <BookOpen size={13} className="tku-key-course-badge__icon" />
+            <span className="tku-key-course-badge__text">{keyItem.courseTitle}</span>
+          </div>
+        </td>
+
+        <td className="tku-keys-col-expiry">
+          <div className="tku-key-expiry-cell">
+            <span className="tku-key-expiry-date">
+              {expiryParts.date}
+              {expiryParts.time ? ` • ${expiryParts.time}` : ''}
+            </span>
+            <span
+              className={`tku-key-expiry-countdown ${
+                keyItem.status === 'EXPIRED'
+                  ? 'tku-key-expiry-countdown--expired'
+                  : keyItem.status === 'USED'
+                    ? 'tku-key-expiry-countdown--used'
+                    : 'tku-key-expiry-countdown--active'
+              }`}
+            >
+              {formatTimeRemaining(keyItem.expiresAt, keyItem.status)}
+            </span>
+          </div>
+        </td>
+
+        <td className="tku-keys-col-status">
+          {keyItem.status === 'ACTIVE' && (
+            <span className="tku-key-badge tku-key-badge--active">
+              <span className="tku-key-badge__dot" />
+              <span>Chưa dùng</span>
+            </span>
+          )}
+          {keyItem.status === 'USED' && (
+            <span className="tku-key-badge tku-key-badge--used">
+              <span className="tku-key-badge__dot" />
+              <span>Đã kích hoạt</span>
+            </span>
+          )}
+          {keyItem.status === 'EXPIRED' && (
+            <span className="tku-key-badge tku-key-badge--expired">
+              <span className="tku-key-badge__dot" />
+              <span>Đã hết hạn</span>
+            </span>
+          )}
+        </td>
+
+        <td className="tku-keys-col-student">
+          {keyItem.usedBy ? (
+            <div className="tku-key-user-info">
+              <div className="tku-key-user-avatar-circle">
+                {keyItem.usedBy.fullName.slice(0, 1).toUpperCase()}
+              </div>
+              <div className="tku-key-user-text">
+                <span className="tku-key-user-name" title={keyItem.usedBy.fullName}>
+                  {keyItem.usedBy.fullName}
+                </span>
+                <span className="tku-key-user-email" title={keyItem.usedBy.email}>
+                  {keyItem.usedBy.email}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <span className="tku-key-user-empty">Chưa có</span>
+          )}
+        </td>
+
+        <td className="tku-keys-col-created">
+          <div className="tku-key-created-cell">
+            <span className="tku-key-created-date">{createdParts.date}</span>
+            {createdParts.time && (
+              <span className="tku-key-created-time">{createdParts.time}</span>
+            )}
+          </div>
+        </td>
+
+        <td className="tku-keys-col-actions">
+          {keyItem.status !== 'USED' ? (
+            <button
+              type="button"
+              onClick={() => onDelete(keyItem.id)}
+              className="tku-key-delete-action"
+              title="Xóa mã key này"
+            >
+              <Trash2 size={15} />
+            </button>
+          ) : (
+            <span
+              className="tku-key-locked-badge"
+              title="Key đã được sử dụng nên không thể xóa"
+            >
+              <Lock size={12} />
+              <span>Đã khóa</span>
+            </span>
+          )}
+        </td>
+      </tr>
+    );
+  },
+);
+
+ActivationKeyRow.displayName = 'ActivationKeyRow';
+
 export const AdminActivationKeysPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const queryCourseId = searchParams.get('courseId');
 
-  const [data, setData] = useState<AdminAllActivationKeysResponse | null>(
-    () => adminService.peekAllActivationKeys(),
+  const [initialCache] = useState<AdminAllActivationKeysResponse | null>(() =>
+    adminService.peekAllActivationKeys(),
   );
-  const [isLoading, setIsLoading] = useState<boolean>(
-    () => !adminService.peekAllActivationKeys(),
-  );
+
+  const [data, setData] = useState<AdminAllActivationKeysResponse | null>(initialCache);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !initialCache);
 
   // Bộ lọc
   const [searchKeyword, setSearchKeyword] = useState<string>('');
@@ -150,10 +282,7 @@ export const AdminActivationKeysPage: React.FC = () => {
   // Modal tạo key
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
   const [modalCourseId, setModalCourseId] = useState<string>(
-    () =>
-      queryCourseId ||
-      adminService.peekAllActivationKeys()?.courses?.[0]?.id ||
-      '',
+    () => queryCourseId || initialCache?.courses?.[0]?.id || '',
   );
   const [selectedHours, setSelectedHours] = useState<number>(72);
   const [customHours, setCustomHours] = useState<string>('');
@@ -166,6 +295,23 @@ export const AdminActivationKeysPage: React.FC = () => {
   } | null>(null);
 
   const lastSyncAtRef = useRef(0);
+  const copyTimerRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
+  const keysRef = useRef<KeyRowItem[] | undefined>(undefined);
+
+  useEffect(() => {
+    keysRef.current = data?.keys;
+  }, [data?.keys]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const syncActivationKeys = useCallback(
     (forceRefresh: boolean, isCancelled?: () => boolean) => {
@@ -229,6 +375,7 @@ export const AdminActivationKeysPage: React.FC = () => {
     let hasConnectedOnce = false;
 
     const applyRealtimeActivation = (evt: ActivationKeyUsedEvent) => {
+      const hadKeyInList = Boolean(keysRef.current?.some((item) => item.id === evt.keyId));
       setData((prev) => {
         if (!prev) return prev;
         const targetItem = prev.keys.find((item) => item.id === evt.keyId);
@@ -262,7 +409,9 @@ export const AdminActivationKeysPage: React.FC = () => {
       });
 
       adminService.invalidateActivationKeysCache();
-      void syncActivationKeys(true, () => isDisposed);
+      if (!hadKeyInList) {
+        void syncActivationKeys(true, () => isDisposed);
+      }
       toast.info(
         `${evt.usedBy.fullName} vừa kích hoạt mã ${evt.key} (${evt.courseTitle}).`,
       );
@@ -322,7 +471,7 @@ export const AdminActivationKeysPage: React.FC = () => {
 
   // Làm mới dữ liệu khi người dùng tạo hoặc xóa key
   const refreshData = useCallback(async () => {
-    await syncActivationKeys(true);
+    await syncActivationKeys(true, () => !isMountedRef.current);
   }, [syncActivationKeys]);
 
   const coursesList = data?.courses;
@@ -379,24 +528,33 @@ export const AdminActivationKeysPage: React.FC = () => {
     navigator.clipboard
       .writeText(keyCode)
       .then(() => {
+        if (!isMountedRef.current) return;
         setCopiedKeyId(keyId);
         toast.success(`Đã sao chép: ${keyCode}`);
-        setTimeout(() => setCopiedKeyId(null), 2000);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          if (isMountedRef.current) {
+            setCopiedKeyId(null);
+          }
+        }, 2000);
       })
       .catch(() => {
         toast.info(`Mã: ${keyCode}`);
       });
   }, []);
 
-
   // Xóa key chưa dùng
   const handleDeleteKey = useCallback(async (keyId: string) => {
     if (!window.confirm('Bạn có chắc chắn muốn xóa mã key này không?')) return;
     try {
       await adminService.deleteActivationKey(keyId);
+      if (!isMountedRef.current) return;
       toast.success('Đã xóa mã key thành công.');
-      refreshData();
+      void refreshData();
     } catch (err: unknown) {
+      if (!isMountedRef.current) return;
       const msg = err instanceof Error ? err.message : 'Không thể xóa mã key.';
       toast.error(msg);
     }
@@ -406,15 +564,15 @@ export const AdminActivationKeysPage: React.FC = () => {
   const handleOpenCreateModal = useCallback((preselectedCourseId?: string) => {
     if (preselectedCourseId && preselectedCourseId !== 'ALL') {
       setModalCourseId(preselectedCourseId);
-    } else if (data?.courses && data.courses.length > 0) {
-      setModalCourseId(data.courses[0].id);
+    } else if (coursesList && coursesList.length > 0) {
+      setModalCourseId(coursesList[0].id);
     }
     setSelectedHours(72);
     setIsCustomDuration(false);
     setCustomHours('');
     setQuantity(1);
     setIsCreateModalOpen(true);
-  }, [data]);
+  }, [coursesList]);
 
   // Xác nhận tạo mã Key
   const handleCreateKeys = useCallback(async (e: React.FormEvent) => {
@@ -442,9 +600,10 @@ export const AdminActivationKeysPage: React.FC = () => {
         expiresInHours: hours,
         quantity: safeQuantity,
       });
+      if (!isMountedRef.current) return;
 
       const targetCourseTitle =
-        data?.courses?.find((c) => c.id === modalCourseId)?.title || 'Khóa học';
+        coursesList?.find((c) => c.id === modalCourseId)?.title || 'Khóa học';
 
       toast.success(res.message || 'Đã tạo mã key thành công!');
       setIsCreateModalOpen(false);
@@ -454,14 +613,23 @@ export const AdminActivationKeysPage: React.FC = () => {
           keys: res.keys,
         });
       }
-      refreshData();
+      void refreshData();
     } catch (err: unknown) {
+      if (!isMountedRef.current) return;
       const msg = err instanceof Error ? err.message : 'Không thể tạo mã key.';
       toast.error(msg);
     } finally {
-      setIsCreating(false);
+      if (isMountedRef.current) {
+        setIsCreating(false);
+      }
     }
-  }, [modalCourseId, selectedHours, isCustomDuration, customHours, quantity, data, refreshData]);
+  }, [modalCourseId, selectedHours, isCustomDuration, customHours, quantity, coursesList, refreshData]);
+
+  const hasActiveFilters = Boolean(
+    searchKeyword.trim() ||
+      selectedCourseFilter !== 'ALL' ||
+      selectedStatusFilter !== 'ALL',
+  );
 
   return (
     <div className="tku-keys-page">
@@ -478,6 +646,10 @@ export const AdminActivationKeysPage: React.FC = () => {
         {/* Banner đầu trang */}
         <div className="tku-keys-page-banner">
           <div className="tku-keys-page-banner__content">
+            <span className="tku-keys-page-banner__pill">
+              <Sparkles size={13} />
+              <span>Cấp phát &amp; Kiểm soát quyền học</span>
+            </span>
             <h2 className="tku-keys-page-banner__title">
               Quản lý mã kích hoạt khóa học
             </h2>
@@ -549,73 +721,70 @@ export const AdminActivationKeysPage: React.FC = () => {
         </div>
 
         {/* Thanh công cụ tìm kiếm và lọc */}
-        <div className="tku-keys-filter-bar">
-          <div className="tku-keys-search-wrap">
-            <Search size={18} className="tku-keys-search-icon" />
-            <input
-              type="text"
-              className="tku-keys-search-input"
-              placeholder="Tìm theo mã key hoặc tên học sinh..."
-              value={searchKeyword}
-              onChange={(e) => setSearchKeyword(e.target.value)}
+        <section className="tku-keys-filter-card">
+          <div className="tku-keys-filter-bar">
+            <div className="tku-keys-search-wrap">
+              <Search size={16} className="tku-keys-search-icon" />
+              <input
+                type="text"
+                className="tku-keys-search-input"
+                placeholder="Tìm theo mã key, tên học sinh hoặc khóa học..."
+                value={searchKeyword}
+                onChange={(e) => setSearchKeyword(e.target.value)}
+              />
+              {searchKeyword && (
+                <button
+                  type="button"
+                  className="tku-keys-search-clear"
+                  onClick={() => setSearchKeyword('')}
+                  title="Xóa tìm kiếm"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            {/* Lọc theo khóa học */}
+            <CustomSelect
+              value={selectedCourseFilter}
+              onChange={setSelectedCourseFilter}
+              options={courseOptions}
+              icon={<BookOpen size={14} />}
+              ariaLabel="Lọc theo khóa học"
+              defaultValue="ALL"
+              className="tku-keys-custom-select tku-keys-custom-select--course"
             />
-            {searchKeyword && (
-              <button
-                type="button"
-                className="tku-keys-search-clear"
-                onClick={() => setSearchKeyword('')}
-                title="Xóa tìm kiếm"
-              >
-                <X size={14} />
-              </button>
-            )}
+
+            {/* Lọc theo trạng thái */}
+            <CustomSelect
+              value={selectedStatusFilter}
+              onChange={setSelectedStatusFilter}
+              options={KEY_STATUS_OPTIONS}
+              icon={<CheckCircle2 size={14} />}
+              ariaLabel="Lọc theo trạng thái"
+              defaultValue="ALL"
+              className="tku-keys-custom-select"
+            />
+
+            <button
+              type="button"
+              className="tku-keys-export-btn"
+              onClick={() => exportActivationKeysCsv(filteredKeys)}
+              disabled={isLoading || filteredKeys.length === 0}
+              title="Xuất danh sách mã key đang lọc ra file CSV/Excel gửi lớp"
+            >
+              <Download size={15} />
+              <span>Xuất CSV ({filteredKeys.length})</span>
+            </button>
           </div>
-
-          {/* Lọc theo khóa học */}
-          <CustomSelect
-            value={selectedCourseFilter}
-            onChange={setSelectedCourseFilter}
-            options={courseOptions}
-            icon={<BookOpen size={14} />}
-            ariaLabel="Lọc theo khóa học"
-            defaultValue="ALL"
-            className="tku-keys-custom-select"
-          />
-
-          {/* Lọc theo trạng thái */}
-          <CustomSelect
-            value={selectedStatusFilter}
-            onChange={setSelectedStatusFilter}
-            options={KEY_STATUS_OPTIONS}
-            icon={<CheckCircle2 size={14} />}
-            ariaLabel="Lọc theo trạng thái"
-            defaultValue="ALL"
-            className="tku-keys-custom-select"
-          />
-
-          <button
-            type="button"
-            className="tku-keys-export-btn"
-            onClick={() => exportActivationKeysCsv(filteredKeys)}
-            disabled={isLoading || filteredKeys.length === 0}
-            title="Xuất danh sách mã key đang lọc ra file CSV/Excel gửi lớp"
-          >
-            <Download size={15} />
-            <span>Xuất Excel / CSV ({filteredKeys.length})</span>
-          </button>
-
-        </div>
+        </section>
 
         {/* Danh sách mã Key */}
         <div className="tku-keys-table-card">
           {isLoading ? (
-            <div style={{ textAlign: 'center', padding: '56px 20px', color: '#64748b' }}>
-              <RotateCw
-                size={28}
-                className="tku-admin-spinner"
-                style={{ margin: '0 auto 12px', display: 'block', color: '#1d68f2' }}
-              />
-              <span style={{ fontSize: '14px', fontWeight: 500 }}>
+            <div className="tku-keys-loading-box">
+              <RotateCw size={28} className="tku-admin-spinner tku-keys-loading-icon" />
+              <span className="tku-keys-loading-text">
                 Đang tải dữ liệu mã kích hoạt...
               </span>
             </div>
@@ -625,16 +794,12 @@ export const AdminActivationKeysPage: React.FC = () => {
                 <KeyRound size={28} />
               </div>
               <h3 className="tku-keys-empty-title">
-                {searchKeyword ||
-                selectedCourseFilter !== 'ALL' ||
-                selectedStatusFilter !== 'ALL'
+                {hasActiveFilters
                   ? 'Không tìm thấy mã key phù hợp với bộ lọc'
                   : 'Chưa có mã key nào trên hệ thống'}
               </h3>
               <p className="tku-keys-empty-desc">
-                {searchKeyword ||
-                selectedCourseFilter !== 'ALL' ||
-                selectedStatusFilter !== 'ALL'
+                {hasActiveFilters
                   ? 'Hãy thử điều chỉnh lại từ khóa tìm kiếm hoặc bỏ chọn các bộ lọc trạng thái.'
                   : 'Hãy bấm nút "Tạo mã Key mới" ở trên để khởi tạo mã tham gia khóa học gửi cho học sinh.'}
               </p>
@@ -644,141 +809,24 @@ export const AdminActivationKeysPage: React.FC = () => {
               <table className="tku-keys-main-table">
                 <thead>
                   <tr>
-                    <th>Mã Key kích hoạt</th>
-                    <th>Khóa học áp dụng</th>
-                    <th>Thời hạn hiệu lực</th>
-                    <th>Trạng thái</th>
-                    <th>Học sinh kích hoạt</th>
-                    <th>Ngày tạo</th>
-                    <th style={{ textAlign: 'center', width: '108px' }}>Thao tác</th>
+                    <th className="tku-keys-col-code">Mã Key kích hoạt</th>
+                    <th className="tku-keys-col-course">Khóa học áp dụng</th>
+                    <th className="tku-keys-col-expiry">Thời hạn hiệu lực</th>
+                    <th className="tku-keys-col-status">Trạng thái</th>
+                    <th className="tku-keys-col-student">Học sinh kích hoạt</th>
+                    <th className="tku-keys-col-created">Ngày tạo</th>
+                    <th className="tku-keys-col-actions">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredKeys.map((keyItem: AdminActivationKeyItem & { courseTitle: string }) => (
-                    <tr key={keyItem.id}>
-                      {/* Mã Key */}
-                      <td>
-                        <div className="tku-key-code-box">
-                          <span className="tku-key-code-str">{keyItem.key}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyKey(keyItem.key, keyItem.id)}
-                            className={`tku-key-copy-icon-btn ${
-                              copiedKeyId === keyItem.id
-                                ? 'tku-key-copy-icon-btn--copied'
-                                : ''
-                            }`}
-                            title="Sao chép mã"
-                          >
-                            {copiedKeyId === keyItem.id ? (
-                              <Check size={13} />
-                            ) : (
-                              <Copy size={13} />
-                            )}
-                          </button>
-                        </div>
-                      </td>
-
-                      {/* Khóa học */}
-                      <td>
-                        <div className="tku-key-course-badge" title={keyItem.courseTitle}>
-                          <BookOpen size={15} style={{ color: '#1d68f2', flexShrink: 0 }} />
-                          <span>{keyItem.courseTitle}</span>
-                        </div>
-                      </td>
-
-                      {/* Thời hạn hiệu lực */}
-                      <td>
-                        <div className="tku-key-expiry-cell">
-                          <span className="tku-key-expiry-date">
-                            {formatDateTime(keyItem.expiresAt)}
-                          </span>
-                          <span
-                            className={`tku-key-expiry-countdown ${
-                              keyItem.status === 'EXPIRED'
-                                ? 'tku-key-expiry-countdown--expired'
-                                : keyItem.status === 'USED'
-                                  ? 'tku-key-expiry-countdown--used'
-                                  : 'tku-key-expiry-countdown--active'
-                            }`}
-                          >
-                            {formatTimeRemaining(keyItem.expiresAt, keyItem.status)}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Trạng thái */}
-                      <td>
-                        {keyItem.status === 'ACTIVE' && (
-                          <span className="tku-key-badge tku-key-badge--active">
-                            <span className="tku-key-badge__dot" />
-                            <span>Chưa dùng</span>
-                          </span>
-                        )}
-                        {keyItem.status === 'USED' && (
-                          <span className="tku-key-badge tku-key-badge--used">
-                            <span className="tku-key-badge__dot" />
-                            <span>Đã kích hoạt</span>
-                          </span>
-                        )}
-                        {keyItem.status === 'EXPIRED' && (
-                          <span className="tku-key-badge tku-key-badge--expired">
-                            <span className="tku-key-badge__dot" />
-                            <span>Đã hết hạn</span>
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Học sinh kích hoạt */}
-                      <td>
-                        {keyItem.usedBy ? (
-                          <div className="tku-key-user-info">
-                            <div className="tku-key-user-avatar-circle">
-                              {keyItem.usedBy.fullName.slice(0, 1).toUpperCase()}
-                            </div>
-                            <div className="tku-key-user-text">
-                              <span className="tku-key-user-name">
-                                {keyItem.usedBy.fullName}
-                              </span>
-                              <span className="tku-key-user-email">
-                                {keyItem.usedBy.email}
-                              </span>
-                            </div>
-                          </div>
-                        ) : (
-                          <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '12.5px' }}>
-                            Chưa có
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Ngày tạo */}
-                      <td style={{ color: '#64748b', fontSize: '12.5px', whiteSpace: 'nowrap' }}>
-                        {formatDateTime(keyItem.createdAt)}
-                      </td>
-
-                      {/* Thao tác */}
-                      <td style={{ textAlign: 'center' }}>
-                        {keyItem.status !== 'USED' ? (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteKey(keyItem.id)}
-                            className="tku-key-delete-action"
-                            title="Xóa mã key này"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        ) : (
-                          <span
-                            className="tku-key-locked-badge"
-                            title="Key đã được sử dụng nên không thể xóa"
-                          >
-                            <Lock size={12} />
-                            <span>Đã khóa</span>
-                          </span>
-                        )}
-                      </td>
-                    </tr>
+                  {filteredKeys.map((keyItem) => (
+                    <ActivationKeyRow
+                      key={keyItem.id}
+                      keyItem={keyItem}
+                      isCopied={copiedKeyId === keyItem.id}
+                      onCopy={handleCopyKey}
+                      onDelete={handleDeleteKey}
+                    />
                   ))}
                 </tbody>
               </table>
@@ -839,13 +887,7 @@ export const AdminActivationKeysPage: React.FC = () => {
                     Thời hạn hiệu lực của Key (Tự động hết hạn):
                   </label>
                   <div className="tku-keys-pills-grid">
-                    {[
-                      { hours: 24, label: '24 Giờ (1 ngày)' },
-                      { hours: 72, label: '3 Ngày (72h)' },
-                      { hours: 168, label: '7 Ngày (1 tuần)' },
-                      { hours: 336, label: '14 Ngày (2 tuần)' },
-                      { hours: 720, label: '30 Ngày (1 tháng)' },
-                    ].map((opt) => (
+                    {DURATION_PRESETS.map((opt) => (
                       <button
                         key={opt.hours}
                         type="button"
@@ -895,7 +937,7 @@ export const AdminActivationKeysPage: React.FC = () => {
                     Số lượng mã Key tạo đồng loạt (1 – 100 mã):
                   </label>
                   <div className="tku-keys-pills-grid tku-keys-pills-grid--4col">
-                    {[1, 10, 30, 50].map((presetQty) => (
+                    {QUANTITY_PRESETS.map((presetQty) => (
                       <button
                         key={presetQty}
                         type="button"
@@ -995,14 +1037,16 @@ export const AdminActivationKeysPage: React.FC = () => {
                   <div key={item.id} className="tku-keys-batch-row">
                     <span className="tku-keys-batch-idx">#{idx + 1}</span>
                     <code className="tku-keys-batch-code">{item.key}</code>
-                    <button
-                      type="button"
-                      className="tku-keys-copy-btn"
-                      onClick={() => handleCopyKey(item.key, item.id)}
-                      title="Sao chép mã này"
-                    >
-                      {copiedKeyId === item.id ? <Check size={14} /> : <Copy size={14} />}
-                    </button>
+                      <button
+                        type="button"
+                        className={`tku-key-copy-icon-btn ${
+                          copiedKeyId === item.id ? 'tku-key-copy-icon-btn--copied' : ''
+                        }`}
+                        onClick={() => handleCopyKey(item.key, item.id)}
+                        title="Sao chép mã này"
+                      >
+                        {copiedKeyId === item.id ? <Check size={14} /> : <Copy size={14} />}
+                      </button>
                   </div>
                 ))}
               </div>

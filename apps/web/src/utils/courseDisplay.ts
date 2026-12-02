@@ -30,6 +30,42 @@ export function normalizeCourseGrade(grade?: CourseGradeKey): NormalizedCourseGr
   }
 }
 
+const EXAM_GRADE_KEYWORDS = [
+  'thpt',
+  'đại học',
+  'luyện thi',
+  'quốc gia',
+  'đgnl',
+  'tsa',
+];
+
+export function inferCourseGrade(
+  explicitGrade?: CourseGradeKey,
+  fallbackText?: string | null,
+): NormalizedCourseGrade {
+  const explicit = normalizeCourseGrade(explicitGrade);
+  if (explicit !== 'other') {
+    return explicit;
+  }
+
+  const text = (fallbackText || '').toLowerCase();
+  if (!text) return 'other';
+
+  if (EXAM_GRADE_KEYWORDS.some((kw) => text.includes(kw))) {
+    return 'exam';
+  }
+  if (/\b(lớp\s*12|hóa\s*12|12)\b/i.test(text)) {
+    return '12';
+  }
+  if (/\b(lớp\s*11|hóa\s*11|11)\b/i.test(text)) {
+    return '11';
+  }
+  if (/\b(lớp\s*10|hóa\s*10|10)\b/i.test(text)) {
+    return '10';
+  }
+  return 'other';
+}
+
 export function getCourseGradeLabel(
   grade?: CourseGradeKey,
   style: 'short' | 'course' = 'short',
@@ -77,12 +113,8 @@ export function isStudentCourseEnrolled(params: {
   if (user.role === 'TEACHER' || user.role === 'ADMIN') return false;
   if (isEnrolled) return true;
 
-  if (typeof window !== 'undefined') {
-    const userSpecific = user.id
-      ? localStorage.getItem(`tku_enrolled_${user.id}_${courseId}`)
-      : null;
-    if (userSpecific === 'true') return true;
-    if (localStorage.getItem(`tku_enrolled_${courseId}`) === 'true') return true;
+  if (typeof window !== 'undefined' && user.id) {
+    return localStorage.getItem(`tku_enrolled_${user.id}_${courseId}`) === 'true';
   }
 
   return false;

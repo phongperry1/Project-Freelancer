@@ -22,25 +22,6 @@ interface JwtTokenPayload {
   sessionId?: string;
 }
 
-const DEMO_USERS: Record<string, Omit<RequestUser, 'sessionId'>> = {
-  '11111111-1111-1111-1111-111111111111': {
-    id: '11111111-1111-1111-1111-111111111111',
-    email: 'student@tku.edu.vn',
-    fullName: 'Học sinh TKU (Demo)',
-    role: 'STUDENT',
-    status: 'ACTIVE',
-    avatarUrl: null,
-  },
-  '00000000-0000-0000-0000-000000000001': {
-    id: '00000000-0000-0000-0000-000000000001',
-    email: 'admin@tku.edu.vn',
-    fullName: 'Quản trị viên TKU',
-    role: 'ADMIN',
-    status: 'ACTIVE',
-    avatarUrl: null,
-  },
-};
-
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -49,21 +30,6 @@ export class JwtAuthGuard implements CanActivate {
     private readonly prisma: PrismaService,
     private readonly reflector: Reflector,
   ) {}
-
-  private buildDevFallbackUser(payload: JwtTokenPayload): RequestUser | null {
-    if (process.env.NODE_ENV === 'production' || !payload.sub?.startsWith('usr-')) {
-      return null;
-    }
-    return {
-      id: payload.sub,
-      email: payload.email || '',
-      fullName: payload.fullName || 'Người dùng TKU (Dev)',
-      role: payload.role || 'STUDENT',
-      status: 'ACTIVE',
-      avatarUrl: null,
-      sessionId: payload.sessionId,
-    };
-  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
@@ -101,7 +67,10 @@ export class JwtAuthGuard implements CanActivate {
     try {
       payload = await this.jwtService.verifyAsync<JwtTokenPayload>(
         match[1].trim(),
-        { secret: getJwtSecret(this.configService) },
+        {
+          secret: getJwtSecret(this.configService),
+          algorithms: ['HS256'],
+        },
       );
     } catch {
       throw new UnauthorizedException(
@@ -109,16 +78,8 @@ export class JwtAuthGuard implements CanActivate {
       );
     }
 
-    if (!payload?.sub) {
-      throw new UnauthorizedException('Mã xác thực không hợp lệ.');
-    }
-
-    if (process.env.NODE_ENV !== 'production' && DEMO_USERS[payload.sub]) {
-      request.user = {
-        ...DEMO_USERS[payload.sub],
-        sessionId: payload.sessionId,
-      };
-      return true;
+    if (!payload?.sub || !payload?.sessionId) {
+      throw new UnauthorizedException('Mã xác thực hoặc phiên không hợp lệ.');
     }
 
     try {
@@ -134,23 +95,16 @@ export class JwtAuthGuard implements CanActivate {
             avatarUrl: true,
           },
         }),
-        payload.sessionId
-          ? this.prisma.userDevice.findFirst({
-              where: {
-                userId: payload.sub,
-                sessionToken: payload.sessionId,
-              },
-              select: { id: true },
-            })
-          : Promise.resolve({ id: 'no-session-claim' }),
+        this.prisma.userDevice.findFirst({
+          where: {
+            userId: payload.sub,
+            sessionToken: payload.sessionId,
+          },
+          select: { id: true },
+        }),
       ]);
 
       if (!user) {
-        const devUser = this.buildDevFallbackUser(payload);
-        if (devUser) {
-          request.user = devUser;
-          return true;
-        }
         throw new UnauthorizedException(
           'Tài khoản không tồn tại hoặc đã bị vô hiệu hóa.',
         );
@@ -162,7 +116,7 @@ export class JwtAuthGuard implements CanActivate {
         );
       }
 
-      if (payload.sessionId && !activeSession) {
+      if (!activeSession) {
         throw new UnauthorizedException(
           'Phiên đăng nhập đã kết thúc hoặc bị ngắt kết nối bởi thiết bị khác.',
         );
@@ -171,16 +125,11 @@ export class JwtAuthGuard implements CanActivate {
       request.user = {
         ...user,
         sessionId: payload.sessionId,
-      };
+      } satisfies RequestUser;
       return true;
     } catch (err: unknown) {
       if (err instanceof UnauthorizedException) {
         throw err;
-      }
-      const devUser = this.buildDevFallbackUser(payload);
-      if (devUser) {
-        request.user = devUser;
-        return true;
       }
       throw new UnauthorizedException(
         'Không thể xác thực phiên đăng nhập. Vui lòng thử lại.',

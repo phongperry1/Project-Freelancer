@@ -37,21 +37,21 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
     const navigate = useNavigate();
     const gradeInfo = getGradeBadgeInfo(lesson.courseGrade);
 
+    const isPreviewAvailable = !lesson.isEnrolled && Boolean(lesson.isPreview);
+
+    const targetLessonUrl = isPreviewAvailable
+      ? `/courses/${lesson.courseId}?preview=1`
+      : !lesson.isEnrolled
+        ? `/courses/${lesson.courseId}`
+        : `/courses/${lesson.courseId}/learn/${lesson.id}`;
+
     const handleActionClick = (e: React.MouseEvent) => {
       e.stopPropagation();
-      if (!lesson.isEnrolled) {
-        navigate(`/courses/${lesson.courseId}`);
-      } else {
-        navigate(`/courses/${lesson.courseId}/learn/${lesson.id}`);
-      }
+      navigate(targetLessonUrl);
     };
 
     const handleCardClick = () => {
-      if (!lesson.isEnrolled) {
-        navigate(`/courses/${lesson.courseId}`);
-      } else {
-        navigate(`/courses/${lesson.courseId}/learn/${lesson.id}`);
-      }
+      navigate(targetLessonUrl);
     };
 
     const teacherInitials = lesson.teacher.fullName
@@ -116,6 +116,19 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
           </button>
         );
       }
+      if (isPreviewAvailable) {
+        return (
+          <button
+            type="button"
+            className="tku-lesson-btn tku-lesson-btn--preview"
+            onClick={handleActionClick}
+            title="Xem video học thử miễn phí"
+          >
+            <Play size={14} fill="currentColor" />
+            <span>Học thử ngay</span>
+          </button>
+        );
+      }
       return (
         <button
           type="button"
@@ -126,6 +139,42 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
           <span>Xem khóa học</span>
           <ArrowRight size={14} />
         </button>
+      );
+    };
+
+    const renderStatusPill = () => {
+      if (isEnrolled) {
+        if (isCompleted) {
+          return (
+            <span className="tku-lesson-status-pill is-completed">
+              <CheckCircle2 size={12} />
+              <span>Đã học xong</span>
+            </span>
+          );
+        }
+        if (inProgress) {
+          return (
+            <span className="tku-lesson-status-pill is-in-progress">
+              <Clock size={12} />
+              <span>{lesson.progressPercent}%</span>
+            </span>
+          );
+        }
+        return <span className="tku-lesson-status-pill is-not-started">Chưa học</span>;
+      }
+      if (isPreviewAvailable) {
+        return (
+          <span className="tku-lesson-status-pill is-preview">
+            <Play size={11} fill="currentColor" />
+            <span>Học thử miễn phí</span>
+          </span>
+        );
+      }
+      return (
+        <span className="tku-lesson-status-pill is-locked">
+          <Lock size={11} />
+          <span>Chưa ghi danh</span>
+        </span>
       );
     };
 
@@ -203,28 +252,7 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
               </span>
 
               {/* Trạng thái tiến độ học tập */}
-              {isEnrolled ? (
-                isCompleted ? (
-                  <span className="tku-lesson-status-pill is-completed">
-                    <CheckCircle2 size={12} />
-                    <span>Đã học xong</span>
-                  </span>
-                ) : inProgress ? (
-                  <span className="tku-lesson-status-pill is-in-progress">
-                    <Clock size={12} />
-                    <span>{lesson.progressPercent}%</span>
-                  </span>
-                ) : (
-                  <span className="tku-lesson-status-pill is-not-started">
-                    Chưa học
-                  </span>
-                )
-              ) : (
-                <span className="tku-lesson-status-pill is-locked">
-                  <Lock size={11} />
-                  <span>Chưa ghi danh</span>
-                </span>
-              )}
+              {renderStatusPill()}
 
               <span className="tku-lesson-meta-sep">•</span>
 
@@ -327,28 +355,7 @@ export const StudentLessonCard: React.FC<StudentLessonCardProps> = memo(
             {bookmarkBadge}
 
             {/* Trạng thái tiến độ học tập */}
-            {isEnrolled ? (
-              isCompleted ? (
-                <span className="tku-lesson-status-pill is-completed">
-                  <CheckCircle2 size={13} />
-                  <span>Đã học xong</span>
-                </span>
-              ) : inProgress ? (
-                <span className="tku-lesson-status-pill is-in-progress">
-                  <Clock size={13} />
-                  <span>{lesson.progressPercent}%</span>
-                </span>
-              ) : (
-                <span className="tku-lesson-status-pill is-not-started">
-                  Chưa học
-                </span>
-              )
-            ) : (
-              <span className="tku-lesson-status-pill is-locked">
-                <Lock size={12} />
-                <span>Chưa ghi danh</span>
-              </span>
-            )}
+            {renderStatusPill()}
           </div>
         </div>
 

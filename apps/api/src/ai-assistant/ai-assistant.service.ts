@@ -49,12 +49,15 @@ export class AiAssistantService {
           studentId,
         },
       },
-      select: { courseId: true },
+      select: {
+        courseId: true,
+        course: { select: { status: true } },
+      },
     });
 
-    if (!enrollment) {
+    if (!enrollment || enrollment.course.status !== 'ACTIVE') {
       throw new ForbiddenException(
-        'Bạn cần ghi danh vào khóa học này để sử dụng Trợ lý Gia sư AI.',
+        'Bạn cần ghi danh vào khóa học đang hoạt động để sử dụng Trợ lý Gia sư AI.',
       );
     }
   }

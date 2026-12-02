@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { getSafeExternalUrl } from '../../utils/urlSafety';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -585,48 +586,86 @@ export const LecturerScoringPage: React.FC = () => {
                       </span>
                     </div>
 
-                    {q.solutionFileUrl ? (
-                      <div className="tku-solution-file-preview-card">
-                        <div className="tku-solution-file-preview-info">
-                          {/\.(pdf)($|\?)/i.test(q.solutionFileUrl) ? (
-                            <FileText size={24} className="tku-text-red" />
-                          ) : (
-                            <a
-                              href={q.solutionFileUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              title="Bấm để xem ảnh phóng to"
-                            >
-                              <img
-                                src={q.solutionFileUrl}
-                                alt="Lời giải viết tay"
-                                className="tku-solution-file-thumb"
-                                loading="lazy"
+                    {(() => {
+                      const safeSolutionUrl = getSafeExternalUrl(q.solutionFileUrl, { allowRelative: true });
+                      const isPdf = Boolean(safeSolutionUrl && /\.(pdf)($|\?)/i.test(safeSolutionUrl));
+                      return safeSolutionUrl ? (
+                        <div className="tku-solution-file-preview-card">
+                          <div className="tku-solution-file-preview-info">
+                            {isPdf ? (
+                              <FileText size={24} className="tku-text-red" />
+                            ) : (
+                              <a
+                                href={safeSolutionUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Bấm để xem ảnh phóng to"
+                              >
+                                <img
+                                  src={safeSolutionUrl}
+                                  alt="Lời giải viết tay"
+                                  className="tku-solution-file-thumb"
+                                  loading="lazy"
+                                />
+                              </a>
+                            )}
+                            <div className="tku-solution-file-meta">
+                              <span className="tku-solution-file-name">
+                                {isPdf ? 'Tài liệu lời giải (PDF)' : 'Ảnh lời giải viết tay'}
+                              </span>
+                              <a
+                                href={safeSolutionUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="tku-solution-file-link"
+                              >
+                                <span>Xem bản gốc</span>
+                                <ExternalLink size={12} />
+                              </a>
+                            </div>
+                          </div>
+
+                          <div className="tku-solution-file-actions">
+                            <label className="tku-btn-reupload-file" title="Thay thế tệp khác">
+                              <Upload size={13} />
+                              <span>Đổi tệp</span>
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,application/pdf"
+                                style={{ display: 'none' }}
+                                disabled={uploadingQId === q.id}
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) handleUploadSolutionFile(q.id, f);
+                                  e.target.value = '';
+                                }}
                               />
-                            </a>
-                          )}
-                          <div className="tku-solution-file-meta">
-                            <span className="tku-solution-file-name">
-                              {/\.(pdf)($|\?)/i.test(q.solutionFileUrl)
-                                ? 'Tài liệu lời giải (PDF)'
-                                : 'Ảnh lời giải viết tay'}
-                            </span>
-                            <a
-                              href={q.solutionFileUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="tku-solution-file-link"
+                            </label>
+                            <button
+                              type="button"
+                              className="tku-btn-remove-file"
+                              title="Xóa tệp lời giải viết tay"
+                              onClick={() => handleSolutionFileChange(q.id, null)}
                             >
-                              <span>Xem bản gốc</span>
-                              <ExternalLink size={12} />
-                            </a>
+                              <Trash2 size={13} />
+                              <span>Xóa</span>
+                            </button>
                           </div>
                         </div>
-
-                        <div className="tku-solution-file-actions">
-                          <label className="tku-btn-reupload-file" title="Thay thế tệp khác">
-                            <Upload size={13} />
-                            <span>Đổi tệp</span>
+                      ) : (
+                        <div className="tku-solution-file-dropzone">
+                          <label className="tku-solution-file-upload-btn">
+                            {uploadingQId === q.id ? (
+                              <>
+                                <Loader2 size={15} className="tku-lecturer-spin-icon" />
+                                <span>Đang tải lên Cloudinary...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload size={15} />
+                                <span>Tải lên ảnh lời giải viết tay / file PDF</span>
+                              </>
+                            )}
                             <input
                               type="file"
                               accept="image/png,image/jpeg,image/webp,application/pdf"
@@ -639,48 +678,12 @@ export const LecturerScoringPage: React.FC = () => {
                               }}
                             />
                           </label>
-                          <button
-                            type="button"
-                            className="tku-btn-remove-file"
-                            title="Xóa tệp lời giải viết tay"
-                            onClick={() => handleSolutionFileChange(q.id, null)}
-                          >
-                            <Trash2 size={13} />
-                            <span>Xóa</span>
-                          </button>
+                          <span className="tku-solution-file-dropzone__note">
+                            Hỗ trợ ảnh PNG, JPG, WebP hoặc PDF (tối đa 10MB)
+                          </span>
                         </div>
-                      </div>
-                    ) : (
-                      <div className="tku-solution-file-dropzone">
-                        <label className="tku-solution-file-upload-btn">
-                          {uploadingQId === q.id ? (
-                            <>
-                              <Loader2 size={15} className="tku-lecturer-spin-icon" />
-                              <span>Đang tải lên Cloudinary...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Upload size={15} />
-                              <span>Tải lên ảnh lời giải viết tay / file PDF</span>
-                            </>
-                          )}
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp,application/pdf"
-                            style={{ display: 'none' }}
-                            disabled={uploadingQId === q.id}
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              if (f) handleUploadSolutionFile(q.id, f);
-                              e.target.value = '';
-                            }}
-                          />
-                        </label>
-                        <span className="tku-solution-file-dropzone__note">
-                          Hỗ trợ ảnh PNG, JPG, WebP hoặc PDF (tối đa 10MB)
-                        </span>
-                      </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 </div>
               </article>
