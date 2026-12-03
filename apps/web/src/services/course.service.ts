@@ -657,6 +657,8 @@ export interface StudentStudySummaryResponse {
 
 const CACHE_FRESH_TTL_MS = 30_000;
 const CACHE_STALE_TTL_MS = 5 * 60_000;
+const STUDY_SUMMARY_SESSION_PREFIX = 'tku_study_summary_v1:';
+const STUDY_SUMMARY_PATH = '/courses/student/study-summary';
 
 interface CacheEntry<T> {
   data: T;
@@ -665,6 +667,70 @@ interface CacheEntry<T> {
 
 const courseReadCache = new Map<string, CacheEntry<unknown>>();
 const inFlightReadCache = new Map<string, Promise<unknown>>();
+
+function getStudySummarySessionKey(): string | null {
+  const user = authService.getStoredUser();
+  if (!user?.id) return null;
+  return `${STUDY_SUMMARY_SESSION_PREFIX}${user.id}`;
+}
+
+function readStudySummarySessionCache(): StudentStudySummaryResponse | null {
+  if (typeof window === 'undefined') return null;
+  const storageKey = getStudySummarySessionKey();
+  if (!storageKey) return null;
+  try {
+    const raw = window.sessionStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CacheEntry<StudentStudySummaryResponse>;
+    if (!parsed?.data || typeof parsed.fetchedAt !== 'number') {
+      window.sessionStorage.removeItem(storageKey);
+      return null;
+    }
+    if (Date.now() - parsed.fetchedAt > CACHE_STALE_TTL_MS) {
+      window.sessionStorage.removeItem(storageKey);
+      return null;
+    }
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeStudySummarySessionCache(data: StudentStudySummaryResponse): void {
+  if (typeof window === 'undefined') return;
+  const storageKey = getStudySummarySessionKey();
+  if (!storageKey) return;
+  try {
+    const payload: CacheEntry<StudentStudySummaryResponse> = {
+      data,
+      fetchedAt: Date.now(),
+    };
+    window.sessionStorage.setItem(storageKey, JSON.stringify(payload));
+  } catch {
+    // Bỏ qua nếu sessionStorage đầy hoặc bị chặn
+  }
+}
+
+function clearStudySummarySessionCache(onlyCurrentUser = false): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (onlyCurrentUser) {
+      const storageKey = getStudySummarySessionKey();
+      if (storageKey) {
+        window.sessionStorage.removeItem(storageKey);
+      }
+      return;
+    }
+    for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+      const key = window.sessionStorage.key(i);
+      if (key?.startsWith(STUDY_SUMMARY_SESSION_PREFIX)) {
+        window.sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn sessionStorage
+  }
+}
 
 function getAuthScope(): string {
   const user = authService.getStoredUser();
@@ -676,9 +742,12 @@ function getScopedKey(rawKey: string): string {
   return `${getAuthScope()}::${rawKey}`;
 }
 
-function clearCourseReadCache(): void {
+function clearCourseReadCache(clearPersistedSummary = false): void {
   courseReadCache.clear();
   inFlightReadCache.clear();
+  if (clearPersistedSummary) {
+    clearStudySummarySessionCache(false);
+  }
 }
 
 function invalidateCacheByPrefix(prefix: string): void {
@@ -688,11 +757,14 @@ function invalidateCacheByPrefix(prefix: string): void {
       courseReadCache.delete(key);
     }
   }
+  if (prefix.includes(STUDY_SUMMARY_PATH)) {
+    clearStudySummarySessionCache(true);
+  }
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('tku:auth-cleared', clearCourseReadCache);
-  window.addEventListener('tku:auth-refreshed', clearCourseReadCache);
+  window.addEventListener('tku:auth-cleared', () => clearCourseReadCache(true));
+  window.addEventListener('tku:auth-refreshed', () => clearCourseReadCache(false));
 }
 
 function peekCachedValue<T>(rawKey: string): T | null {
@@ -1449,16 +1521,18 @@ export const courseService = {
   },
 
   peekStudentStudySummary(): StudentStudySummaryResponse | null {
-    return peekCachedValue<StudentStudySummaryResponse>(
-      `${API_BASE_URL}/courses/student/study-summary`,
+    return (
+      peekCachedValue<StudentStudySummaryResponse>(
+        `${API_BASE_URL}${STUDY_SUMMARY_PATH}`,
+      ) ?? readStudySummarySessionCache()
     );
   },
 
   async getStudentStudySummary(options?: {
     forceRefresh?: boolean;
   }): Promise<StudentStudySummaryResponse> {
-    const url = `${API_BASE_URL}/courses/student/study-summary`;
-    return readWithSwrCache<StudentStudySummaryResponse>(
+    const url = `${API_BASE_URL}${STUDY_SUMMARY_PATH}`;
+    const data = await readWithSwrCache<StudentStudySummaryResponse>(
       url,
       () =>
         requestCourseJson<StudentStudySummaryResponse>(
@@ -1469,6 +1543,8 @@ export const courseService = {
         ),
       options,
     );
+    writeStudySummarySessionCache(data);
+    return data;
   },
 
   async updateStudentWeeklyGoal(

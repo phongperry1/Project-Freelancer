@@ -10,6 +10,7 @@ import {
   Target,
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
+import { authService } from '../../services/auth.service';
 import {
   courseService,
   type StudentStudySummaryResponse,
@@ -20,53 +21,120 @@ import './StudyEngagementBanner.css';
 const WEEKLY_GOAL_PRESETS = [3, 5, 7, 10] as const;
 
 export const StudyEngagementBanner: React.FC = () => {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, user } = useAuth();
   const isStudent = isAuthenticated && user?.role === 'STUDENT';
+  const currentUserId = user?.id ?? null;
 
-  const [summary, setSummary] = useState<StudentStudySummaryResponse | null>(() =>
-    isStudent ? courseService.peekStudentStudySummary() : null,
-  );
+  const [summaryState, setSummaryState] = useState<{
+    userId: string;
+    data: StudentStudySummaryResponse;
+  } | null>(() => {
+    if (!isStudent || !currentUserId) return null;
+    const cached = courseService.peekStudentStudySummary();
+    return cached ? { userId: currentUserId, data: cached } : null;
+  });
+  const [failedUserId, setFailedUserId] = useState<string | null>(null);
   const [updatingGoal, setUpdatingGoal] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!isStudent) return;
+    if (!isStudent || !currentUserId) return;
     let isMounted = true;
     courseService
       .getStudentStudySummary()
       .then((res) => {
-        if (isMounted) setSummary(res);
+        if (!isMounted) return;
+        setFailedUserId((prev) => (prev === currentUserId ? null : prev));
+        setSummaryState({ userId: currentUserId, data: res });
       })
       .catch(() => {
-        // Bỏ qua im lặng nếu chưa tải được trên trang công khai
+        if (isMounted) {
+          setFailedUserId(currentUserId);
+        }
       });
     return () => {
       isMounted = false;
     };
-  }, [isStudent]);
+  }, [isStudent, currentUserId]);
 
-  if (!isStudent || !summary) {
+  const summary =
+    isStudent && currentUserId
+      ? summaryState && summaryState.userId === currentUserId
+        ? summaryState.data
+        : courseService.peekStudentStudySummary()
+      : null;
+
+  const showSkeleton =
+    (authLoading && authService.hasSession() && !summary) ||
+    (isStudent && !summary && failedUserId !== currentUserId);
+
+  if (!isStudent && !showSkeleton) {
+    return null;
+  }
+
+  if (showSkeleton) {
+    return (
+      <section
+        className="tku-engagement-wrap"
+        aria-label="Đang tải tiến độ và chuỗi ngày học"
+        aria-busy="true"
+      >
+        <div className="tku-container">
+          <div className="tku-engagement-grid">
+            <div className="tku-engagement-card tku-engagement-card--skeleton">
+              <div className="tku-engagement-skel tku-engagement-skel--title" />
+              <div className="tku-engagement-skel tku-engagement-skel--metric" />
+              <div className="tku-engagement-week-strip">
+                {Array.from({ length: 7 }, (_, i) => (
+                  <div key={i} className="tku-engagement-day">
+                    <div className="tku-engagement-skel tku-engagement-skel--dot" />
+                    <div className="tku-engagement-skel tku-engagement-skel--label" />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="tku-engagement-card tku-engagement-card--skeleton">
+              <div className="tku-engagement-skel tku-engagement-skel--title" />
+              <div className="tku-engagement-skel tku-engagement-skel--metric" />
+              <div className="tku-engagement-skel tku-engagement-skel--bar" />
+              <div className="tku-engagement-skel tku-engagement-skel--footer" />
+            </div>
+
+            <div className="tku-engagement-card tku-engagement-card--continue tku-engagement-card--skeleton">
+              <div className="tku-engagement-skel tku-engagement-skel--glass-sm" />
+              <div className="tku-engagement-skel tku-engagement-skel--glass-lg" />
+              <div className="tku-engagement-skel tku-engagement-skel--glass-btn" />
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (!summary) {
     return null;
   }
 
   const handleChangeGoal = async (nextGoal: number) => {
-    if (updatingGoal || nextGoal === summary.weeklyGoalLessons) return;
+    if (!currentUserId || updatingGoal || nextGoal === summary.weeklyGoalLessons) return;
     setUpdatingGoal(true);
     try {
       const res = await courseService.updateStudentWeeklyGoal(nextGoal);
-      setSummary((prev) => {
-        if (!prev) return prev;
-        const pct =
-          res.weeklyGoalLessons > 0
-            ? Math.min(
-                100,
-                Math.round((prev.weeklyCompletedLessons / res.weeklyGoalLessons) * 100),
-              )
-            : 0;
-        return {
-          ...prev,
+      setSummaryState({
+        userId: currentUserId,
+        data: {
+          ...summary,
           weeklyGoalLessons: res.weeklyGoalLessons,
-          weeklyGoalPercent: pct,
-        };
+          weeklyGoalPercent:
+            res.weeklyGoalLessons > 0
+              ? Math.min(
+                  100,
+                  Math.round(
+                    (summary.weeklyCompletedLessons / res.weeklyGoalLessons) * 100,
+                  ),
+                )
+              : 0,
+        },
       });
       toast.success(`Đã đặt mục tiêu tuần mới: ${res.weeklyGoalLessons} bài học!`);
     } catch (err: unknown) {
