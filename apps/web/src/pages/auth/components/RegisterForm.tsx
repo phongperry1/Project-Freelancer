@@ -530,7 +530,7 @@ export const RegisterForm: React.FC = () => {
         <p className="tku-auth-legal">
           Bằng việc đăng ký, bạn đồng ý với{' '}
           <a href="#terms">Điều khoản sử dụng</a> và{' '}
-          <a href="#privacy">Chính sách bảo mật</a>.
+          <Link to="/privacy">Chính sách bảo mật</Link>.
         </p>
       </div>
 

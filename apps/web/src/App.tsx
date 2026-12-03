@@ -19,11 +19,13 @@ import { getRoleRedirectTarget } from './utils/authRedirect';
 import { SessionTerminatedPage } from './pages/auth/SessionTerminatedPage';
 
 const LandingPage = lazy(() => import('./pages/landing/LandingPage'));
+const AboutPage = lazy(() => import('./pages/about/AboutPage'));
 const CoursesPage = lazy(() => import('./pages/course/CoursesPage'));
 const LessonsPage = lazy(() => import('./pages/course/LessonsPage'));
 const RoadmapPage = lazy(() => import('./pages/roadmap/RoadmapPage'));
 const QAPage = lazy(() => import('./pages/qa/QAPage'));
 const SupportPage = lazy(() => import('./pages/support/SupportPage'));
+const PrivacyPolicyPage = lazy(() => import('./pages/privacy/PrivacyPolicyPage'));
 const CategoryCoursesPage = lazy(() => import('./pages/course/CategoryCoursesPage'));
 const CourseDetailPage = lazy(() => import('./pages/course/CourseDetailPage'));
 const CourseLearningRoomPage = lazy(() => import('./pages/course/CourseLearningRoomPage'));
@@ -111,6 +113,15 @@ export const App: React.FC = () => {
               <Route element={<PublicStudentLayout />}>
                 <Route path="/" element={<HomeRoute />} />
                 <Route
+                  path="/about"
+                  element={
+                    <StudentPublicRoute>
+                      <AboutPage />
+                    </StudentPublicRoute>
+                  }
+                />
+                <Route path="/gioi-thieu" element={<Navigate to="/about" replace />} />
+                <Route
                   path="/courses"
                   element={
                     <StudentPublicRoute>
@@ -154,6 +165,16 @@ export const App: React.FC = () => {
                   }
                 />
                 <Route path="/ho-tro" element={<Navigate to="/support" replace />} />
+                <Route
+                  path="/privacy"
+                  element={
+                    <StudentPublicRoute>
+                      <PrivacyPolicyPage />
+                    </StudentPublicRoute>
+                  }
+                />
+                <Route path="/privacy-policy" element={<Navigate to="/privacy" replace />} />
+                <Route path="/chinh-sach-bao-mat" element={<Navigate to="/privacy" replace />} />
                 <Route
                   path="/courses/category/:categoryKey"
                   element={

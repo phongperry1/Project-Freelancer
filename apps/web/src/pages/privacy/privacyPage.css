@@ -1,0 +1,455 @@
+/* ==========================================================================
+   TKU PRIVACY POLICY PAGE — ĐỒNG BỘ DESIGN SYSTEM TKU E-LEARNING
+   ========================================================================== */
+
+.tku-privacy-highlights {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin-bottom: 36px;
+}
+
+.tku-privacy-highlight-card {
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  padding: 22px 24px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.tku-privacy-highlight-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card);
+  border-color: var(--color-primary-border);
+}
+
+.tku-privacy-highlight-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-privacy-highlight-icon--blue {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.tku-privacy-highlight-icon--emerald {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.tku-privacy-highlight-icon--amber {
+  background: #fffbeb;
+  color: #d97706;
+}
+
+.tku-privacy-highlight-title {
+  margin: 0 0 5px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text-main);
+  line-height: 1.35;
+}
+
+.tku-privacy-highlight-desc {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+  line-height: 1.55;
+}
+
+/* ==========================================================================
+   2-COLUMN POLICY LAYOUT (STICKY TOC + POLICY SECTIONS)
+   ========================================================================== */
+.tku-privacy-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 290px) 1fr;
+  gap: 28px;
+  align-items: start;
+  margin-bottom: 44px;
+}
+
+.tku-privacy-sidebar {
+  position: sticky;
+  top: 94px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tku-privacy-toc-card {
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.tku-privacy-toc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.tku-privacy-toc-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--color-text-main);
+}
+
+.tku-privacy-toc-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--color-primary);
+  background: var(--color-primary-light);
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+}
+
+.tku-privacy-toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tku-privacy-toc-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--color-text-body);
+  line-height: 1.4;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.tku-privacy-toc-link:hover {
+  background: var(--color-bg-subtle);
+  color: var(--color-primary);
+}
+
+.tku-privacy-toc-link.is-active {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.tku-privacy-toc-num {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.tku-privacy-toc-link.is-active .tku-privacy-toc-num {
+  color: var(--color-primary);
+}
+
+.tku-privacy-side-note {
+  background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+  border: 1px solid var(--color-primary-border);
+  border-radius: 18px;
+  padding: 18px 20px;
+}
+
+.tku-privacy-side-note__title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1e3a8a;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tku-privacy-side-note__desc {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--color-text-body);
+  line-height: 1.55;
+}
+
+.tku-privacy-side-note__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.tku-privacy-side-note__link:hover {
+  text-decoration: underline;
+}
+
+/* ==========================================================================
+   POLICY ARTICLES
+   ========================================================================== */
+.tku-privacy-content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tku-privacy-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 20px;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+}
+
+.tku-privacy-meta-bar strong {
+  color: var(--color-text-main);
+}
+
+.tku-privacy-section-card {
+  scroll-margin-top: 96px;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  padding: 26px 28px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.tku-privacy-section-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: var(--shadow-md);
+}
+
+.tku-privacy-section-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.tku-privacy-section-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--color-primary-light);
+  border: 1px solid var(--color-primary-border);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tku-privacy-section-step {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-primary);
+  margin-bottom: 2px;
+}
+
+.tku-privacy-section-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--color-text-main);
+  line-height: 1.3;
+}
+
+.tku-privacy-section-summary {
+  margin: 0 0 16px;
+  font-size: 14.5px;
+  color: var(--color-text-body);
+  line-height: 1.65;
+}
+
+.tku-privacy-points {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tku-privacy-point {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  font-size: 14px;
+  color: var(--color-text-body);
+  line-height: 1.55;
+}
+
+.tku-privacy-point svg {
+  color: #16a34a;
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+/* ==========================================================================
+   BOTTOM CTA BANNER (ĐỒNG BỘ VỚI ABOUT / ROADMAP / COURSES)
+   ========================================================================== */
+.tku-privacy-cta {
+  background: linear-gradient(125deg, #0b132b 0%, #14285a 58%, #1d4ed8 100%);
+  border-radius: 24px;
+  padding: clamp(28px, 3.6vw, 44px);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  flex-wrap: wrap;
+  box-shadow: 0 18px 40px -12px rgba(11, 19, 43, 0.42);
+}
+
+.tku-privacy-cta__content {
+  max-width: 620px;
+}
+
+.tku-privacy-cta__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.tku-privacy-cta__title {
+  margin: 0 0 10px;
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.28;
+}
+
+.tku-privacy-cta__desc {
+  margin: 0;
+  font-size: 14.5px;
+  color: #cbd5e1;
+  line-height: 1.65;
+}
+
+.tku-privacy-cta__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tku-privacy-cta__btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14.5px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.tku-privacy-cta__btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.25);
+}
+
+.tku-privacy-cta__btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.tku-privacy-cta__btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .tku-privacy-highlights {
+    grid-template-columns: 1fr;
+  }
+
+  .tku-privacy-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .tku-privacy-sidebar {
+    position: static;
+  }
+}
+
+@media (max-width: 600px) {
+  .tku-privacy-section-card {
+    padding: 20px 18px;
+  }
+
+  .tku-privacy-section-title {
+    font-size: 17px;
+  }
+
+  .tku-privacy-cta__actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tku-privacy-cta__btn-primary,
+  .tku-privacy-cta__btn-secondary {
+    justify-content: center;
+  }
+}

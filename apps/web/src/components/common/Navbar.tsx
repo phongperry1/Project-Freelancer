@@ -1,19 +1,39 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
-import { Menu, X, LogOut } from 'lucide-react';
+import {
+  Menu,
+  X,
+  LogOut,
+  ChevronDown,
+  BookOpen,
+  Video,
+  Compass,
+  GraduationCap,
+} from 'lucide-react';
 import { MAIN_NAV_ITEMS } from '../../data/navigation.data';
+import type { NavChildItem, NavIconKey } from '../../types/nav.types';
 import { useAuth } from '../../context/useAuth';
 import { toast } from '../../context/useToast';
-import { preloadRoute } from '../../utils/routePreload';
+import { preloadRoute, preloadRouteChunk } from '../../utils/routePreload';
 import { NotificationDropdown } from './NotificationDropdown';
 
 const NAV_ACTIVE_PREFIXES: Record<string, readonly string[]> = {
-  'nav-courses': ['/courses', '/my-courses'],
+  'nav-about': ['/about', '/gioi-thieu'],
+  'nav-learning': [
+    '/courses',
+    '/my-courses',
+    '/lessons',
+    '/lectures',
+    '/roadmap',
+    '/lo-trinh',
+  ],
+  'nav-courses': ['/courses'],
   'nav-lessons': ['/lessons', '/lectures'],
   'nav-roadmap': ['/roadmap', '/lo-trinh'],
+  'nav-my-courses': ['/my-courses'],
   'nav-qa': ['/qa', '/hoi-dap'],
-  'nav-notifications': ['/notifications', '/thong-bao'],
   'nav-support': ['/support', '/ho-tro'],
+  'nav-privacy': ['/privacy', '/privacy-policy', '/chinh-sach-bao-mat'],
 };
 
 const isNavItemActive = (
@@ -35,11 +55,82 @@ const isNavItemActive = (
   return false;
 };
 
+const renderNavChildIcon = (icon?: NavIconKey) => {
+  switch (icon) {
+    case 'courses':
+      return <BookOpen size={17} />;
+    case 'lessons':
+      return <Video size={17} />;
+    case 'roadmap':
+      return <Compass size={17} />;
+    case 'my-courses':
+      return <GraduationCap size={17} />;
+    default:
+      return <BookOpen size={17} />;
+  }
+};
+
 export const Navbar: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isAuthenticated, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
+  const navMenuRef = useRef<HTMLElement | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isStudent = isAuthenticated && user?.role === 'STUDENT';
+
+  const getVisibleChildren = useCallback(
+    (children?: NavChildItem[]) =>
+      (children ?? []).filter((child) => !child.requiresStudent || isStudent),
+    [isStudent],
+  );
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const openDropdown = useCallback(
+    (id: string) => {
+      clearCloseTimer();
+      setOpenDropdownId(id);
+    },
+    [clearCloseTimer],
+  );
+
+  const scheduleCloseDropdown = useCallback(() => {
+    clearCloseTimer();
+    closeTimerRef.current = setTimeout(() => {
+      setOpenDropdownId(null);
+    }, 140);
+  }, [clearCloseTimer]);
+
+  useEffect(() => {
+    const handlePointerDown = (event: MouseEvent) => {
+      if (navMenuRef.current && !navMenuRef.current.contains(event.target as Node)) {
+        setOpenDropdownId(null);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenDropdownId(null);
+        setMobileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      clearCloseTimer();
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [clearCloseTimer]);
 
   const currentPath = location.pathname + location.search;
   const isAuthPage =
@@ -114,15 +205,103 @@ export const Navbar: React.FC = () => {
           </div>
         </Link>
 
-        <nav className="tku-nav-menu" aria-label="Điều hướng chính">
+        <nav
+          ref={navMenuRef}
+          className="tku-nav-menu"
+          aria-label="Điều hướng chính"
+        >
           {MAIN_NAV_ITEMS.map((item) => {
             const active = item.id === activeNavId;
+            const visibleChildren = getVisibleChildren(item.children);
+
+            if (visibleChildren.length > 0) {
+              const isOpen = openDropdownId === item.id;
+              const publicChildren = visibleChildren.filter(
+                (child) => !child.requiresStudent,
+              );
+              const personalChildren = visibleChildren.filter(
+                (child) => child.requiresStudent,
+              );
+
+              const renderDropdownChildLink = (child: NavChildItem) => {
+                const childActive = isNavItemActive(
+                  child.id,
+                  child.href,
+                  location.pathname,
+                  location.hash,
+                );
+                return (
+                  <Link
+                    key={child.id}
+                    to={child.href}
+                    role="menuitem"
+                    onMouseEnter={() => preloadRoute(child.href)}
+                    onMouseDown={() => preloadRoute(child.href)}
+                    onFocus={() => preloadRoute(child.href)}
+                    onClick={() => setOpenDropdownId(null)}
+                    className={`tku-nav-dropdown-item ${child.requiresStudent ? 'tku-nav-dropdown-item--personal' : ''} ${childActive ? 'is-active' : ''}`}
+                  >
+                    <span className="tku-nav-dropdown-icon" aria-hidden="true">
+                      {renderNavChildIcon(child.icon)}
+                    </span>
+                    <span className="tku-nav-dropdown-text">
+                      <span className="tku-nav-dropdown-title">{child.label}</span>
+                      <span className="tku-nav-dropdown-desc">{child.description}</span>
+                    </span>
+                  </Link>
+                );
+              };
+
+              return (
+                <div
+                  key={item.id}
+                  className="tku-nav-dropdown-wrap"
+                  onMouseEnter={() => {
+                    openDropdown(item.id);
+                    visibleChildren.forEach((child) => preloadRouteChunk(child.href));
+                  }}
+                  onMouseLeave={scheduleCloseDropdown}
+                >
+                  <button
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={isOpen}
+                    onClick={() =>
+                      setOpenDropdownId((prev) => (prev === item.id ? null : item.id))
+                    }
+                    className={`tku-nav-item tku-nav-item--trigger ${active ? 'is-active' : ''} ${isOpen ? 'is-open' : ''}`}
+                  >
+                    <span>{item.label}</span>
+                    <ChevronDown
+                      size={15}
+                      className={`tku-nav-chevron ${isOpen ? 'is-rotated' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {isOpen && (
+                    <div className="tku-nav-dropdown-panel" role="menu">
+                      {publicChildren.map(renderDropdownChildLink)}
+
+                      {personalChildren.length > 0 && (
+                        <>
+                          <div className="tku-nav-dropdown-divider" />
+                          {personalChildren.map(renderDropdownChildLink)}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
             if (item.href.startsWith('/#')) {
               return (
                 <a
                   key={item.id}
                   href={item.href}
                   onClick={(e) => {
+                    setOpenDropdownId(null);
                     if (location.pathname === '/') {
                       e.preventDefault();
                       handleNavClick(item.href);
@@ -142,6 +321,7 @@ export const Navbar: React.FC = () => {
                 onMouseEnter={() => preloadRoute(item.href)}
                 onMouseDown={() => preloadRoute(item.href)}
                 onFocus={() => preloadRoute(item.href)}
+                onClick={() => setOpenDropdownId(null)}
                 className={`tku-nav-item ${active ? 'is-active' : ''}`}
               >
                 {item.label}
@@ -220,6 +400,40 @@ export const Navbar: React.FC = () => {
           <nav className="tku-mobile-nav">
             {MAIN_NAV_ITEMS.map((item) => {
               const active = item.id === activeNavId;
+              const visibleChildren = getVisibleChildren(item.children);
+
+              if (visibleChildren.length > 0) {
+                return (
+                  <div key={item.id} className="tku-mobile-nav-group">
+                    <div className="tku-mobile-nav-group__label">{item.label}</div>
+                    <div className="tku-mobile-nav-group__items">
+                      {visibleChildren.map((child) => {
+                        const childActive = isNavItemActive(
+                          child.id,
+                          child.href,
+                          location.pathname,
+                          location.hash,
+                        );
+                        return (
+                          <Link
+                            key={child.id}
+                            to={child.href}
+                            onMouseDown={() => preloadRoute(child.href)}
+                            onClick={() => setMobileMenuOpen(false)}
+                            className={`tku-mobile-nav-item tku-mobile-nav-item--sub ${childActive ? 'is-active' : ''}`}
+                          >
+                            <span className="tku-mobile-nav-icon" aria-hidden="true">
+                              {renderNavChildIcon(child.icon)}
+                            </span>
+                            <span>{child.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+
               if (item.href.startsWith('/#')) {
                 return (
                   <a
