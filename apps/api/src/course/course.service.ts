@@ -4544,20 +4544,6 @@ export class CourseService {
           lastPosition: true,
           completedAt: true,
           updatedAt: true,
-          lesson: {
-            select: {
-              id: true,
-              title: true,
-              chapter: {
-                select: {
-                  title: true,
-                  course: {
-                    select: { id: true, title: true, status: true },
-                  },
-                },
-              },
-            },
-          },
         },
       }),
       this.prisma.assessmentSubmission.findMany({
@@ -4676,10 +4662,29 @@ export class CourseService {
       progressMap,
     );
 
-    if (!continueLesson) {
-      const anyActiveProgress = progresses.find(
-        (p) => p.lesson?.chapter?.course?.status === 'ACTIVE',
-      );
+    if (!continueLesson && progresses.length > 0) {
+      const anyActiveProgress = await this.prisma.lessonProgress.findFirst({
+        where: {
+          studentId,
+          lesson: { chapter: { course: { status: 'ACTIVE' } } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        select: {
+          progressPercent: true,
+          lesson: {
+            select: {
+              id: true,
+              title: true,
+              chapter: {
+                select: {
+                  title: true,
+                  course: { select: { id: true, title: true } },
+                },
+              },
+            },
+          },
+        },
+      });
       if (anyActiveProgress) {
         continueLesson = {
           lessonId: anyActiveProgress.lesson.id,
