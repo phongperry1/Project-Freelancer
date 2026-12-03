@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   User as UserIcon,
   Mail,
@@ -8,9 +8,11 @@ import {
   Lock,
   CheckCircle2,
   AlertCircle,
+  Award,
   Home,
   ChevronRight,
   Loader2,
+  RotateCcw,
   Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
@@ -18,6 +20,13 @@ import { useToast } from '../../context/useToast';
 import { authService } from '../../services/auth.service';
 import type { User } from '../../types/auth.types';
 import { ProfileSidebar } from './ProfileSidebar';
+import { ProfileAuthGate } from './ProfileAuthGate';
+import {
+  countCompletedProfileFields,
+  getAuthMethodLabel,
+  getUserRoleLabel,
+  useProfileMountSync,
+} from './profile.utils';
 import './profile.css';
 
 interface ProfileInfoFormProps {
@@ -57,6 +66,15 @@ const ProfileInfoForm: React.FC<ProfileInfoFormProps> = ({
       dateOfBirth !== initialDob
     );
   }, [user, fullName, phoneNumber, dateOfBirth, initialDob]);
+
+  const completedFieldsCount = countCompletedProfileFields(user);
+
+  const handleResetForm = () => {
+    setFullName(user.fullName || '');
+    setPhoneNumber(user.phoneNumber || '');
+    setDateOfBirth(initialDob);
+    setInfoError(null);
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,23 +130,23 @@ const ProfileInfoForm: React.FC<ProfileInfoFormProps> = ({
             </p>
           </div>
         </div>
+
+        <span className="tku-profile-panel-badge">
+          <CheckCircle2 size={14} className="tku-profile-meta-icon" />
+          <span>Hoàn thiện {completedFieldsCount}/4 mục</span>
+        </span>
+      </div>
+
+      {/* Ghi chú đồng bộ chứng chỉ & lộ trình */}
+      <div className="tku-profile-notice-box">
+        <Award size={20} className="tku-profile-notice-icon" />
+        <div>
+          <strong>Đồng bộ học tập & Chứng chỉ:</strong> Họ và tên của bạn sẽ được in trực tiếp lên Chứng chỉ hoàn thành khóa học có mã QR xác thực và hiển thị với giảng viên trong lớp học.
+        </div>
       </div>
 
       {infoError && (
-        <div
-          style={{
-            padding: '12px 16px',
-            background: '#fef2f2',
-            border: '1px solid #fee2e2',
-            borderRadius: '10px',
-            color: '#b91c1c',
-            fontSize: '14px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            marginBottom: '22px',
-          }}
-        >
+        <div className="tku-profile-error-banner" role="alert">
           <AlertCircle size={18} />
           <span>{infoError}</span>
         </div>
@@ -235,6 +253,17 @@ const ProfileInfoForm: React.FC<ProfileInfoFormProps> = ({
 
         {/* Submit Actions */}
         <div className="tku-profile-actions-row">
+          {hasInfoChanged && (
+            <button
+              type="button"
+              onClick={handleResetForm}
+              disabled={isSavingInfo}
+              className="tku-btn-academic-secondary"
+            >
+              <RotateCcw size={15} />
+              <span>Khôi phục</span>
+            </button>
+          )}
           <button
             type="submit"
             disabled={!hasInfoChanged || isSavingInfo}
@@ -260,85 +289,18 @@ const ProfileInfoForm: React.FC<ProfileInfoFormProps> = ({
 
 export const ProfilePage: React.FC = () => {
   const { user, isAuthenticated, updateUser } = useAuth();
-  const navigate = useNavigate();
 
-  // Fetch fresh profile on mount to guarantee latest DB data
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    let isMounted = true;
-    authService
-      .getProfile()
-      .then((freshUser) => {
-        if (!isMounted) return;
-        updateUser(freshUser);
-      })
-      .catch(() => {
-        // Silently continue with cached user
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, [isAuthenticated, updateUser]);
+  useProfileMountSync(isAuthenticated, updateUser);
 
-  // If unauthenticated, show clean prompt
+  const roleLabel = getUserRoleLabel(user?.role);
+  const completedCount = countCompletedProfileFields(user);
+
   if (!isAuthenticated || !user) {
     return (
-      <div className="tku-profile-page-wrapper">
-        <main className="tku-profile-page-main">
-          <div className="tku-profile-content-container" style={{ textAlign: 'center', padding: '90px 20px' }}>
-            <div
-              style={{
-                maxWidth: '480px',
-                margin: '0 auto',
-                background: '#ffffff',
-                padding: '40px 32px',
-                borderRadius: '18px',
-                boxShadow: '0 8px 30px rgba(15, 23, 42, 0.08)',
-                border: '1px solid #e2e8f0',
-              }}
-            >
-              <div
-                style={{
-                  width: '64px',
-                  height: '64px',
-                  borderRadius: '16px',
-                  background: '#eff6ff',
-                  color: '#2563eb',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto 20px',
-                  border: '1px solid #bfdbfe',
-                }}
-              >
-                <Lock size={32} />
-              </div>
-              <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', marginBottom: '8px' }}>
-                Yêu cầu đăng nhập
-              </h2>
-              <p style={{ fontSize: '14.5px', color: '#64748b', marginBottom: '24px', lineHeight: 1.5 }}>
-                Vui lòng đăng nhập vào tài khoản học tập TKU để truy cập và quản lý hồ sơ cá nhân của bạn.
-              </p>
-              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
-                <button
-                  type="button"
-                  onClick={() => navigate('/login?redirect=/profile')}
-                  className="tku-btn-academic-primary"
-                >
-                  Đăng nhập ngay
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/')}
-                  className="tku-btn-academic-secondary"
-                >
-                  Về trang chủ
-                </button>
-              </div>
-            </div>
-          </div>
-        </main>
-      </div>
+      <ProfileAuthGate
+        redirectPath="/profile"
+        description="Vui lòng đăng nhập vào tài khoản học tập TKU để truy cập và quản lý hồ sơ cá nhân của bạn."
+      />
     );
   }
 
@@ -360,22 +322,39 @@ export const ProfilePage: React.FC = () => {
               <span className="tku-hero-breadcrumb-current">Hồ sơ cá nhân</span>
             </nav>
 
-            <div className="tku-profile-hero__grid">
+            <div className="tku-profile-hero__grid tku-profile-hero__grid--with-stats">
               <div className="tku-profile-hero__main">
                 <div className="tku-profile-hero__tag-wrap">
                   <span className="tku-profile-hero__tag">
                     <Sparkles size={14} />
-                    <span>Hệ sinh thái học tập TKU</span>
+                    <span>Hồ sơ học viên TKU</span>
                   </span>
                 </div>
 
                 <h1 className="tku-profile-hero__title">
-                  Hồ sơ cá nhân & Thông tin tài khoản
+                  Hồ sơ cá nhân & Thông tin học tập
                 </h1>
 
                 <p className="tku-profile-hero__desc">
-                  Quản lý thông tin định danh học viên, cập nhật ảnh đại diện và hồ sơ học tập tại TKU E-Learning.
+                  Cập nhật thông tin định danh chính xác để đồng bộ bảng điểm, lộ trình học tập và chứng chỉ hoàn thành khóa học tại TKU E-Learning.
                 </p>
+              </div>
+
+              <div className="tku-security-hero-stats">
+                <div className="tku-security-hero-stat">
+                  <span className="tku-security-hero-stat__label">Vai trò hệ thống</span>
+                  <strong className="tku-security-hero-stat__value">{roleLabel}</strong>
+                </div>
+                <div className="tku-security-hero-stat">
+                  <span className="tku-security-hero-stat__label">Độ hoàn thiện</span>
+                  <strong className="tku-security-hero-stat__value">{completedCount} / 4 mục</strong>
+                </div>
+                <div className="tku-security-hero-stat">
+                  <span className="tku-security-hero-stat__label">Phương thức</span>
+                  <strong className="tku-security-hero-stat__value">
+                    {getAuthMethodLabel(user.hasPassword)}
+                  </strong>
+                </div>
               </div>
             </div>
           </div>

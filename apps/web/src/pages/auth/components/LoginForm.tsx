@@ -294,7 +294,7 @@ export const LoginForm: React.FC = () => {
         <p className="tku-auth-legal">
           Bằng việc đăng nhập, bạn đồng ý với{' '}
           <a href="#terms">Điều khoản sử dụng</a> và{' '}
-          <a href="#privacy">Chính sách bảo mật</a> của TKU.
+          <Link to="/privacy">Chính sách bảo mật</Link> của TKU.
         </p>
       </div>
 
