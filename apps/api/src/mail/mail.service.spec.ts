@@ -16,6 +16,8 @@ describe('MailService', () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
+    delete process.env.MAIL_WEBHOOK_URL;
+    delete process.env.MAIL_WEBHOOK_SECRET;
     delete process.env.RESEND_API_KEY;
     delete process.env.RESEND_FROM;
     delete process.env.BREVO_API_KEY;
@@ -151,6 +153,80 @@ describe('MailService', () => {
 
     await expect(
       service.sendOtpEmail('student@example.com', 'Học viên', '999999'),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('sends new device OTP via HTTPS mail webhook with higher priority than Resend', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: vi.fn().mockResolvedValue('{"ok":true}'),
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const service = new MailService(
+      createMockConfigService({
+        MAIL_WEBHOOK_URL: 'https://script.google.com/macros/s/abc/exec',
+        MAIL_WEBHOOK_SECRET: 'super_secret_token',
+        RESEND_API_KEY: 're_ignored_when_webhook_present',
+      }),
+    );
+
+    expect(service.isConfigured()).toBe(true);
+    await expect(service.onModuleInit()).resolves.toBeUndefined();
+
+    const sent = await service.sendNewDeviceOtpEmail(
+      'nguyennamphong2111@gmail.com',
+      'Nguyễn Nam Phong',
+      '777888',
+      'Google Chrome (Windows 10/11)',
+      '1.2.3.4',
+    );
+
+    expect(sent).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://script.google.com/macros/s/abc/exec');
+    const parsedBody = JSON.parse(options.body as string) as Record<
+      string,
+      unknown
+    >;
+    expect(parsedBody).toMatchObject({
+      secret: 'super_secret_token',
+      to: 'nguyennamphong2111@gmail.com',
+      senderName: 'TKU Chemistry Center',
+    });
+    expect(String(parsedBody.html)).toContain('777888');
+  });
+
+  it('throws BadRequestException when HTTPS mail webhook rejects or returns HTML', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: vi.fn().mockResolvedValue('<html>Sign in</html>'),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: vi.fn().mockResolvedValue('{"ok":false,"error":"Unauthorized"}'),
+      });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const service = new MailService(
+      createMockConfigService({
+        MAIL_WEBHOOK_URL: 'https://script.google.com/macros/s/abc/exec',
+        MAIL_WEBHOOK_SECRET: 'wrong_secret',
+      }),
+    );
+
+    await expect(
+      service.sendOtpEmail('student@example.com', 'Học viên', '111222'),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.sendOtpEmail('student@example.com', 'Học viên', '111222'),
     ).rejects.toThrow(BadRequestException);
   });
 

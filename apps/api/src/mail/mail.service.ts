@@ -7,7 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 
-const HTTP_EMAIL_TIMEOUT_MS = 10_000;
+const HTTP_EMAIL_TIMEOUT_MS = 15_000;
 const DEFAULT_SENDER_NAME = 'TKU Chemistry Center';
 const DEFAULT_RESEND_FROM = `${DEFAULT_SENDER_NAME} <onboarding@resend.dev>`;
 
@@ -45,6 +45,23 @@ export class MailService implements OnModuleInit {
 
   private getBrevoApiKey(): string | undefined {
     return this.getConfigValue('BREVO_API_KEY');
+  }
+
+  private getMailWebhookConfig(): { url: string; secret: string } | null {
+    const url = this.getConfigValue('MAIL_WEBHOOK_URL');
+    const secret = this.getConfigValue('MAIL_WEBHOOK_SECRET');
+    if (!url || !secret) {
+      return null;
+    }
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'https:') {
+        return null;
+      }
+      return { url: parsed.toString(), secret };
+    } catch {
+      return null;
+    }
   }
 
   private getResendFromAddress(): string {
@@ -148,6 +165,9 @@ export class MailService implements OnModuleInit {
   }
 
   isConfigured(): boolean {
+    if (this.getMailWebhookConfig() !== null) {
+      return true;
+    }
     if (this.getResendApiKey()) {
       return true;
     }
@@ -158,6 +178,13 @@ export class MailService implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
+    if (this.getMailWebhookConfig() !== null) {
+      this.logger.log(
+        'Dịch vụ email đã sẵn sàng qua HTTPS Mail Webhook (Google Apps Script).',
+      );
+      return;
+    }
+
     if (this.getResendApiKey()) {
       const fromAddress = this.getResendFromAddress();
       this.logger.log(
@@ -272,9 +299,9 @@ export class MailService implements OnModuleInit {
   private async postJsonEmail(params: {
     provider: string;
     url: string;
-    headers: Record<string, string>;
+    headers?: Record<string, string>;
     body: unknown;
-  }): Promise<void> {
+  }): Promise<string> {
     const response = await fetch(params.url, {
       method: 'POST',
       headers: {
@@ -285,10 +312,48 @@ export class MailService implements OnModuleInit {
       signal: AbortSignal.timeout(HTTP_EMAIL_TIMEOUT_MS),
     });
 
+    const responseText = (await response.text().catch(() => '')).trim();
     if (!response.ok) {
-      const errorText = (await response.text().catch(() => '')).trim();
       throw new Error(
-        `${params.provider} API lỗi (${response.status}): ${errorText || response.statusText}`,
+        `${params.provider} API lỗi (${response.status}): ${responseText || response.statusText}`,
+      );
+    }
+    return responseText;
+  }
+
+  private async sendViaWebhook(params: {
+    url: string;
+    secret: string;
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+  }): Promise<void> {
+    const responseText = await this.postJsonEmail({
+      provider: 'Mail Webhook',
+      url: params.url,
+      body: {
+        secret: params.secret,
+        to: params.to,
+        subject: params.subject,
+        text: params.text,
+        html: params.html,
+        senderName: DEFAULT_SENDER_NAME,
+      },
+    });
+
+    let parsed: { ok?: boolean; error?: string };
+    try {
+      parsed = JSON.parse(responseText) as { ok?: boolean; error?: string };
+    } catch {
+      throw new Error(
+        'Mail Webhook không trả về JSON hợp lệ (hãy kiểm tra quyền Deploy Web App: Who has access = Anyone).',
+      );
+    }
+
+    if (!parsed.ok) {
+      throw new Error(
+        `Mail Webhook từ chối: ${parsed.error || 'Unknown error'}`,
       );
     }
   }
@@ -382,15 +447,22 @@ export class MailService implements OnModuleInit {
     errorLogPrefix: string;
     errorUserMessage: string;
   }): Promise<boolean> {
-    const resendApiKey = this.getResendApiKey();
-    const brevoApiKey = resendApiKey ? undefined : this.getBrevoApiKey();
+    const webhookConfig = this.getMailWebhookConfig();
+    const resendApiKey = webhookConfig ? undefined : this.getResendApiKey();
+    const brevoApiKey =
+      webhookConfig || resendApiKey ? undefined : this.getBrevoApiKey();
     const brevoSender = brevoApiKey ? this.getBrevoSender() : null;
     const transporter =
-      resendApiKey || (brevoApiKey && brevoSender)
+      webhookConfig || resendApiKey || (brevoApiKey && brevoSender)
         ? null
         : this.initTransporter();
 
-    if (!resendApiKey && !(brevoApiKey && brevoSender) && !transporter) {
+    if (
+      !webhookConfig &&
+      !resendApiKey &&
+      !(brevoApiKey && brevoSender) &&
+      !transporter
+    ) {
       this.logger.error('Hệ thống chưa cấu hình dịch vụ gửi mail.');
       throw new BadRequestException(
         'Dịch vụ gửi email tạm thời không khả dụng. Vui lòng thử lại sau.',
@@ -398,7 +470,9 @@ export class MailService implements OnModuleInit {
     }
 
     try {
-      if (resendApiKey) {
+      if (webhookConfig) {
+        await this.sendViaWebhook({ ...webhookConfig, ...params });
+      } else if (resendApiKey) {
         await this.sendViaResend({ apiKey: resendApiKey, ...params });
       } else if (brevoApiKey && brevoSender) {
         await this.sendViaBrevo({
