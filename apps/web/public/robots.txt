@@ -1,10 +1,12 @@
 User-agent: *
 Allow: /
+Allow: /about
 Allow: /courses
 Allow: /lessons
 Allow: /roadmap
 Allow: /qa
 Allow: /support
+Allow: /privacy
 Allow: /verify-certificate
 
 Disallow: /admin

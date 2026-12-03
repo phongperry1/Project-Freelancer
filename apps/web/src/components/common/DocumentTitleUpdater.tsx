@@ -35,6 +35,7 @@ const EXACT_ROUTE_TITLES = new Map<string, string>([
 
   // Student, Auth & Public routes
   ['/', 'Trang chủ | TKU E-Learning'],
+  ['/about', 'Giới thiệu nền tảng | TKU E-Learning'],
   ['/courses', 'Danh mục khóa học Hóa học | TKU E-Learning'],
   ['/my-courses', 'Khóa học của tôi | TKU E-Learning'],
   ['/courses/category/10', 'Chương trình Hóa học Lớp 10 | TKU E-Learning'],
@@ -47,6 +48,7 @@ const EXACT_ROUTE_TITLES = new Map<string, string>([
   ['/roadmap', 'Lộ trình học tập Hóa học | TKU E-Learning'],
   ['/qa', 'Hỏi đáp học tập | TKU E-Learning'],
   ['/support', 'Hỗ trợ học viên | TKU E-Learning'],
+  ['/privacy', 'Chính sách bảo mật | TKU E-Learning'],
   ['/notifications', 'Thông báo học tập | TKU E-Learning'],
   ['/profile', 'Hồ sơ cá nhân | TKU E-Learning'],
   ['/profile/security', 'Bảo mật tài khoản | TKU E-Learning'],
@@ -131,9 +133,13 @@ const upsertMetaTag = (attr: 'name' | 'property', key: string, content: string):
 };
 
 export const DocumentTitleUpdater: React.FC = memo(() => {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
 
   useLayoutEffect(() => {
+    if (!hash) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
+
     const normalizedPath =
       pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
     const nextTitle = resolveRouteTitle(normalizedPath);
@@ -159,7 +165,7 @@ export const DocumentTitleUpdater: React.FC = memo(() => {
 
     upsertMetaTag('property', 'og:title', nextTitle);
     upsertMetaTag('property', 'og:url', canonicalUrl);
-  }, [pathname]);
+  }, [pathname, hash]);
 
   return null;
 });

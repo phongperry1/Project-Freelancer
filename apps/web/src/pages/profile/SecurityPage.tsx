@@ -19,18 +19,19 @@ import {
   X,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
 import { authService } from '../../services/auth.service';
 import type { UserDevice } from '../../types/auth.types';
 import { ProfileSidebar } from './ProfileSidebar';
+import { ProfileAuthGate } from './ProfileAuthGate';
+import { useProfileMountSync } from './profile.utils';
 import './profile.css';
 
 export const SecurityPage: React.FC = () => {
   const { user, isAuthenticated, updateUser } = useAuth();
   const { toast } = useToast();
-  const navigate = useNavigate();
 
   // Password Change State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -129,6 +130,20 @@ export const SecurityPage: React.FC = () => {
     return <Monitor size={22} />;
   };
 
+  const formatIpLabel = (ipAddress?: string | null) => {
+    const trimmed = ipAddress?.trim();
+    if (!trimmed) return 'Không xác định';
+    if (trimmed === '::1' || trimmed === '127.0.0.1' || trimmed === '::ffff:127.0.0.1') {
+      return `Máy cá nhân (${trimmed})`;
+    }
+    return trimmed;
+  };
+
+  const activeDeviceCount = useMemo(
+    () => devices.filter((d) => d.isActive).length,
+    [devices],
+  );
+
   const formatDeviceTime = (dateStr: string | Date) => {
     try {
       const d = new Date(dateStr);
@@ -145,23 +160,7 @@ export const SecurityPage: React.FC = () => {
   };
 
 
-  // Fetch fresh profile on mount to guarantee latest DB data
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    let isMounted = true;
-    authService
-      .getProfile()
-      .then((freshUser) => {
-        if (!isMounted) return;
-        updateUser(freshUser);
-      })
-      .catch(() => {
-        // Silently continue with cached user
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, [isAuthenticated, updateUser]);
+  useProfileMountSync(isAuthenticated, updateUser);
 
   // Password Strength Meter Calculations
   const passwordStrength = useMemo(() => {
@@ -273,65 +272,12 @@ export const SecurityPage: React.FC = () => {
     }
   };
 
-  // If unauthenticated, show clean prompt
   if (!isAuthenticated || !user) {
     return (
-      <div className="tku-profile-page-wrapper">
-        <main className="tku-profile-page-main">
-          <div className="tku-profile-content-container" style={{ textAlign: 'center', padding: '90px 20px' }}>
-            <div
-              style={{
-                maxWidth: '480px',
-                margin: '0 auto',
-                background: '#ffffff',
-                padding: '40px 32px',
-                borderRadius: '18px',
-                boxShadow: '0 8px 30px rgba(15, 23, 42, 0.08)',
-                border: '1px solid #e2e8f0',
-              }}
-            >
-              <div
-                style={{
-                  width: '64px',
-                  height: '64px',
-                  borderRadius: '16px',
-                  background: '#eff6ff',
-                  color: '#2563eb',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto 20px',
-                  border: '1px solid #bfdbfe',
-                }}
-              >
-                <Lock size={32} />
-              </div>
-              <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', marginBottom: '8px' }}>
-                Yêu cầu đăng nhập
-              </h2>
-              <p style={{ fontSize: '14.5px', color: '#64748b', marginBottom: '24px', lineHeight: 1.5 }}>
-                Vui lòng đăng nhập vào tài khoản học tập TKU để truy cập và quản lý bảo mật của bạn.
-              </p>
-              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
-                <button
-                  type="button"
-                  onClick={() => navigate('/login?redirect=/profile/security')}
-                  className="tku-btn-academic-primary"
-                >
-                  Đăng nhập ngay
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/')}
-                  className="tku-btn-academic-secondary"
-                >
-                  Về trang chủ
-                </button>
-              </div>
-            </div>
-          </div>
-        </main>
-      </div>
+      <ProfileAuthGate
+        redirectPath="/profile/security"
+        description="Vui lòng đăng nhập vào tài khoản học tập TKU để truy cập và quản lý bảo mật của bạn."
+      />
     );
   }
 
@@ -354,23 +300,46 @@ export const SecurityPage: React.FC = () => {
                 <span>Hồ sơ cá nhân</span>
               </Link>
               <ChevronRight size={13} className="tku-hero-breadcrumb-sep" />
-              <span className="tku-hero-breadcrumb-current">{hasPassword ? 'Đổi mật khẩu' : 'Thiết lập mật khẩu'}</span>
+              <span className="tku-hero-breadcrumb-current">Bảo mật & Thiết bị</span>
             </nav>
 
-            <div className="tku-profile-hero__grid">
+            <div className="tku-profile-hero__grid tku-profile-hero__grid--with-stats">
               <div className="tku-profile-hero__main">
                 <div className="tku-profile-hero__tag-wrap">
                   <span className="tku-profile-hero__tag">
                     <Sparkles size={14} />
-                    <span>Hệ sinh thái học tập TKU</span>
+                    <span>An toàn tài khoản học tập TKU</span>
                   </span>
                 </div>
 
-                <h1 className="tku-profile-hero__title">{hasPassword ? 'Đổi mật khẩu' : 'Thiết lập mật khẩu lần đầu'}</h1>
+                <h1 className="tku-profile-hero__title">
+                  {hasPassword ? 'Bảo mật & Thiết bị đăng nhập' : 'Thiết lập mật khẩu & Thiết bị'}
+                </h1>
 
                 <p className="tku-profile-hero__desc">
-                  {hasPassword ? 'Thiết lập mật khẩu bảo vệ tài khoản với thuật toán mã hóa Argon2 hiện đại, đảm bảo an toàn tối đa cho dữ liệu học tập của bạn.' : 'Tài khoản của bạn đang đăng nhập qua Google. Bạn có thể thiết lập mật khẩu riêng để đăng nhập bằng Email và Mật khẩu bất cứ khi nào.'}
+                  {hasPassword
+                    ? 'Quản lý mật khẩu tài khoản và kiểm soát tối đa 2 thiết bị học tập đồng thời, giúp bảo vệ tiến độ học và bản quyền bài giảng của bạn.'
+                    : 'Tài khoản của bạn đang đăng nhập qua Google. Bạn có thể thiết lập mật khẩu riêng và theo dõi các thiết bị đang sử dụng tài khoản học tập.'}
                 </p>
+              </div>
+
+              <div className="tku-security-hero-stats">
+                <div className="tku-security-hero-stat">
+                  <span className="tku-security-hero-stat__label">Mật khẩu tài khoản</span>
+                  <strong className="tku-security-hero-stat__value">
+                    {hasPassword ? 'Đã thiết lập' : 'Đăng nhập Google'}
+                  </strong>
+                </div>
+                <div className="tku-security-hero-stat">
+                  <span className="tku-security-hero-stat__label">Thiết bị hoạt động</span>
+                  <strong className="tku-security-hero-stat__value">
+                    {isLoadingDevices ? 'Đang tải...' : `${activeDeviceCount} / 2 thiết bị`}
+                  </strong>
+                </div>
+                <div className="tku-security-hero-stat">
+                  <span className="tku-security-hero-stat__label">Xác thực lớp 2</span>
+                  <strong className="tku-security-hero-stat__value">OTP thiết bị mới</strong>
+                </div>
               </div>
             </div>
           </div>
@@ -384,8 +353,10 @@ export const SecurityPage: React.FC = () => {
             {/* Cột Trái: Sidebar Nhận diện & Menu */}
             <ProfileSidebar activeTab="security" />
 
-            {/* Cột Phải: Nội dung Đổi mật khẩu */}
-            <section className="tku-profile-main-panel">
+            {/* Cột Phải: Xếp dọc các card Bảo mật & Thiết bị trong đúng cột thứ 2 */}
+            <div className="tku-profile-main-column">
+              {/* Panel 1: Đổi mật khẩu */}
+              <section className="tku-profile-main-panel">
               {/* Panel Header */}
               <div className="tku-profile-panel-header">
                 <div className="tku-profile-panel-header__left">
@@ -400,20 +371,7 @@ export const SecurityPage: React.FC = () => {
               </div>
 
               {passwordError && (
-                <div
-                  style={{
-                    padding: '12px 16px',
-                    background: '#fef2f2',
-                    border: '1px solid #fee2e2',
-                    borderRadius: '10px',
-                    color: '#b91c1c',
-                    fontSize: '14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    marginBottom: '22px',
-                  }}
-                >
+                <div className="tku-profile-error-banner" role="alert">
                   <AlertCircle size={18} />
                   <span>{passwordError}</span>
                 </div>
@@ -647,68 +605,74 @@ export const SecurityPage: React.FC = () => {
               </form>
             </section>
 
-            {/* =================================================================
-                CỘT PHẢI: QUẢN LÝ THIẾT BỊ ĐĂNG NHẬP (GIAI ĐOẠN 2)
-                ================================================================= */}
-            <section className="tku-profile-main-panel" style={{ marginTop: '28px' }}>
+            {/* Panel 2: Quản lý thiết bị đăng nhập */}
+            <section className="tku-profile-main-panel">
               <div className="tku-profile-panel-header">
                 <div className="tku-profile-panel-header__left">
-                  <div
-                    className="tku-profile-panel-header__icon-box"
-                    style={{ background: '#ecfdf5', color: '#059669', borderColor: '#a7f3d0' }}
-                  >
+                  <div className="tku-profile-panel-header__icon-box tku-profile-panel-header__icon-box--emerald">
                     <Monitor size={24} />
                   </div>
                   <div>
                     <h2 className="tku-profile-panel-header__title">Quản lý thiết bị đăng nhập</h2>
                     <p className="tku-profile-panel-header__subtitle">
-                      Hệ thống khống chế tối đa <strong>2 thiết bị học cùng lúc</strong> nhằm bảo vệ bản quyền bài giảng.
+                      Hệ thống cho phép tối đa <strong>2 thiết bị học cùng lúc</strong> nhằm bảo vệ tài khoản và bản quyền bài giảng.
                     </p>
                   </div>
                 </div>
 
-                {devices.some((d) => !d.isCurrent && d.isActive) && (
-                  <button
-                    type="button"
-                    onClick={handleLogoutOthers}
-                    disabled={isRevokingOthers}
-                    className="tku-btn-logout-others"
-                    title="Đăng xuất khỏi tất cả các thiết bị khác"
-                  >
-                    {isRevokingOthers ? (
-                      <Loader2 size={15} className="tku-spin" />
-                    ) : (
-                      <LogOut size={15} />
-                    )}
-                    <span>Đăng xuất thiết bị khác</span>
-                  </button>
-                )}
+                <div className="tku-devices-header-actions">
+                  <div className="tku-device-quota-pill" aria-label="Số thiết bị đang hoạt động">
+                    <span className="tku-device-quota-dots" aria-hidden="true">
+                      {[0, 1].map((slot) => (
+                        <span
+                          key={slot}
+                          className={`tku-device-quota-dot ${slot < activeDeviceCount ? 'is-used' : ''}`}
+                        />
+                      ))}
+                    </span>
+                    <span>{activeDeviceCount}/2 đang dùng</span>
+                  </div>
+
+                  {devices.some((d) => !d.isCurrent && d.isActive) && (
+                    <button
+                      type="button"
+                      onClick={handleLogoutOthers}
+                      disabled={isRevokingOthers}
+                      className="tku-btn-logout-others"
+                      title="Đăng xuất khỏi tất cả các thiết bị khác"
+                    >
+                      {isRevokingOthers ? (
+                        <Loader2 size={15} className="tku-spin" />
+                      ) : (
+                        <LogOut size={15} />
+                      )}
+                      <span>Đăng xuất thiết bị khác</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Security Policy Notice Box */}
-              <div
-                className="tku-profile-notice-box tku-profile-notice-box--security"
-                style={{ marginBottom: '20px' }}
-              >
-                <ShieldCheck size={20} className="tku-profile-notice-icon" style={{ color: '#059669' }} />
-                <div style={{ fontSize: '13.5px', lineHeight: 1.55 }}>
-                  <strong>Quy chuẩn bản quyền TKU:</strong> Mỗi tài khoản được duy trì tối đa 2 phiên đăng nhập đồng thời (ví dụ: Máy tính & Điện thoại). Khi thiết bị thứ 3 đăng nhập, phiên đăng nhập cũ nhất sẽ tự động được thu hồi an toàn.
+              <div className="tku-profile-notice-box tku-profile-notice-box--security">
+                <ShieldCheck size={20} className="tku-profile-notice-icon tku-profile-notice-icon--emerald" />
+                <div className="tku-security-notice-content">
+                  <strong>Quy chuẩn bảo vệ bản quyền TKU:</strong> Mỗi tài khoản học tập được duy trì tối đa 2 phiên đăng nhập đồng thời (ví dụ: Máy tính & Điện thoại). Khi thiết bị thứ 3 đăng nhập, phiên cũ nhất sẽ tự động được thu hồi an toàn.{' '}
+                  <Link to="/privacy" className="tku-security-policy-link">
+                    Xem chính sách bảo mật
+                  </Link>
                 </div>
               </div>
 
               {/* Devices List */}
               {isLoadingDevices ? (
-                <div style={{ textAlign: 'center', padding: '36px 0', color: '#64748b' }}>
-                  <Loader2
-                    size={28}
-                    className="tku-spin"
-                    style={{ margin: '0 auto 10px', display: 'block', color: '#2563eb' }}
-                  />
-                  <span style={{ fontSize: '14px' }}>Đang tải danh sách thiết bị...</span>
+                <div className="tku-devices-state-box">
+                  <Loader2 size={26} className="tku-spin tku-devices-state-spinner" />
+                  <span>Đang tải danh sách thiết bị...</span>
                 </div>
               ) : devices.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '32px 0', color: '#94a3b8', fontSize: '14px' }}>
-                  Chưa ghi nhận thiết bị nào khác.
+                <div className="tku-devices-state-box tku-devices-state-box--muted">
+                  <Monitor size={24} />
+                  <span>Chưa ghi nhận thiết bị nào đang hoạt động.</span>
                 </div>
               ) : (
                 <div className="tku-devices-list">
@@ -740,20 +704,23 @@ export const SecurityPage: React.FC = () => {
                             )}
                           </div>
                           <div className="tku-device-card__meta-row">
-                            <span>
-                              <Globe size={13} style={{ display: 'inline', verticalAlign: '-1px', marginRight: '4px' }} />
-                              IP: {device.ipAddress || '127.0.0.1'}
+                            <span className="tku-device-card__meta-item">
+                              <Globe size={13} />
+                              <span>IP: {formatIpLabel(device.ipAddress)}</span>
                             </span>
-                            <span>•</span>
-                            <span>Đăng nhập: {formatDeviceTime(device.lastLoginAt)}</span>
+                            <span className="tku-device-card__meta-sep" aria-hidden="true">•</span>
+                            <span className="tku-device-card__meta-item">
+                              Đăng nhập: {formatDeviceTime(device.lastLoginAt)}
+                            </span>
                           </div>
                         </div>
                       </div>
 
                       <div className="tku-device-card__right">
                         {device.isCurrent ? (
-                          <span style={{ fontSize: '13px', color: '#2563eb', fontWeight: 600 }}>
-                            Đang dùng
+                          <span className="tku-device-current-pill">
+                            <span className="tku-pulse-dot" aria-hidden="true" />
+                            <span>Đang dùng</span>
                           </span>
                         ) : (
                           <button
@@ -777,6 +744,7 @@ export const SecurityPage: React.FC = () => {
                 </div>
               )}
             </section>
+            </div>
 
           </div>
         </div>

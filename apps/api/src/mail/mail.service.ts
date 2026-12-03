@@ -240,23 +240,51 @@ export class MailService implements OnModuleInit {
       .replace(/'/g, '&#39;');
   }
 
+  private formatIpDisplay(ipAddress?: string): string {
+    const trimmed = ipAddress?.trim();
+    if (!trimmed) return 'Không xác định';
+    if (trimmed === '::1' || trimmed === '127.0.0.1' || trimmed === '::ffff:127.0.0.1') {
+      return `Máy cá nhân (${trimmed})`;
+    }
+    return trimmed;
+  }
+
+  private renderEmailNoticeBox(messageHtml: string): string {
+    return `
+      <div style="background-color: #f8fafc; border-left: 3px solid #1d68f2; border-radius: 0 8px 8px 0; padding: 12px 16px; font-size: 13px; color: #475569;">
+        ${messageHtml}
+      </div>`;
+  }
+
+  private renderOtpCodeBox(safeOtp: string): string {
+    return `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 22px 0;">
+        <tr>
+          <td align="center" style="background-color: #f8faff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 20px 24px;">
+            <div style="font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: #2563eb; margin-bottom: 10px;">
+              Mã xác nhận của bạn
+            </div>
+            <div style="font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size: 34px; font-weight: 800; letter-spacing: 10px; color: #0f172a; line-height: 1.2; padding-left: 10px;">
+              ${safeOtp}
+            </div>
+            <div style="font-size: 12px; color: #64748b; margin-top: 10px;">
+              Có hiệu lực trong vòng <strong style="color: #334155;">5 phút</strong>
+            </div>
+          </td>
+        </tr>
+      </table>`;
+  }
+
   private renderOtpEmailShell(params: {
     title: string;
-    brandSub: string;
-    headerGradient?: string;
-    extraCss?: string;
+    badgeLabel: string;
     greetingName: string;
     bodyHtml: string;
-    footerNote?: string;
   }): string {
     const safeTitle = this.escapeHtml(params.title);
-    const safeBrandSub = this.escapeHtml(params.brandSub);
+    const safeBadge = this.escapeHtml(params.badgeLabel);
     const safeName = this.escapeHtml(params.greetingName);
-    const gradient =
-      params.headerGradient || 'linear-gradient(135deg, #1d68f2 0%, #1754c7 100%)';
-    const footer =
-      params.footerNote ||
-      `Đây là email tự động từ hệ thống TKU, vui lòng không trả lời thư này.<br>© ${new Date().getFullYear()} TKU Chemistry Center. All rights reserved.`;
+    const currentYear = new Date().getFullYear();
 
     return `<!DOCTYPE html>
 <html lang="vi">
@@ -264,34 +292,67 @@ export class MailService implements OnModuleInit {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${safeTitle}</title>
-  <style>
-    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc; margin: 0; padding: 0; color: #1e293b; }
-    .container { max-width: 540px; margin: 30px auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }
-    .header { background: ${gradient}; color: #ffffff; padding: 28px 24px; text-align: center; }
-    .brand-title { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
-    .brand-sub { font-size: 11px; letter-spacing: 0.1em; opacity: 0.9; margin-top: 4px; font-weight: 600; text-transform: uppercase; }
-    .content { padding: 32px 28px; line-height: 1.6; }
-    .greeting { font-size: 17px; font-weight: 700; color: #0f172a; margin-bottom: 12px; }
-    .desc { font-size: 14.5px; color: #475569; margin-bottom: 24px; }
-    .otp-wrapper { text-align: center; margin: 28px 0; }
-    .otp-code { display: inline-block; font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #1d68f2; background-color: #eff6ff; padding: 14px 28px; border-radius: 10px; border: 2px dashed #93c5fd; }
-    .note { font-size: 13px; color: #64748b; background-color: #f1f5f9; padding: 12px 16px; border-radius: 8px; margin-top: 24px; }
-    .footer { text-align: center; padding: 20px; font-size: 12px; color: #94a3b8; border-top: 1px solid #f1f5f9; }
-    ${params.extraCss || ''}
-  </style>
 </head>
-<body>
-  <div class="container">
-    <div class="header">
-      <div class="brand-title">TKU CHEMISTRY CENTER</div>
-      <div class="brand-sub">${safeBrandSub}</div>
-    </div>
-    <div class="content">
-      <div class="greeting">Xin chào ${safeName},</div>
-      ${params.bodyHtml}
-    </div>
-    <div class="footer">${footer}</div>
-  </div>
+<body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; -webkit-font-smoothing: antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f1f5f9; padding: 28px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 560px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden;">
+          <tr>
+            <td style="height: 4px; background-color: #1d68f2; background-image: linear-gradient(90deg, #1d68f2 0%, #0ea5e9 100%); font-size: 0; line-height: 0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding: 22px 28px 18px; border-bottom: 1px solid #f1f5f9;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td valign="middle">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td width="40" height="40" align="center" valign="middle" style="background-color: #1d68f2; border-radius: 10px; color: #ffffff; font-size: 14px; font-weight: 800; letter-spacing: 0.5px;">
+                          TKU
+                        </td>
+                        <td style="padding-left: 12px;">
+                          <div style="font-size: 16px; font-weight: 700; color: #0f172a; line-height: 1.25;">
+                            TKU Chemistry Center
+                          </div>
+                          <div style="font-size: 11.5px; color: #64748b; margin-top: 2px;">
+                            Tư Duy &bull; Kiến Thức &bull; Ước Mơ
+                          </div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display: inline-block; background-color: #eff6ff; color: #1d68f2; border: 1px solid #dbeafe; border-radius: 999px; padding: 5px 11px; font-size: 11.5px; font-weight: 600; white-space: nowrap;">
+                      ${safeBadge}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 26px 28px 22px; line-height: 1.65;">
+              <div style="font-size: 17px; font-weight: 700; color: #0f172a; margin-bottom: 12px;">
+                Xin chào ${safeName},
+              </div>
+              ${params.bodyHtml}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 18px 28px 22px; background-color: #f8fafc; border-top: 1px solid #e2e8f0; text-align: center;">
+              <div style="font-size: 12.5px; font-weight: 600; color: #334155;">
+                Nền tảng học tập Hóa học trực tuyến TKU Chemistry Center
+              </div>
+              <div style="font-size: 11.5px; color: #94a3b8; margin-top: 4px;">
+                &copy; ${currentYear} TKU Chemistry Center &bull; Email tự động từ hệ thống, vui lòng không phản hồi trực tiếp.
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
   }
@@ -428,13 +489,6 @@ export class MailService implements OnModuleInit {
       subject: params.subject,
       text: params.text,
       html: params.html,
-      priority: 'high',
-      headers: {
-        'X-Priority': '1 (Highest)',
-        'X-MSMail-Priority': 'High',
-        Importance: 'High',
-        'X-Mailer': 'TKU-Learning-Platform',
-      },
     });
   }
 
@@ -495,34 +549,32 @@ export class MailService implements OnModuleInit {
   async sendOtpEmail(to: string, fullName: string, otp: string): Promise<boolean> {
     const safeOtp = this.escapeHtml(otp);
     const html = this.renderOtpEmailShell({
-      title: 'Mã xác thực đăng ký TKU',
-      brandSub: 'Tư Duy • Kiến Thức • Ước Mơ',
+      title: 'Mã xác nhận đăng ký TKU Chemistry Center',
+      badgeLabel: 'Xác nhận đăng ký',
       greetingName: fullName,
       bodyHtml: `
-        <div class="desc">
-          Cảm ơn bạn đã lựa chọn nền tảng học tập Hóa học <strong>TKU</strong>. Để hoàn tất đăng ký tài khoản học sinh, vui lòng nhập mã xác thực (OTP) dưới đây:
-        </div>
-        <div class="otp-wrapper"><span class="otp-code">${safeOtp}</span></div>
-        <div class="note">
-          ⏱️ Mã xác thực này có hiệu lực trong vòng <strong>5 phút</strong>.<br>
-          🔒 Vì lý do bảo mật, tuyệt đối không chia sẻ mã này cho bất kỳ ai.
-        </div>`,
+        <p style="font-size: 14.5px; color: #334155; margin: 0 0 18px;">
+          Chào mừng bạn đến với nền tảng học tập Hóa học <strong>TKU Chemistry Center</strong>. Để hoàn tất tạo tài khoản học viên và bắt đầu lộ trình học tập, vui lòng nhập mã xác nhận dưới đây:
+        </p>
+        ${this.renderOtpCodeBox(safeOtp)}
+        ${this.renderEmailNoticeBox(
+          'Vui lòng giữ bí mật mã xác nhận này và không chia sẻ cho bất kỳ ai khác.',
+        )}`,
     });
 
     const text = `Xin chào ${fullName},
 
-Cảm ơn bạn đã đăng ký tài khoản tại TKU Chemistry Center.
-Mã xác thực (OTP) hoàn tất đăng ký của bạn là: ${otp}
+Chào mừng bạn đến với nền tảng học tập Hóa học TKU Chemistry Center.
+Mã xác nhận (OTP) hoàn tất đăng ký của bạn là: ${otp}
 
-Mã xác thực này có hiệu lực trong vòng 5 phút. Vì lý do bảo mật, tuyệt đối không chia sẻ mã này cho bất kỳ ai.
+Mã có hiệu lực trong vòng 5 phút. Vui lòng không chia sẻ mã này cho người khác.
 
 Trân trọng,
-TKU Chemistry Center
-Tư Duy • Kiến Thức • Ước Mơ`;
+TKU Chemistry Center`;
 
     return this.sendTemplatedEmail({
       to,
-      subject: `[TKU] ${otp} là mã xác thực đăng ký tài khoản của bạn`,
+      subject: `TKU Chemistry Center - Mã xác nhận đăng ký: ${otp}`,
       text,
       html,
       successLog: 'Đã gửi email OTP thành công tới',
@@ -539,39 +591,32 @@ Tư Duy • Kiến Thức • Ước Mơ`;
   ): Promise<boolean> {
     const safeOtp = this.escapeHtml(otp);
     const html = this.renderOtpEmailShell({
-      title: 'Khôi phục mật khẩu TKU',
-      brandSub: 'Tư Duy • Kiến Thức • Ước Mơ',
-      extraCss:
-        '.note { background-color: #f8fafc; border-left: 4px solid #1d68f2; border-radius: 4px; } .warning { font-size: 12.5px; color: #b91c1c; margin-top: 14px; }',
+      title: 'Đặt lại mật khẩu TKU Chemistry Center',
+      badgeLabel: 'Đặt lại mật khẩu',
       greetingName: fullName,
       bodyHtml: `
-        <div class="desc">
-          Chúng tôi đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản <strong>TKU</strong> của bạn. Vui lòng nhập mã xác thực (OTP) dưới đây để tiếp tục quá trình khôi phục:
-        </div>
-        <div class="otp-wrapper"><span class="otp-code">${safeOtp}</span></div>
-        <div class="note">
-          ⏱️ Mã xác thực này có hiệu lực trong vòng <strong>5 phút</strong>.<br>
-          🔒 Tuyệt đối không chia sẻ mã này cho bất kỳ ai để đảm bảo an toàn cho tài khoản của bạn.
-        </div>
-        <div class="warning">
-          Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email hoặc đổi mật khẩu để bảo vệ tài khoản.
-        </div>`,
+        <p style="font-size: 14.5px; color: #334155; margin: 0 0 18px;">
+          Chúng tôi vừa nhận được yêu cầu đặt lại mật khẩu cho tài khoản học tập <strong>TKU Chemistry Center</strong> của bạn. Vui lòng nhập mã xác nhận dưới đây để tiếp tục:
+        </p>
+        ${this.renderOtpCodeBox(safeOtp)}
+        ${this.renderEmailNoticeBox(
+          'Nếu bạn không thực hiện yêu cầu đặt lại mật khẩu, bạn có thể bỏ qua email này — mật khẩu hiện tại của bạn vẫn giữ nguyên.',
+        )}`,
     });
 
     const text = `Xin chào ${fullName},
 
-Chúng tôi đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản TKU của bạn.
-Mã xác thực (OTP) đặt lại mật khẩu của bạn là: ${otp}
+Chúng tôi đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản TKU Chemistry Center của bạn.
+Mã xác nhận (OTP) đặt lại mật khẩu của bạn là: ${otp}
 
-Mã xác thực này có hiệu lực trong vòng 5 phút. Nếu bạn không yêu cầu, vui lòng bỏ qua thư này.
+Mã này có hiệu lực trong vòng 5 phút. Nếu bạn không yêu cầu, bạn có thể bỏ qua thư này.
 
 Trân trọng,
-TKU Chemistry Center
-Tư Duy • Kiến Thức • Ước Mơ`;
+TKU Chemistry Center`;
 
     return this.sendTemplatedEmail({
       to,
-      subject: `[TKU] ${otp} là mã xác thực đặt lại mật khẩu của bạn`,
+      subject: `TKU Chemistry Center - Mã đặt lại mật khẩu: ${otp}`,
       text,
       html,
       successLog: 'Đã gửi email OTP đặt lại mật khẩu tới',
@@ -590,7 +635,7 @@ Tư Duy • Kiến Thức • Ước Mơ`;
   ): Promise<boolean> {
     const safeOtp = this.escapeHtml(otp);
     const safeDeviceName = this.escapeHtml(deviceName || 'Thiết bị không xác định');
-    const safeIpAddress = this.escapeHtml(ipAddress || 'Không xác định');
+    const safeIpAddress = this.escapeHtml(this.formatIpDisplay(ipAddress));
     const nowFormatted = new Date().toLocaleString('vi-VN', {
       timeZone: 'Asia/Ho_Chi_Minh',
       dateStyle: 'full',
@@ -598,50 +643,59 @@ Tư Duy • Kiến Thức • Ước Mơ`;
     });
 
     const html = this.renderOtpEmailShell({
-      title: 'Xác thực thiết bị mới TKU',
-      brandSub: 'Cảnh Báo An Ninh • Xác Thực Thiết Bị',
-      headerGradient: 'linear-gradient(135deg, #1d68f2 0%, #0d3278 100%)',
-      extraCss:
-        '.device-box { background-color: #f1f5f9; border-radius: 8px; padding: 14px 18px; margin-bottom: 24px; border-left: 4px solid #3b82f6; font-size: 13.5px; } .device-row { margin: 4px 0; color: #334155; } .device-row strong { color: #0f172a; } .warning { font-size: 13px; color: #b91c1c; background-color: #fef2f2; border: 1px solid #fecaca; padding: 12px 16px; border-radius: 8px; margin-top: 24px; }',
+      title: 'Xác nhận đăng nhập TKU Chemistry Center',
+      badgeLabel: 'Xác nhận thiết bị',
       greetingName: fullName,
-      footerNote:
-        'Đây là email cảnh báo tự động từ hệ thống bảo mật TKU, vui lòng không trả lời thư này.',
       bodyHtml: `
-        <div class="desc">
-          Hệ thống phát hiện tài khoản TKU của bạn vừa đăng nhập từ một <strong>thiết bị mới</strong> chưa từng được xác thực trước đây:
-        </div>
-        <div class="device-box">
-          <div class="device-row">📱 <strong>Thiết bị:</strong> ${safeDeviceName}</div>
-          <div class="device-row">🌐 <strong>Địa chỉ IP:</strong> ${safeIpAddress}</div>
-          <div class="device-row">🕒 <strong>Thời gian:</strong> ${this.escapeHtml(nowFormatted)}</div>
-        </div>
-        <div class="desc">
-          Nếu chính bạn đang thực hiện đăng nhập, vui lòng nhập mã xác thực OTP 6 số dưới đây để cấp quyền cho thiết bị này:
-        </div>
-        <div class="otp-wrapper"><span class="otp-code">${safeOtp}</span></div>
-        <div class="warning">
-          ⚠️ Mã OTP có hiệu lực trong <strong>5 phút</strong>.<br>
-          Nếu bạn <strong>KHÔNG</strong> thực hiện đăng nhập này, rất có thể mật khẩu của bạn đã bị lộ. Vui lòng đổi mật khẩu ngay lập tức!
-        </div>`,
+        <p style="font-size: 14.5px; color: #334155; margin: 0 0 16px;">
+          Tài khoản học tập TKU của bạn đang thực hiện đăng nhập trên một thiết bị hoặc trình duyệt mới:
+        </p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 18px;">
+          <tr>
+            <td style="padding: 14px 18px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 13px;">
+                <tr>
+                  <td style="padding: 4px 0; color: #64748b; width: 92px; vertical-align: top;">Thiết bị</td>
+                  <td style="padding: 4px 0; color: #0f172a; font-weight: 600; text-align: right;">${safeDeviceName}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 4px 0; color: #64748b; border-top: 1px solid #e2e8f0; vertical-align: top;">Địa chỉ IP</td>
+                  <td style="padding: 4px 0; color: #0f172a; font-weight: 600; text-align: right; border-top: 1px solid #e2e8f0;">${safeIpAddress}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 4px 0; color: #64748b; border-top: 1px solid #e2e8f0; vertical-align: top;">Thời gian</td>
+                  <td style="padding: 4px 0; color: #0f172a; font-weight: 600; text-align: right; border-top: 1px solid #e2e8f0;">${this.escapeHtml(nowFormatted)}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <p style="font-size: 14.5px; color: #334155; margin: 0 0 4px;">
+          Vui lòng nhập mã xác nhận 6 số dưới đây để tiếp tục vào lớp học:
+        </p>
+        ${this.renderOtpCodeBox(safeOtp)}
+        ${this.renderEmailNoticeBox(
+          'Nếu bạn không thực hiện đăng nhập này, vui lòng bỏ qua email và đổi mật khẩu tài khoản để bảo vệ dữ liệu học tập của bạn.',
+        )}`,
     });
 
     const text = `Xin chào ${fullName},
 
-Hệ thống phát hiện tài khoản TKU của bạn vừa đăng nhập từ thiết bị mới:
+Tài khoản học tập TKU của bạn đang thực hiện đăng nhập từ một thiết bị mới:
 - Thiết bị: ${deviceName}
 - IP: ${ipAddress || 'Không xác định'}
 - Thời gian: ${nowFormatted}
 
-Mã xác thực (OTP) cho thiết bị mới là: ${otp} (Hiệu lực 5 phút).
+Mã xác nhận (OTP) đăng nhập của bạn là: ${otp} (hiệu lực 5 phút).
 
-Nếu không phải bạn, hãy đổi mật khẩu tài khoản ngay!
+Nếu không phải bạn thực hiện, vui lòng bỏ qua email và đổi mật khẩu tài khoản.
 
 Trân trọng,
 TKU Chemistry Center`;
 
     return this.sendTemplatedEmail({
       to,
-      subject: `[Bảo Mật TKU] ${otp} là mã xác thực thiết bị mới của bạn`,
+      subject: `TKU Chemistry Center - Mã xác nhận đăng nhập: ${otp}`,
       text,
       html,
       successLog: 'Đã gửi email OTP xác thực thiết bị mới tới',
