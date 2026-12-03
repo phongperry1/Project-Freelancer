@@ -1,5 +1,11 @@
 import React, { memo, useLayoutEffect } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
+import {
+  buildBreadcrumbAndWebPageJsonLd,
+  DEFAULT_SEO_DESCRIPTION,
+  DEFAULT_SEO_KEYWORDS,
+  getPublicSeoMeta,
+} from '../../data/seo.data';
 
 interface RouteTitleRule {
   pattern: string;
@@ -33,22 +39,9 @@ const EXACT_ROUTE_TITLES = new Map<string, string>([
   ['/admin/content', 'Quản lý nội dung | TKU Admin'],
   ['/admin/activation-keys', 'Mã kích hoạt khóa học | TKU Admin'],
 
-  // Student, Auth & Public routes
-  ['/', 'Trang chủ | TKU E-Learning'],
-  ['/about', 'Giới thiệu nền tảng | TKU E-Learning'],
-  ['/courses', 'Danh mục khóa học Hóa học | TKU E-Learning'],
+  // Student & Auth private/utility routes (public indexable routes live in seo.data.ts)
   ['/my-courses', 'Khóa học của tôi | TKU E-Learning'],
-  ['/courses/category/10', 'Chương trình Hóa học Lớp 10 | TKU E-Learning'],
-  ['/courses/category/11', 'Chương trình Hóa học Lớp 11 | TKU E-Learning'],
-  ['/courses/category/12', 'Chương trình Hóa học Lớp 12 | TKU E-Learning'],
-  ['/courses/category/exam', 'Luyện thi THPT Quốc Gia & ĐGNL | TKU E-Learning'],
-  ['/courses/category/other', 'Chuyên đề bồi dưỡng & Kỹ năng học thuật | TKU E-Learning'],
-  ['/lessons', 'Kho bài giảng Hóa học | TKU E-Learning'],
   ['/lectures', 'Kho bài giảng Hóa học | TKU E-Learning'],
-  ['/roadmap', 'Lộ trình học tập Hóa học | TKU E-Learning'],
-  ['/qa', 'Hỏi đáp học tập | TKU E-Learning'],
-  ['/support', 'Hỗ trợ học viên | TKU E-Learning'],
-  ['/privacy', 'Chính sách bảo mật | TKU E-Learning'],
   ['/notifications', 'Thông báo học tập | TKU E-Learning'],
   ['/profile', 'Hồ sơ cá nhân | TKU E-Learning'],
   ['/profile/security', 'Bảo mật tài khoản | TKU E-Learning'],
@@ -89,6 +82,11 @@ const DYNAMIC_ROUTE_TITLE_RULES: RouteTitleRule[] = [
 ];
 
 const resolveRouteTitle = (normalizedPath: string): string => {
+  const publicSeo = getPublicSeoMeta(normalizedPath);
+  if (publicSeo) {
+    return publicSeo.title;
+  }
+
   const exactTitle = EXACT_ROUTE_TITLES.get(normalizedPath);
   if (exactTitle) {
     return exactTitle;
@@ -132,6 +130,28 @@ const upsertMetaTag = (attr: 'name' | 'property', key: string, content: string):
   }
 };
 
+const ROUTE_JSONLD_SCRIPT_ID = 'tku-route-jsonld';
+
+const upsertRouteJsonLd = (payload: Record<string, unknown> | null): void => {
+  const existing = document.getElementById(ROUTE_JSONLD_SCRIPT_ID);
+  if (!payload) {
+    existing?.remove();
+    return;
+  }
+  const serialized = JSON.stringify(payload);
+  if (existing) {
+    if (existing.textContent !== serialized) {
+      existing.textContent = serialized;
+    }
+    return;
+  }
+  const script = document.createElement('script');
+  script.id = ROUTE_JSONLD_SCRIPT_ID;
+  script.type = 'application/ld+json';
+  script.textContent = serialized;
+  document.head.appendChild(script);
+};
+
 export const DocumentTitleUpdater: React.FC = memo(() => {
   const { pathname, hash } = useLocation();
 
@@ -142,15 +162,19 @@ export const DocumentTitleUpdater: React.FC = memo(() => {
 
     const normalizedPath =
       pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+    const publicSeo = getPublicSeoMeta(normalizedPath);
     const nextTitle = resolveRouteTitle(normalizedPath);
+    const nextDescription = publicSeo?.description ?? DEFAULT_SEO_DESCRIPTION;
+    const nextKeywords = publicSeo?.keywords ?? DEFAULT_SEO_KEYWORDS;
+
     if (document.title !== nextTitle) {
       document.title = nextTitle;
     }
 
-    const robotsDirective = isNonIndexablePath(normalizedPath)
-      ? 'noindex, nofollow'
-      : 'index, follow';
-    upsertMetaTag('name', 'robots', robotsDirective);
+    const nonIndexable = isNonIndexablePath(normalizedPath);
+    upsertMetaTag('name', 'robots', nonIndexable ? 'noindex, nofollow' : 'index, follow');
+    upsertMetaTag('name', 'description', nextDescription);
+    upsertMetaTag('name', 'keywords', nextKeywords);
 
     const canonicalUrl = `${window.location.origin}${normalizedPath || '/'}`;
     let canonicalLink = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
@@ -164,7 +188,16 @@ export const DocumentTitleUpdater: React.FC = memo(() => {
     }
 
     upsertMetaTag('property', 'og:title', nextTitle);
+    upsertMetaTag('property', 'og:description', nextDescription);
     upsertMetaTag('property', 'og:url', canonicalUrl);
+    upsertMetaTag('name', 'twitter:title', nextTitle);
+    upsertMetaTag('name', 'twitter:description', nextDescription);
+
+    upsertRouteJsonLd(
+      !nonIndexable && publicSeo
+        ? buildBreadcrumbAndWebPageJsonLd(window.location.origin, publicSeo)
+        : null,
+    );
   }, [pathname, hash]);
 
   return null;
