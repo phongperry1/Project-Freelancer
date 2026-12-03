@@ -7,6 +7,15 @@ import {
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 
+const HTTP_EMAIL_TIMEOUT_MS = 10_000;
+const DEFAULT_SENDER_NAME = 'TKU Chemistry Center';
+const DEFAULT_RESEND_FROM = `${DEFAULT_SENDER_NAME} <onboarding@resend.dev>`;
+
+interface EmailSender {
+  name?: string;
+  email: string;
+}
+
 @Injectable()
 export class MailService implements OnModuleInit {
   private readonly logger = new Logger(MailService.name);
@@ -18,24 +27,77 @@ export class MailService implements OnModuleInit {
     this.initTransporter();
   }
 
+  private getConfigValue(...keys: string[]): string | undefined {
+    for (const key of keys) {
+      const value =
+        this.configService.get<string>(key) ?? process.env[key];
+      const trimmed = value?.trim();
+      if (trimmed) {
+        return trimmed;
+      }
+    }
+    return undefined;
+  }
+
+  private getResendApiKey(): string | undefined {
+    return this.getConfigValue('RESEND_API_KEY');
+  }
+
+  private getBrevoApiKey(): string | undefined {
+    return this.getConfigValue('BREVO_API_KEY');
+  }
+
+  private getResendFromAddress(): string {
+    return (
+      this.getConfigValue('RESEND_FROM', 'MAIL_FROM', 'SMTP_FROM') ??
+      DEFAULT_RESEND_FROM
+    );
+  }
+
+  private parseSenderAddress(
+    raw: string | undefined,
+    fallbackEmail?: string,
+  ): EmailSender | null {
+    if (raw) {
+      const namedMatch = raw.match(
+        /^(?:"?([^"]*?)"?\s*)?<([^>\s]+@[^>\s]+)>$/,
+      );
+      if (namedMatch) {
+        const name = namedMatch[1]?.trim() || DEFAULT_SENDER_NAME;
+        return { name, email: namedMatch[2].trim() };
+      }
+
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
+        return { name: DEFAULT_SENDER_NAME, email: raw };
+      }
+    }
+
+    if (fallbackEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fallbackEmail)) {
+      return { name: DEFAULT_SENDER_NAME, email: fallbackEmail };
+    }
+
+    return null;
+  }
+
+  private getBrevoSender(): EmailSender | null {
+    const rawFrom = this.getConfigValue('BREVO_FROM', 'MAIL_FROM', 'SMTP_FROM');
+    const fallbackEmail = this.getConfigValue(
+      'MAIL_USER',
+      'GMAIL_USER',
+      'SMTP_USER',
+    );
+    return this.parseSenderAddress(rawFrom, fallbackEmail);
+  }
+
   private initTransporter(): nodemailer.Transporter | null {
-    const user =
-      this.configService.get<string>('MAIL_USER') ||
-      this.configService.get<string>('GMAIL_USER') ||
-      this.configService.get<string>('SMTP_USER') ||
-      process.env.MAIL_USER ||
-      process.env.GMAIL_USER ||
-      process.env.SMTP_USER;
+    const user = this.getConfigValue('MAIL_USER', 'GMAIL_USER', 'SMTP_USER');
+    const rawPass = this.getConfigValue(
+      'MAIL_PASS',
+      'GMAIL_APP_PASSWORD',
+      'SMTP_PASS',
+    );
 
-    const rawPass =
-      this.configService.get<string>('MAIL_PASS') ||
-      this.configService.get<string>('GMAIL_APP_PASSWORD') ||
-      this.configService.get<string>('SMTP_PASS') ||
-      process.env.MAIL_PASS ||
-      process.env.GMAIL_APP_PASSWORD ||
-      process.env.SMTP_PASS;
-
-    if (!user || !rawPass || !rawPass.trim()) {
+    if (!user || !rawPass) {
       return null;
     }
 
@@ -73,7 +135,9 @@ export class MailService implements OnModuleInit {
 
       this.currentUser = user;
       this.currentPass = cleanPass;
-      this.logger.log(`Google Mail Transporter (Pool IPv4) đã kết nối với tài khoản: ${user}`);
+      this.logger.log(
+        `Google Mail Transporter (Pool IPv4) đã kết nối với tài khoản: ${user}`,
+      );
       return this.transporter;
     } catch (err: unknown) {
       this.logger.error(
@@ -84,10 +148,43 @@ export class MailService implements OnModuleInit {
   }
 
   isConfigured(): boolean {
+    if (this.getResendApiKey()) {
+      return true;
+    }
+    if (this.getBrevoApiKey() && this.getBrevoSender() !== null) {
+      return true;
+    }
     return this.initTransporter() !== null;
   }
 
   async onModuleInit(): Promise<void> {
+    if (this.getResendApiKey()) {
+      const fromAddress = this.getResendFromAddress();
+      this.logger.log(
+        `Dịch vụ email đã sẵn sàng qua Resend HTTP API (${fromAddress}).`,
+      );
+      if (fromAddress.toLowerCase().includes('@gmail.com')) {
+        this.logger.warn(
+          'RESEND_API_KEY đang dùng địa chỉ @gmail.com; hãy đặt RESEND_FROM sang tên miền đã xác thực hoặc onboarding@resend.dev để Resend chấp nhận.',
+        );
+      }
+      return;
+    }
+
+    if (this.getBrevoApiKey()) {
+      const sender = this.getBrevoSender();
+      if (sender) {
+        this.logger.log(
+          `Dịch vụ email đã sẵn sàng qua Brevo HTTP API (${sender.email}).`,
+        );
+      } else {
+        this.logger.warn(
+          'Đã bật BREVO_API_KEY nhưng thiếu địa chỉ người gửi hợp lệ (BREVO_FROM / MAIL_FROM / MAIL_USER).',
+        );
+      }
+      return;
+    }
+
     const transporter = this.initTransporter();
     if (transporter && this.currentUser) {
       try {
@@ -102,7 +199,7 @@ export class MailService implements OnModuleInit {
       }
     } else {
       this.logger.warn(
-        'Chưa cấu hình MAIL_USER hoặc MAIL_PASS để gửi email.',
+        'Chưa cấu hình RESEND_API_KEY, BREVO_API_KEY hoặc MAIL_USER/MAIL_PASS để gửi email.',
       );
     }
   }
@@ -172,6 +269,110 @@ export class MailService implements OnModuleInit {
 </html>`;
   }
 
+  private async postJsonEmail(params: {
+    provider: string;
+    url: string;
+    headers: Record<string, string>;
+    body: unknown;
+  }): Promise<void> {
+    const response = await fetch(params.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...params.headers,
+      },
+      body: JSON.stringify(params.body),
+      signal: AbortSignal.timeout(HTTP_EMAIL_TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      const errorText = (await response.text().catch(() => '')).trim();
+      throw new Error(
+        `${params.provider} API lỗi (${response.status}): ${errorText || response.statusText}`,
+      );
+    }
+  }
+
+  private async sendViaResend(params: {
+    apiKey: string;
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+  }): Promise<void> {
+    const from = this.getResendFromAddress();
+    const replyTo = this.getConfigValue('MAIL_USER', 'GMAIL_USER', 'SMTP_USER');
+    await this.postJsonEmail({
+      provider: 'Resend',
+      url: 'https://api.resend.com/emails',
+      headers: { Authorization: `Bearer ${params.apiKey}` },
+      body: {
+        from,
+        to: [params.to],
+        subject: params.subject,
+        html: params.html,
+        text: params.text,
+        ...(replyTo ? { reply_to: replyTo } : {}),
+      },
+    });
+  }
+
+  private async sendViaBrevo(params: {
+    apiKey: string;
+    sender: EmailSender;
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+  }): Promise<void> {
+    await this.postJsonEmail({
+      provider: 'Brevo',
+      url: 'https://api.brevo.com/v3/smtp/email',
+      headers: {
+        accept: 'application/json',
+        'api-key': params.apiKey,
+      },
+      body: {
+        sender: params.sender,
+        to: [{ email: params.to }],
+        replyTo: { email: params.sender.email },
+        subject: params.subject,
+        htmlContent: params.html,
+        textContent: params.text,
+      },
+    });
+  }
+
+  private async sendViaSmtp(params: {
+    transporter: nodemailer.Transporter;
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+  }): Promise<void> {
+    const mailUser = this.currentUser || '';
+    const fromAddress =
+      this.getConfigValue('MAIL_FROM', 'SMTP_FROM') ??
+      `"${DEFAULT_SENDER_NAME}" <${mailUser}>`;
+
+    await params.transporter.sendMail({
+      from: fromAddress,
+      sender: mailUser,
+      replyTo: mailUser,
+      to: params.to,
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+      priority: 'high',
+      headers: {
+        'X-Priority': '1 (Highest)',
+        'X-MSMail-Priority': 'High',
+        Importance: 'High',
+        'X-Mailer': 'TKU-Learning-Platform',
+      },
+    });
+  }
+
   private async sendTemplatedEmail(params: {
     to: string;
     subject: string;
@@ -181,41 +382,37 @@ export class MailService implements OnModuleInit {
     errorLogPrefix: string;
     errorUserMessage: string;
   }): Promise<boolean> {
-    const transporter = this.initTransporter();
-    if (!transporter) {
-      this.logger.error('Hệ thống chưa cấu hình tài khoản gửi mail.');
+    const resendApiKey = this.getResendApiKey();
+    const brevoApiKey = resendApiKey ? undefined : this.getBrevoApiKey();
+    const brevoSender = brevoApiKey ? this.getBrevoSender() : null;
+    const transporter =
+      resendApiKey || (brevoApiKey && brevoSender)
+        ? null
+        : this.initTransporter();
+
+    if (!resendApiKey && !(brevoApiKey && brevoSender) && !transporter) {
+      this.logger.error('Hệ thống chưa cấu hình dịch vụ gửi mail.');
       throw new BadRequestException(
         'Dịch vụ gửi email tạm thời không khả dụng. Vui lòng thử lại sau.',
       );
     }
 
-    const mailUser = this.currentUser || '';
-    const fromAddress =
-      this.configService.get<string>('MAIL_FROM') ||
-      this.configService.get<string>('SMTP_FROM') ||
-      `"TKU Chemistry Center" <${mailUser}>`;
-
     try {
-      await transporter.sendMail({
-        from: fromAddress,
-        sender: mailUser,
-        replyTo: mailUser,
-        to: params.to,
-        subject: params.subject,
-        text: params.text,
-        html: params.html,
-        priority: 'high',
-        headers: {
-          'X-Priority': '1 (Highest)',
-          'X-MSMail-Priority': 'High',
-          Importance: 'High',
-          'X-Mailer': 'TKU-Learning-Platform',
-        },
-      });
+      if (resendApiKey) {
+        await this.sendViaResend({ apiKey: resendApiKey, ...params });
+      } else if (brevoApiKey && brevoSender) {
+        await this.sendViaBrevo({
+          apiKey: brevoApiKey,
+          sender: brevoSender,
+          ...params,
+        });
+      } else if (transporter) {
+        await this.sendViaSmtp({ transporter, ...params });
+      }
       this.logger.log(`${params.successLog}: ${params.to}`);
       return true;
     } catch (err: unknown) {
-      const errMsg = (err as Error)?.message || 'Lỗi gửi mail qua Google';
+      const errMsg = (err as Error)?.message || 'Lỗi gửi email';
       this.logger.error(`${params.errorLogPrefix} [${params.to}]: ${errMsg}`);
       throw new BadRequestException(params.errorUserMessage);
     }
