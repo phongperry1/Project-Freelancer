@@ -1,0 +1,23 @@
+{
+  "name": "TKU Chemistry Center",
+  "short_name": "TKU Chemistry",
+  "description": "Nền tảng học tập Hóa học trực tuyến cho học sinh lớp 10, 11, 12 và luyện thi THPT Quốc gia.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1d68f2",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/favicon-96x96.png",
+      "sizes": "96x96",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
