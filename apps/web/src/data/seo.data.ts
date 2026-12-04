@@ -9,6 +9,14 @@ export interface PublicSeoPageMeta {
   highlights: readonly string[];
 }
 
+export const SITE_BRAND_NAME = 'TKU Chemistry Center';
+
+export const SITE_BRAND_ALTERNATE_NAMES = [
+  'TKU Chemistry',
+  'TKU E-Learning',
+  'Học Hóa cùng NDK',
+] as const;
+
 export const DEFAULT_SEO_TITLE =
   'TKU Chemistry - Học Hóa Học Trực Tuyến Cùng NDK (Lớp 10, 11, 12)';
 
@@ -305,7 +313,9 @@ export function buildBreadcrumbAndWebPageJsonLd(
         inLanguage: 'vi-VN',
         isPartOf: {
           '@type': 'WebSite',
-          name: 'TKU Chemistry - Học Hóa Học Trực Tuyến Cùng NDK',
+          '@id': `${cleanOrigin}/#website`,
+          name: SITE_BRAND_NAME,
+          alternateName: [...SITE_BRAND_ALTERNATE_NAMES],
           url: `${cleanOrigin}/`,
         },
       },

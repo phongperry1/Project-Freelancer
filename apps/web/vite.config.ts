@@ -7,6 +7,7 @@ import {
   buildBreadcrumbAndWebPageJsonLd,
   getPublicSeoMeta,
   PUBLIC_SEO_PAGES,
+  SITE_BRAND_NAME,
   type PublicSeoPageMeta,
 } from './src/data/seo.data.ts'
 
@@ -28,6 +29,11 @@ const normalizeSiteUrl = (raw?: string): string => {
   const candidate = (raw || '').trim().replace(/\/+$/, '');
   if (!candidate) return DEFAULT_SEO_SITE_URL;
   return /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
+};
+
+const resolveSiteUrl = (...candidates: Array<string | undefined>): string => {
+  const firstNonEmpty = candidates.find((value) => Boolean(value && value.trim()));
+  return normalizeSiteUrl(firstNonEmpty);
 };
 
 const escapeHtml = (value: string): string =>
@@ -69,7 +75,7 @@ const renderPrerenderFallbackHtml = (meta: PublicSeoPageMeta): string => {
   return `<div class="tku-prerender-shell" style="min-height:100vh;background:#f8fafc;color:#0f172a;font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;">
   <header style="background:#ffffff;border-bottom:1px solid #e2e8f0;padding:16px 24px;">
     <div style="max-width:1200px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-      <a href="/" style="font-weight:800;font-size:18px;color:#0f172a;text-decoration:none;">TKU Chemistry Center</a>
+      <a href="/" style="font-weight:800;font-size:18px;color:#0f172a;text-decoration:none;">${escapeHtml(SITE_BRAND_NAME)}</a>
       <nav aria-label="Điều hướng chính" style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">${navLinks}</nav>
     </div>
   </header>
@@ -187,7 +193,12 @@ const productionSecurityAndSeoPlugin = (siteUrl: string): Plugin => {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, WEB_ROOT_DIR, 'VITE_');
-  const siteUrl = normalizeSiteUrl(env.VITE_SITE_URL);
+  const siteUrl = resolveSiteUrl(
+    env.VITE_SITE_URL,
+    process.env.VITE_SITE_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    process.env.VERCEL_URL,
+  );
 
   return {
     plugins: [react(), productionSecurityAndSeoPlugin(siteUrl)],
