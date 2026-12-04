@@ -4,7 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <link rel="icon" type="image/png" href="/assets/logo.png" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <meta name="application-name" content="TKU Chemistry Center" />
+  <meta name="apple-mobile-web-app-title" content="TKU Chemistry" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="google-site-verification" content="rzMO2c2AX-0AOuJ6n9Zw-861fZC2M5wiUeyT2IVzyR8" />
   <meta name="robots" content="index, follow" />
@@ -38,6 +45,7 @@
       "@graph": [
         {
           "@type": "EducationalOrganization",
+          "@id": "https://tkuchemistry.vn/#organization",
           "name": "TKU Chemistry Center",
           "alternateName": ["TKU E-Learning", "Học Hóa cùng NDK"],
           "url": "https://tkuchemistry.vn/",
@@ -46,8 +54,11 @@
         },
         {
           "@type": "WebSite",
-          "name": "TKU Chemistry - Học Hóa Học Trực Tuyến Cùng NDK",
+          "@id": "https://tkuchemistry.vn/#website",
+          "name": "TKU Chemistry Center",
+          "alternateName": ["TKU Chemistry", "TKU E-Learning", "Học Hóa cùng NDK"],
           "url": "https://tkuchemistry.vn/",
+          "publisher": { "@id": "https://tkuchemistry.vn/#organization" },
           "inLanguage": "vi-VN"
         }
       ]
