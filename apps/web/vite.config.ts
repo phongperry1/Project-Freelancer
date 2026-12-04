@@ -5,22 +5,9 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import {
   buildBreadcrumbAndWebPageJsonLd,
-  getPublicSeoMeta,
   PUBLIC_SEO_PAGES,
-  SITE_BRAND_NAME,
   type PublicSeoPageMeta,
 } from './src/data/seo.data.ts'
-
-const PRERENDER_NAV_PATHS = [
-  '/',
-  '/about',
-  '/courses',
-  '/lessons',
-  '/roadmap',
-  '/qa',
-  '/support',
-  '/privacy',
-] as const;
 
 const WEB_ROOT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_SEO_SITE_URL = 'https://tkuchemistry.vn'
@@ -58,42 +45,6 @@ const replaceMetaTag = (
   return html.replace(pattern, () => `<meta ${attr}="${key}" content="${safeContent}" />`);
 };
 
-const renderPrerenderFallbackHtml = (meta: PublicSeoPageMeta): string => {
-  const navLinks = PRERENDER_NAV_PATHS.map((navPath) => {
-    const navMeta = getPublicSeoMeta(navPath);
-    if (!navMeta) return '';
-    return `<a href="${navMeta.path}" style="color:#334155;text-decoration:none;font-size:14px;font-weight:500;">${escapeHtml(navMeta.breadcrumbName)}</a>`;
-  }).join('');
-
-  const highlightItems = meta.highlights
-    .map(
-      (line) =>
-        `<li style="margin-bottom:8px;color:#334155;line-height:1.6;">${escapeHtml(line)}</li>`,
-    )
-    .join('');
-
-  return `<div class="tku-prerender-shell" style="min-height:100vh;background:#f8fafc;color:#0f172a;font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;">
-  <header style="background:#ffffff;border-bottom:1px solid #e2e8f0;padding:16px 24px;">
-    <div style="max-width:1200px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-      <a href="/" style="font-weight:800;font-size:18px;color:#0f172a;text-decoration:none;">${escapeHtml(SITE_BRAND_NAME)}</a>
-      <nav aria-label="Điều hướng chính" style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">${navLinks}</nav>
-    </div>
-  </header>
-  <main style="max-width:960px;margin:36px auto;padding:0 24px;">
-    <article style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;">
-      <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#1d68f2;">TKU E-Learning • Tư Duy • Kiến Thức • Ước Mơ</p>
-      <h1 style="margin:0 0 14px;font-size:28px;line-height:1.3;color:#0f172a;">${escapeHtml(meta.h1)}</h1>
-      <p style="margin:0 0 20px;font-size:15px;line-height:1.7;color:#475569;">${escapeHtml(meta.intro)}</p>
-      <ul style="margin:0 0 24px;padding-left:20px;">${highlightItems}</ul>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;">
-        <a href="/courses" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#1d68f2;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;">Khám phá khóa học</a>
-        <a href="/roadmap" style="display:inline-block;padding:10px 18px;border-radius:10px;border:1px solid #cbd5e1;color:#0f172a;font-size:14px;font-weight:600;text-decoration:none;">Xem lộ trình học</a>
-      </div>
-    </article>
-  </main>
-</div>`;
-};
-
 const renderPrerenderedPage = (
   baseHtml: string,
   siteUrl: string,
@@ -118,10 +69,6 @@ const renderPrerenderedPage = (
   html = replaceMetaTag(html, 'name', 'twitter:title', meta.title);
   html = replaceMetaTag(html, 'name', 'twitter:description', meta.description);
   html = html.replace(/<\/head>/i, () => `  ${jsonLdScript}\n</head>`);
-  html = html.replace(
-    /<div\s+id=["']root["']\s*><\/div>/i,
-    () => `<div id="root">${renderPrerenderFallbackHtml(meta)}</div>`,
-  );
   return html;
 };
 
