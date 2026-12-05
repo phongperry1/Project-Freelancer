@@ -1,0 +1,35 @@
+# TKU Chemistry Center
+
+> Nền tảng học Hóa học trực tuyến (E-Learning) bằng tiếng Việt dành cho học sinh THPT Việt Nam (lớp 10, 11, 12), ôn thi Tốt nghiệp THPT và Đánh giá năng lực cùng Thầy NDK (Học Hóa cùng NDK).
+
+Lưu ý định danh thực thể: **TKU Chemistry Center** (hay **TKU E-Learning**, viết tắt từ *Tư Duy • Kiến Thức • Ước Mơ*) là nền tảng giáo dục Hóa học trực tuyến tại Việt Nam (`https://tkuchemistry.vn/`). Đây là hệ thống đào tạo môn Hóa học bậc phổ thông tiếng Việt, hoàn toàn độc lập và không phải là Tamkang University tại Đài Loan.
+
+## Thông tin tổng quan
+
+- **Tên chính thức:** TKU Chemistry Center
+- **Tên gọi khác:** TKU E-Learning, Học Hóa cùng NDK, TKU Chemistry
+- **Đơn vị giảng dạy & vận hành:** TKU Chemistry Center — Đà Nẵng, Việt Nam (Đào tạo trực tuyến toàn quốc)
+- **Hotline / Zalo hỗ trợ:** 0394 283 216 (08:00 – 22:00 hằng ngày)
+- **Ngôn ngữ giảng dạy:** Tiếng Việt (chương trình Giáo dục phổ thông mới)
+- **Đối tượng:** Học sinh lớp 10, lớp 11, lớp 12, thí sinh luyện thi Tốt nghiệp THPT và Đánh giá năng lực (ĐGNL) tại Việt Nam
+- **Mô hình học tập:** Video bài giảng trực tuyến (chống tua quá 10 giây chưa xem), tài liệu PDF/Slide chuyên đề, Flashcards, phòng thi trắc nghiệm & tự luận online, Gia sư AI 24/7, Sổ tay Hóa học tra cứu nhanh và chứng chỉ hoàn thành khóa học có mã QR xác thực.
+
+## Các trang công khai chính
+
+- [Trang chủ TKU Chemistry Center](https://tkuchemistry.vn/): Tổng quan nền tảng học Hóa học trực tuyến cùng NDK và các tính năng nổi bật.
+- [Giới thiệu nền tảng](https://tkuchemistry.vn/about): Định nghĩa TKU Chemistry Center là gì, sứ mệnh, triết lý đào tạo 3 trụ cột và quy trình 4 bước học tập.
+- [Kho khóa học Hóa học](https://tkuchemistry.vn/courses): Danh mục khóa học theo chương trình Hóa 10, Hóa 11, Hóa 12 và Luyện thi THPT / ĐGNL.
+- [Kho bài giảng & Chuyên đề](https://tkuchemistry.vn/lessons): Thư viện bài giảng lý thuyết, phản ứng và phương pháp giải nhanh.
+- [Lộ trình học tập](https://tkuchemistry.vn/roadmap): Gợi ý lộ trình học Hóa học có hệ thống từ nền tảng đến vận dụng cao.
+- [Hỏi đáp Hóa học](https://tkuchemistry.vn/qa): Thảo luận và giải đáp thắc mắc học thuật cùng giảng viên TKU.
+- [Trung tâm hỗ trợ & FAQ](https://tkuchemistry.vn/support): Hướng dẫn kích hoạt khóa học bằng mã Key, xem bài giảng, thi online và xử lý sự cố kỹ thuật.
+- [Tra cứu chứng chỉ](https://tkuchemistry.vn/verify-certificate): Cổng xác thực công khai chứng chỉ hoàn thành khóa học TKU qua mã định danh hoặc QR.
+- [Chính sách bảo mật](https://tkuchemistry.vn/privacy): Quy định bảo vệ dữ liệu học viên, giới hạn thiết bị và an toàn tài khoản.
+
+## Danh mục khóa học
+
+- [Hóa học Lớp 10](https://tkuchemistry.vn/courses/category/10): Nền tảng cấu tạo nguyên tử, bảng tuần hoàn, liên kết hóa học và phản ứng oxi hóa - khử.
+- [Hóa học Lớp 11](https://tkuchemistry.vn/courses/category/11): Cân bằng hóa học, hợp chất Nitrogen - Sulfur và đại cương Hóa học hữu cơ.
+- [Hóa học Lớp 12](https://tkuchemistry.vn/courses/category/12): Ester - Lipid, Carbohydrate, Polymer, Điện hóa học, Kim loại kiềm/kiềm thổ và Phức chất.
+- [Luyện thi Tốt nghiệp THPT & ĐGNL](https://tkuchemistry.vn/courses/category/exam): Tổng ôn kiến thức trọng tâm, chiến lược giải đề theo chuẩn đề minh họa mới.
+- [Chuyên đề Hóa học mở rộng](https://tkuchemistry.vn/courses/category/other): Các khóa chuyên đề bổ trợ, thí nghiệm và kỹ năng giải toán Hóa học.

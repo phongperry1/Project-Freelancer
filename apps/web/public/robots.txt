@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Allow: /llms.txt
 Allow: /about
 Allow: /courses
 Allow: /lessons
@@ -9,6 +10,27 @@ Allow: /support
 Allow: /privacy
 Allow: /verify-certificate
 
+Disallow: /admin
+Disallow: /lecturer
+Disallow: /profile
+Disallow: /my-courses
+Disallow: /notifications
+Disallow: /wrong-questions
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /session-terminated
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+User-agent: GPTBot
+User-agent: ChatGPT-User
+User-agent: PerplexityBot
+User-agent: Google-Extended
+User-agent: ClaudeBot
+User-agent: Bingbot
+Allow: /
+Allow: /llms.txt
 Disallow: /admin
 Disallow: /lecturer
 Disallow: /profile

@@ -105,7 +105,7 @@ const productionSecurityAndSeoPlugin = (siteUrl: string): Plugin => {
         : path.resolve(WEB_ROOT_DIR, 'dist');
 
       if (cleanSiteUrl !== DEFAULT_SEO_SITE_URL) {
-        for (const fileName of ['robots.txt', 'sitemap.xml']) {
+        for (const fileName of ['robots.txt', 'sitemap.xml', 'llms.txt']) {
           const target = path.join(outDir, fileName);
           if (fs.existsSync(target)) {
             const content = fs.readFileSync(target, 'utf8');

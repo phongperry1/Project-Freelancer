@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import '../course/coursesPage.css';
 import './aboutPage.css';
+import { ABOUT_AEO_FAQS } from '../../data/supportFaq.data';
+import { SITE_BRAND_NAME, SITE_CONTACT } from '../../data/seo.data';
 
 interface HeroStat {
   tone: 'blue' | 'amber' | 'emerald' | 'purple';
@@ -341,6 +343,34 @@ export const AboutPage: React.FC = () => {
           </section>
 
           {/* ==============================================================
+              4.5. GIẢI ĐÁP NHANH ĐỊNH NGHĨA THỰC THỂ (AEO / AI SEARCH)
+              ============================================================== */}
+          <section className="tku-about-section" aria-labelledby="about-aeo-heading">
+            <div className="tku-about-section-head">
+              <span className="tku-about-eyebrow">
+                <MessageCircleQuestion size={14} />
+                <span>TKU Chemistry Center là gì?</span>
+              </span>
+              <h2 id="about-aeo-heading" className="tku-about-heading">
+                Thông tin định danh & Câu hỏi thường gặp về nền tảng
+              </h2>
+              <p className="tku-about-subtext">
+                Giải đáp nhanh về mô hình đào tạo Hóa học trực tuyến cùng Thầy NDK dành cho học sinh THPT Việt Nam.
+              </p>
+            </div>
+
+            <div className="tku-about-pillars-grid">
+              {ABOUT_AEO_FAQS.map((faq) => (
+                <article key={faq.id} className="tku-about-pillar-card">
+                  <span className="tku-about-value-item__tag">{faq.eyebrow}</span>
+                  <h3 className="tku-about-pillar-card__title">{faq.question}</h3>
+                  <p className="tku-about-pillar-card__desc">{faq.answer}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          {/* ==============================================================
               5. ĐỐI TƯỢNG PHÙ HỢP & LỜI MỜI BẮT ĐẦU
               ============================================================== */}
           <section className="tku-about-cta-banner" aria-labelledby="about-cta-heading">
@@ -360,7 +390,7 @@ export const AboutPage: React.FC = () => {
             <div className="tku-about-cta-banner__action-box">
               <h3>Sẵn sàng bứt phá môn Hóa học?</h3>
               <p>
-                Khám phá ngay kho khóa học, xem thử bài giảng mở đầu miễn phí hoặc đặt câu hỏi cho cộng đồng học tập TKU.
+                Khám phá ngay kho khóa học, xem thử bài giảng mở đầu miễn phí hoặc liên hệ tư vấn trực tiếp từ {SITE_BRAND_NAME} tại {SITE_CONTACT.city} qua Hotline/Zalo <strong>{SITE_CONTACT.phoneDisplay}</strong> ({SITE_CONTACT.supportHours}).
               </p>
               <div className="tku-about-cta-banner__buttons">
                 <Link to="/support" className="tku-about-cta-btn-secondary">
