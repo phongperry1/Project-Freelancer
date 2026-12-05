@@ -17,8 +17,8 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { getRoleRedirectTarget } from './utils/authRedirect';
 
 import { SessionTerminatedPage } from './pages/auth/SessionTerminatedPage';
+import { LandingPage } from './pages/landing/LandingPage';
 
-const LandingPage = lazy(() => import('./pages/landing/LandingPage'));
 const AboutPage = lazy(() => import('./pages/about/AboutPage'));
 const CoursesPage = lazy(() => import('./pages/course/CoursesPage'));
 const LessonsPage = lazy(() => import('./pages/course/LessonsPage'));

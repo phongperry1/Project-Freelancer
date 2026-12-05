@@ -34,7 +34,7 @@ export const DEFAULT_SEO_TITLE =
   'TKU Chemistry - Học Hóa Học Trực Tuyến Cùng NDK (Lớp 10, 11, 12)';
 
 export const DEFAULT_SEO_DESCRIPTION =
-  'TKU Chemistry Center - Nền tảng học tập Hóa học trực tuyến toàn diện cho lớp 10, 11, 12, luyện thi THPT Quốc gia 9+ với video bài giảng HD, đề thi trực tuyến và trợ lý Gia sư AI 24/7.';
+  'TKU Chemistry Center - Học Hóa học trực tuyến lớp 10, 11, 12 và luyện thi THPT 9+ với video bài giảng HD, đề thi online và Gia sư AI 24/7.';
 
 export const DEFAULT_SEO_KEYWORDS =
   'TKU, TKU Chemistry Center, Học Hóa cùng NDK, NDK Hóa học, học hóa học online, luyện thi THPT Hóa học, hóa học lớp 10, hóa học lớp 11, hóa học lớp 12, gia sư AI hóa học';
