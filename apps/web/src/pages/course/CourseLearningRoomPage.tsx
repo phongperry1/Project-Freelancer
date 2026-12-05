@@ -168,7 +168,8 @@ const loadYouTubeIframeApi = (): Promise<void> => {
   return youtubeApiPromise;
 };
 
-const MAX_ALLOWED_SEEK_FORWARD_SECONDS = 10;
+const MAX_ALLOWED_SEEK_FORWARD_MINUTES = 20;
+const MAX_ALLOWED_SEEK_FORWARD_SECONDS = MAX_ALLOWED_SEEK_FORWARD_MINUTES * 60;
 const PROGRESS_SAVE_INTERVAL_MS = 12_000;
 
 const sanitizeLessonHtml = (rawHtml: string): string => {
@@ -322,7 +323,7 @@ const YouTubeVideoPlayer: React.FC<YouTubeVideoPlayerProps> = ({
                 ? duration
                 : undefined,
             );
-            // Chỉ hiển thị cảnh báo và kéo lùi nếu tua video nhanh quá 10 giây
+            // Chỉ hiển thị cảnh báo và kéo lùi nếu tua video nhanh quá ngưỡng cho phép
             if (currentTime > maxWatchedTimeRef.current + MAX_ALLOWED_SEEK_FORWARD_SECONDS) {
               player.seekTo(maxWatchedTimeRef.current, true);
               player.pauseVideo();
@@ -2582,7 +2583,7 @@ export const CourseLearningRoomPage: React.FC = () => {
           <p className="tku-learning-seek-modal__desc">
             Để đảm bảo chất lượng tiếp thu kiến thức học thuật và được tự động ghi nhận
             hoàn thành bài học, bạn cần theo dõi bài giảng tuần tự. Hệ thống không cho
-            phép tua nhanh vượt quá 10 giây so với nội dung bạn đang học.
+            phép tua nhanh vượt quá {MAX_ALLOWED_SEEK_FORWARD_MINUTES} phút so với nội dung bạn đang học.
           </p>
 
           <div className="tku-learning-seek-modal__badge">
