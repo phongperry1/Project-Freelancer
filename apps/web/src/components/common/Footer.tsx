@@ -1,7 +1,8 @@
 import React, { memo } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUp, Award, BookOpen, Sparkles } from 'lucide-react';
+import { ArrowUp, Award, BookOpen, Clock, MapPin, Phone, Sparkles } from 'lucide-react';
 import { FOOTER_COLUMNS } from '../../data/navigation.data';
+import { SITE_BRAND_NAME, SITE_CONTACT } from '../../data/seo.data';
 
 export const Footer: React.FC = memo(() => {
   const scrollToTop = () => {
@@ -46,6 +47,25 @@ export const Footer: React.FC = memo(() => {
                 <span>Chứng chỉ QR</span>
               </span>
             </div>
+            <ul className="tku-footer__contact-list" aria-label={`Thông tin liên hệ ${SITE_BRAND_NAME}`}>
+              <li>
+                <MapPin size={15} className="tku-footer__contact-icon" aria-hidden="true" />
+                <span>{SITE_CONTACT.serviceAreaLabel}</span>
+              </li>
+              <li>
+                <Phone size={15} className="tku-footer__contact-icon" aria-hidden="true" />
+                <span>
+                  Hotline / Zalo:{' '}
+                  <a href={SITE_CONTACT.phoneHref} className="tku-footer__contact-link">
+                    {SITE_CONTACT.phoneDisplay}
+                  </a>
+                </span>
+              </li>
+              <li>
+                <Clock size={15} className="tku-footer__contact-icon" aria-hidden="true" />
+                <span>Hỗ trợ: {SITE_CONTACT.supportSchedule}</span>
+              </li>
+            </ul>
           </div>
 
           {/* Cột 2, 3, 4: 3 nhóm liên kết cân đối theo nghiệp vụ */}

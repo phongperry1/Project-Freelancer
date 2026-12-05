@@ -727,13 +727,22 @@
 }
 
 .tku-footer__links,
-.tku-footer__contact-list {
+.tku-footer__links {
   list-style: none;
   padding: 0;
   margin: 0;
   display: flex;
   flex-direction: column;
   gap: 11px;
+}
+
+.tku-footer__contact-list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
 }
 
 .tku-footer__link {
@@ -762,6 +771,18 @@
 .tku-footer__contact-icon {
   color: var(--color-primary-border);
   flex-shrink: 0;
+}
+
+.tku-footer__contact-link {
+  color: #e2e8f0;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.tku-footer__contact-link:hover {
+  color: #ffffff;
+  text-decoration: underline;
 }
 
 .tku-footer__bottom {
