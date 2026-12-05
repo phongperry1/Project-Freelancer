@@ -6,7 +6,6 @@ const preloadedDataAt = new Map<string, number>();
 const DATA_PRELOAD_TTL_MS = 15_000;
 
 const ROUTE_CHUNK_LOADERS: Record<string, () => Promise<unknown>> = {
-  '/': () => import('../pages/landing/LandingPage'),
   '/about': () => import('../pages/about/AboutPage'),
   '/courses': () => import('../pages/course/CoursesPage'),
   '/lessons': () => import('../pages/course/LessonsPage'),
