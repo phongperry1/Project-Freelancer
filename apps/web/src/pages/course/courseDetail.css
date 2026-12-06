@@ -1964,14 +1964,39 @@
    COURSE REVIEWS SECTION (ĐỒNG BỘ CHUẨN TKU CARD & INPUT)
    ========================================================================== */
 .tku-cd-review-composer {
-  padding: 16px;
-  border-radius: 12px;
+  padding: 18px;
+  border-radius: 14px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.tku-cd-section-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tku-cd-section-count-pill--emerald {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+}
+
+.tku-cd-section-count-pill--amber {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #b45309;
 }
 
 .tku-cd-review-composer__top {
@@ -1979,7 +2004,14 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tku-cd-review-composer__heading {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .tku-cd-review-composer__label {
@@ -1988,10 +2020,44 @@
   color: #0f172a;
 }
 
+.tku-cd-review-composer__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tku-cd-review-stars-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .tku-cd-review-stars {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+.tku-cd-review-rating-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #b45309;
+  font-size: 11.5px;
+  font-weight: 700;
 }
 
 .tku-cd-review-star-btn {
@@ -2037,6 +2103,10 @@
 }
 
 .tku-cd-review-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   height: 40px;
   padding: 0 18px;
   border-radius: 10px;
@@ -2048,11 +2118,14 @@
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.2);
   transition: all 0.18s ease;
 }
 
 .tku-cd-review-submit-btn:hover:not(:disabled) {
   background: #1d4ed8;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.26);
 }
 
 .tku-cd-review-submit-btn:disabled {
@@ -2063,43 +2136,158 @@
 .tku-cd-reviews-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .tku-cd-review-card {
-  padding: 14px 16px;
-  border-radius: 12px;
+  padding: 16px 18px;
+  border-radius: 14px;
   border: 1px solid #e2e8f0;
-  background: #f8fafc;
+  border-left: 3.5px solid #f59e0b;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.tku-cd-review-card:hover {
+  border-color: #cbd5e1;
+  border-left-color: #d97706;
+  box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.07);
 }
 
 .tku-cd-review-card__top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tku-cd-review-card__author-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tku-cd-review-card__avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+.tku-cd-review-card__avatar-fallback {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  color: #1d68f2;
+  border: 1.5px solid #dbeafe;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.tku-cd-review-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tku-cd-review-card__author-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
 }
 
 .tku-cd-review-card__author {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
   color: #0f172a;
+}
+
+.tku-cd-review-card__role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  color: #1d68f2;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tku-cd-review-card__mine-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tku-cd-review-card__time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.tku-cd-review-card__rating-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  flex-shrink: 0;
 }
 
 .tku-cd-review-card__stars {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
+}
+
+.tku-cd-review-card__score {
+  font-size: 12px;
+  font-weight: 800;
+  color: #b45309;
+  font-variant-numeric: tabular-nums;
 }
 
 .tku-cd-review-card__comment {
   margin: 0;
-  font-size: 13.5px;
-  color: #475569;
-  line-height: 1.55;
+  font-size: 14px;
+  color: #334155;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.tku-cd-review-card__comment--empty {
+  color: #64748b;
+  font-style: italic;
 }
 
 .tku-cd-reviews-empty {

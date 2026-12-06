@@ -8,19 +8,21 @@
 .tku-eval-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  border-left: 3.5px solid #10b981;
+  border-radius: 14px;
   padding: 18px 20px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
   display: flex;
   flex-direction: column;
   gap: 12px;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
   position: relative;
 }
 
 .tku-eval-card:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-  border-color: #cbd5e1;
+  box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.08);
+  border-color: #93c5fd;
+  border-left-color: #059669;
 }
 
 .tku-eval-card.is-editing {
@@ -90,26 +92,30 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
-  border-radius: 12px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
   background: #fef3c7;
   color: #92400e;
   border: 1px solid #fde68a;
+  white-space: nowrap;
 }
 
 .tku-eval-sent-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border-radius: 12px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
   background: #ecfdf5;
   color: #047857;
   border: 1px solid #a7f3d0;
+  white-space: nowrap;
 }
 
 .tku-eval-card__post-time {
@@ -119,6 +125,19 @@
   flex-wrap: wrap;
   font-size: 12px;
   color: #64748b;
+  margin-top: 2px;
+}
+
+.tku-eval-card__time-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.tku-eval-card__course {
+  font-weight: 600;
+  color: #475569;
 }
 
 .tku-eval-card__sep {
