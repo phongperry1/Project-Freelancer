@@ -453,8 +453,27 @@ export const LecturerStudentProgressPage: React.FC = () => {
             <div className="tku-progress-selector-title-icon">
               <BookOpen size={16} />
             </div>
-            <span>Chọn khóa học & học sinh cần xem tiến độ</span>
+            <div>
+              <span>Chọn khóa học &amp; học sinh cần xem tiến độ</span>
+              <p className="tku-progress-selector-sub">
+                Theo dõi chi tiết bài giảng đã học, kết quả kiểm tra và nhận xét học vụ theo từng lớp
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            className="tku-progress-back-btn"
+            onClick={() =>
+              navigate(
+                activeCourseId
+                  ? `/lecturer/students?courseId=${encodeURIComponent(activeCourseId)}`
+                  : '/lecturer/students',
+              )
+            }
+          >
+            <ArrowLeft size={14} />
+            <span>Danh sách lớp</span>
+          </button>
         </div>
 
         <div className="tku-progress-selector-grid">
@@ -529,136 +548,86 @@ export const LecturerStudentProgressPage: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* Student Profile & Academic Progress Hero Card (Thiết kế học thuật chuẩn mực TKU) */}
+          {/* Student Profile & Academic Progress Summary (Đồng bộ thiết kế thẻ học vụ TKU) */}
           <section className="tku-student-hero-card">
-            <div className="tku-student-hero-left">
-              <div className="tku-hero-avatar">
-                {progressData.student.avatarUrl ? (
-                  <img
-                    src={progressData.student.avatarUrl}
-                    alt={progressData.student.fullName}
-                    className="tku-hero-avatar-img"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <span>{studentInitials}</span>
-                )}
-              </div>
+            <div className="tku-student-hero-top">
+              <div className="tku-student-hero-left">
+                <div className="tku-hero-avatar">
+                  {progressData.student.avatarUrl ? (
+                    <img
+                      src={progressData.student.avatarUrl}
+                      alt={progressData.student.fullName}
+                      className="tku-hero-avatar-img"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <span>{studentInitials}</span>
+                  )}
+                </div>
 
-              <div className="tku-hero-details">
-                <div className="tku-hero-name-row">
-                  <h2 className="tku-hero-name">
-                    {progressData.student.fullName}
-                  </h2>
-                  <span
-                    className={`tku-status-badge ${
-                      progressData.enrollment.learningStatus === 'COMPLETED'
-                        ? 'tku-status-badge--completed'
-                        : progressData.enrollment.learningStatus === 'ON_TRACK'
-                          ? 'tku-status-badge--on-track'
-                          : progressData.enrollment.learningStatus ===
-                              'NEEDS_ATTENTION'
-                            ? 'tku-status-badge--needs-attention'
-                            : 'tku-status-badge--not-started'
-                    }`}
-                  >
-                    {progressData.enrollment.learningStatus === 'COMPLETED' && (
-                      <CheckCircle2 size={13} />
-                    )}
-                    {progressData.enrollment.learningStatus ===
-                      'NEEDS_ATTENTION' && <AlertCircle size={13} />}
-                    {progressData.enrollment.learningStatus === 'ON_TRACK' && (
-                      <TrendingUp size={13} />
-                    )}
-                    {progressData.enrollment.learningStatus ===
-                      'NOT_STARTED' && <Clock size={13} />}
-                    <span>{progressData.enrollment.learningStatusText}</span>
-                  </span>
+                <div className="tku-hero-details">
+                  <div className="tku-hero-name-row">
+                    <h2 className="tku-hero-name">
+                      {progressData.student.fullName}
+                    </h2>
+                    <span
+                      className={`tku-status-badge ${
+                        progressData.enrollment.learningStatus === 'COMPLETED'
+                          ? 'tku-status-badge--completed'
+                          : progressData.enrollment.learningStatus === 'ON_TRACK'
+                            ? 'tku-status-badge--on-track'
+                            : progressData.enrollment.learningStatus ===
+                                'NEEDS_ATTENTION'
+                              ? 'tku-status-badge--needs-attention'
+                              : 'tku-status-badge--not-started'
+                      }`}
+                    >
+                      {progressData.enrollment.learningStatus === 'COMPLETED' && (
+                        <CheckCircle2 size={13} />
+                      )}
+                      {progressData.enrollment.learningStatus ===
+                        'NEEDS_ATTENTION' && <AlertCircle size={13} />}
+                      {progressData.enrollment.learningStatus === 'ON_TRACK' && (
+                        <TrendingUp size={13} />
+                      )}
+                      {progressData.enrollment.learningStatus ===
+                        'NOT_STARTED' && <Clock size={13} />}
+                      <span>{progressData.enrollment.learningStatusText}</span>
+                    </span>
+                  </div>
 
                   {progressData.course?.title && (
-                    <span className="tku-hero-course-tag" title={progressData.course.title}>
-                      <BookOpen size={12} />
-                      <span>{progressData.course.title}</span>
-                    </span>
-                  )}
-                </div>
-
-                <div className="tku-hero-contacts">
-                  <span className="tku-hero-contact-item">
-                    <Mail size={13} />
-                    <span>{progressData.student.email}</span>
-                  </span>
-                  {progressData.student.phoneNumber && (
-                    <span className="tku-hero-contact-item">
-                      <Phone size={13} />
-                      <span>{progressData.student.phoneNumber}</span>
-                    </span>
-                  )}
-                  <span className="tku-hero-contact-item">
-                    <Calendar size={13} />
-                    <span>
-                      Tham gia: {progressData.enrollment.enrolledAtText}
-                    </span>
-                  </span>
-                  {progressData.enrollment.completedAt && (
-                    <span className="tku-hero-contact-item tku-hero-contact-item--completed">
-                      <CheckCircle2 size={13} />
-                      <span>
-                        Hoàn thành: {new Date(progressData.enrollment.completedAt).toLocaleDateString('vi-VN')}
+                    <div className="tku-hero-course-row">
+                      <span className="tku-hero-course-tag" title={progressData.course.title}>
+                        <BookOpen size={13} />
+                        <span>{progressData.course.title}</span>
                       </span>
-                    </span>
+                    </div>
                   )}
-                </div>
-              </div>
-            </div>
 
-            <div className="tku-student-hero-right">
-              {/* Academic KPI Stat Pills */}
-              <div className="tku-hero-stats-row">
-                <div className="tku-hero-stat-pill" title="Tổng số bài giảng đã học xong">
-                  <div className="tku-hero-stat-pill__icon tku-hero-stat-pill__icon--lessons">
-                    <FileText size={15} />
-                  </div>
-                  <div className="tku-hero-stat-pill__info">
-                    <span className="tku-hero-stat-pill__val">
-                      <strong>{progressData.metrics?.completedLessons ?? 0}</strong>
-                      <span className="tku-hero-stat-pill__sep">/</span>
-                      {progressData.metrics?.totalLessons ?? progressData.chapters.reduce((acc, ch) => acc + (ch.lessons?.length || 0), 0)}
+                  <div className="tku-hero-contacts">
+                    <span className="tku-hero-contact-item">
+                      <Mail size={13} />
+                      <span>{progressData.student.email}</span>
                     </span>
-                    <span className="tku-hero-stat-pill__lbl">Bài giảng</span>
-                  </div>
-                </div>
-
-                <div className="tku-hero-stat-pill" title="Tổng số bài tập / đề thi đã nộp">
-                  <div className="tku-hero-stat-pill__icon tku-hero-stat-pill__icon--assessments">
-                    <FileCheck2 size={15} />
-                  </div>
-                  <div className="tku-hero-stat-pill__info">
-                    <span className="tku-hero-stat-pill__val">
-                      <strong>{progressData.metrics?.submittedAssessments ?? 0}</strong>
-                      <span className="tku-hero-stat-pill__sep">/</span>
-                      {progressData.metrics?.totalAssessments ?? progressData.assessments.length}
+                    {progressData.student.phoneNumber && (
+                      <span className="tku-hero-contact-item">
+                        <Phone size={13} />
+                        <span>{progressData.student.phoneNumber}</span>
+                      </span>
+                    )}
+                    <span className="tku-hero-contact-item">
+                      <Calendar size={13} />
+                      <span>Tham gia: {progressData.enrollment.enrolledAtText}</span>
                     </span>
-                    <span className="tku-hero-stat-pill__lbl">Đã nộp bài</span>
-                  </div>
-                </div>
-
-                <div className="tku-hero-stat-pill" title="Điểm trung bình các bài kiểm tra">
-                  <div className="tku-hero-stat-pill__icon tku-hero-stat-pill__icon--score">
-                    <Award size={15} />
-                  </div>
-                  <div className="tku-hero-stat-pill__info">
-                    <span className="tku-hero-stat-pill__val">
-                      <strong>
-                        {progressData.metrics?.averageScore !== null && progressData.metrics?.averageScore !== undefined
-                          ? progressData.metrics.averageScore.toFixed(1)
-                          : '—'}
-                      </strong>
-                      {progressData.metrics?.averageScore !== null && progressData.metrics?.averageScore !== undefined && (
-                        <span className="tku-hero-stat-pill__sep">/10</span>
-                      )}
-                    </span>
-                    <span className="tku-hero-stat-pill__lbl">Điểm TB</span>
+                    {progressData.enrollment.completedAt && (
+                      <span className="tku-hero-contact-item tku-hero-contact-item--completed">
+                        <CheckCircle2 size={13} />
+                        <span>
+                          Hoàn thành: {new Date(progressData.enrollment.completedAt).toLocaleDateString('vi-VN')}
+                        </span>
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -685,15 +654,107 @@ export const LecturerStudentProgressPage: React.FC = () => {
                         : ''
                     }`}
                     style={{
-                      width: `${progressData.enrollment.progressPercent}%`,
+                      width: `${Math.min(100, Math.max(0, progressData.enrollment.progressPercent))}%`,
                     }}
                   />
                 </div>
                 <span className="tku-hero-progress-sub">
                   {progressData.enrollment.progressPercent >= 100
-                    ? '✓ Đã hoàn thành khóa'
+                    ? '✓ Đã hoàn thành toàn bộ khóa học'
                     : `Đạt ${progressData.enrollment.progressPercent}% lộ trình`}
                 </span>
+              </div>
+            </div>
+
+            {/* 4-Column Academic KPI Summary Grid (Đồng bộ trang Danh sách học sinh) */}
+            <div className="tku-progress-kpi-grid">
+              <div className="tku-progress-kpi-card" title="Tổng số bài giảng đã học xong">
+                <div className="tku-progress-kpi-icon tku-progress-kpi-icon--lessons">
+                  <FileText size={20} />
+                </div>
+                <div className="tku-progress-kpi-info">
+                  <span className="tku-progress-kpi-lbl">Bài giảng đã học</span>
+                  <span className="tku-progress-kpi-val">
+                    {progressData.metrics?.completedLessons ?? 0}
+                    <span className="tku-progress-kpi-sep">
+                      /{progressData.metrics?.totalLessons ?? progressData.chapters.reduce((acc, ch) => acc + (ch.lessons?.length || 0), 0)}
+                    </span>
+                  </span>
+                  <span className="tku-progress-kpi-sub">
+                    {progressData.chapters.length} chương học phần
+                  </span>
+                </div>
+              </div>
+
+              <div className="tku-progress-kpi-card" title="Tổng số bài tập / đề thi đã nộp">
+                <div className="tku-progress-kpi-icon tku-progress-kpi-icon--assessments">
+                  <FileCheck2 size={20} />
+                </div>
+                <div className="tku-progress-kpi-info">
+                  <span className="tku-progress-kpi-lbl">Bài tập &amp; Đề thi</span>
+                  <span className="tku-progress-kpi-val">
+                    {progressData.metrics?.submittedAssessments ?? 0}
+                    <span className="tku-progress-kpi-sep">
+                      /{progressData.metrics?.totalAssessments ?? progressData.assessments.length}
+                    </span>
+                  </span>
+                  <span className="tku-progress-kpi-sub">Bài kiểm tra đã nộp</span>
+                </div>
+              </div>
+
+              <div className="tku-progress-kpi-card" title="Điểm trung bình các bài kiểm tra">
+                <div className="tku-progress-kpi-icon tku-progress-kpi-icon--score">
+                  <Award size={20} />
+                </div>
+                <div className="tku-progress-kpi-info">
+                  <span className="tku-progress-kpi-lbl">Điểm trung bình</span>
+                  <span className="tku-progress-kpi-val">
+                    {progressData.metrics?.averageScore !== null && progressData.metrics?.averageScore !== undefined
+                      ? progressData.metrics.averageScore.toFixed(1)
+                      : '—'}
+                    {progressData.metrics?.averageScore !== null && progressData.metrics?.averageScore !== undefined && (
+                      <span className="tku-progress-kpi-sep">/10</span>
+                    )}
+                  </span>
+                  <span className="tku-progress-kpi-sub">
+                    {progressData.metrics?.averageScore !== null && progressData.metrics?.averageScore !== undefined
+                      ? 'Thang điểm 10 toàn khóa'
+                      : 'Chưa có bài kiểm tra được chấm'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="tku-progress-kpi-card" title="Tình trạng ghi nhận học tập hiện tại">
+                <div
+                  className={`tku-progress-kpi-icon ${
+                    progressData.enrollment.learningStatus === 'COMPLETED'
+                      ? 'tku-progress-kpi-icon--completed'
+                      : progressData.enrollment.learningStatus === 'NEEDS_ATTENTION'
+                        ? 'tku-progress-kpi-icon--danger'
+                        : 'tku-progress-kpi-icon--lessons'
+                  }`}
+                >
+                  {progressData.enrollment.learningStatus === 'COMPLETED' ? (
+                    <CheckCircle2 size={20} />
+                  ) : progressData.enrollment.learningStatus === 'NEEDS_ATTENTION' ? (
+                    <AlertCircle size={20} />
+                  ) : progressData.enrollment.learningStatus === 'ON_TRACK' ? (
+                    <TrendingUp size={20} />
+                  ) : (
+                    <Clock size={20} />
+                  )}
+                </div>
+                <div className="tku-progress-kpi-info">
+                  <span className="tku-progress-kpi-lbl">Đánh giá học vụ</span>
+                  <span className="tku-progress-kpi-val tku-progress-kpi-val--status">
+                    {progressData.enrollment.learningStatusText}
+                  </span>
+                  <span className="tku-progress-kpi-sub">
+                    {progressData.enrollment.completedAt
+                      ? `Xong ngày ${new Date(progressData.enrollment.completedAt).toLocaleDateString('vi-VN')}`
+                      : `Ghi danh ${progressData.enrollment.enrolledAtText}`}
+                  </span>
+                </div>
               </div>
             </div>
           </section>
