@@ -19,6 +19,7 @@ import {
   MessageSquare,
   PlayCircle,
   RefreshCw,
+  Send,
   Share2,
   ShieldCheck,
   Smartphone,
@@ -42,7 +43,7 @@ import {
   type PublicCourseDetailResponse,
   type TeacherEvaluationItem,
 } from '../../services/course.service';
-import { formatDateParts } from '../../utils/dateFormat';
+import { formatDateParts, formatRelativeTime } from '../../utils/dateFormat';
 import {
   formatChapterDisplayTitle,
   formatLessonDisplayTitle,
@@ -54,6 +55,23 @@ import './courseDetail.css';
 /* =========================================================================
  * 1. PURE HELPER FUNCTIONS & STATIC ICONS
  * ========================================================================= */
+function getRatingLabel(rating: number): string {
+  switch (rating) {
+    case 5:
+      return 'Xuất sắc';
+    case 4:
+      return 'Rất hài lòng';
+    case 3:
+      return 'Khá ổn';
+    case 2:
+      return 'Cần cải thiện';
+    case 1:
+      return 'Chưa hài lòng';
+    default:
+      return 'Đánh giá';
+  }
+}
+
 function getGradeLabel(grade: PublicCourseDetailResponse['grade']): string {
   switch (grade) {
     case '10':
@@ -1630,12 +1648,20 @@ export const CourseDetailPage: React.FC = () => {
                             <MessageSquare size={20} />
                           </div>
                           <div className="tku-cd-card__header-info">
-                            <h2
-                              id="teacher-evaluations-heading"
-                              className="tku-cd-card__title"
-                            >
-                              Nhận xét &amp; Đánh giá từ Giảng viên
-                            </h2>
+                            <div className="tku-cd-card__title-row">
+                              <h2
+                                id="teacher-evaluations-heading"
+                                className="tku-cd-card__title"
+                              >
+                                Nhận xét &amp; Đánh giá từ Giảng viên
+                              </h2>
+                              {teacherEvaluations.length > 0 && (
+                                <span className="tku-cd-section-count-pill tku-cd-section-count-pill--emerald">
+                                  <CheckCircle2 size={13} aria-hidden="true" />
+                                  <span>{teacherEvaluations.length} nhận xét</span>
+                                </span>
+                              )}
+                            </div>
                             <span className="tku-cd-card__subtitle">
                               {teacherEvaluations.length > 0
                                 ? `Thầy/Cô ${course.teacher.fullName} đã gửi ${teacherEvaluations.length} nhận xét về quá trình học tập của bạn`
@@ -1664,15 +1690,25 @@ export const CourseDetailPage: React.FC = () => {
                           <Star size={20} />
                         </div>
                         <div className="tku-cd-card__header-info">
-                          <h2
-                            id="reviews-heading"
-                            className="tku-cd-card__title"
-                          >
-                            Đánh giá chất lượng khóa học
-                          </h2>
+                          <div className="tku-cd-card__title-row">
+                            <h2
+                              id="reviews-heading"
+                              className="tku-cd-card__title"
+                            >
+                              Đánh giá chất lượng khóa học
+                            </h2>
+                            {reviewsData && reviewsData.totalReviews > 0 && (
+                              <span className="tku-cd-section-count-pill tku-cd-section-count-pill--amber">
+                                <Star size={13} fill="#f59e0b" color="#f59e0b" aria-hidden="true" />
+                                <span>
+                                  {reviewsData.averageRating ?? 5}/5 ({reviewsData.totalReviews} lượt)
+                                </span>
+                              </span>
+                            )}
+                          </div>
                           <span className="tku-cd-card__subtitle">
                             {reviewsData && reviewsData.totalReviews > 0
-                              ? `Điểm trung bình ${reviewsData.averageRating ?? 5}/5 sao (${reviewsData.totalReviews} lượt đánh giá)`
+                              ? `Điểm trung bình ${reviewsData.averageRating ?? 5}/5 sao từ ${reviewsData.totalReviews} học viên đã tham gia khóa học`
                               : 'Hãy là học viên đầu tiên chia sẻ cảm nhận về khóa học này'}
                           </span>
                         </div>
@@ -1681,33 +1717,48 @@ export const CourseDetailPage: React.FC = () => {
                       {isEnrolled && !isCourseOwner && (
                         <div className="tku-cd-review-composer">
                           <div className="tku-cd-review-composer__top">
-                            <strong className="tku-cd-review-composer__label">
-                              Đánh giá của bạn về khóa học
-                            </strong>
-                            <div className="tku-cd-review-stars" role="group" aria-label="Chọn số sao">
-                              {[1, 2, 3, 4, 5].map((star) => (
-                                <button
-                                  key={star}
-                                  type="button"
-                                  onClick={() => setReviewRating(star)}
-                                  className="tku-cd-review-star-btn"
-                                  aria-label={`Đánh giá ${star} sao`}
-                                >
-                                  <Star
-                                    size={18}
-                                    color="#f59e0b"
-                                    fill={star <= reviewRating ? '#f59e0b' : 'none'}
-                                  />
-                                </button>
-                              ))}
+                            <div className="tku-cd-review-composer__heading">
+                              <strong className="tku-cd-review-composer__label">
+                                Đánh giá của bạn về khóa học
+                              </strong>
+                              {reviewsData?.myReview && (
+                                <span className="tku-cd-review-composer__status">
+                                  <CheckCircle2 size={12} aria-hidden="true" />
+                                  <span>Đã gửi đánh giá</span>
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="tku-cd-review-stars-wrap">
+                              <div className="tku-cd-review-stars" role="group" aria-label="Chọn số sao">
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                  <button
+                                    key={star}
+                                    type="button"
+                                    onClick={() => setReviewRating(star)}
+                                    className="tku-cd-review-star-btn"
+                                    aria-label={`Đánh giá ${star} sao`}
+                                  >
+                                    <Star
+                                      size={19}
+                                      color="#f59e0b"
+                                      fill={star <= reviewRating ? '#f59e0b' : 'none'}
+                                    />
+                                  </button>
+                                ))}
+                              </div>
+                              <span className="tku-cd-review-rating-tag">
+                                {reviewRating}/5 · {getRatingLabel(reviewRating)}
+                              </span>
                             </div>
                           </div>
+
                           <div className="tku-cd-review-input-row">
                             <input
                               type="text"
                               value={reviewComment}
                               onChange={(e) => setReviewComment(e.target.value)}
-                              placeholder="Nhận xét về nội dung bài giảng, lộ trình hoặc giảng viên..."
+                              placeholder="Chia sẻ cảm nhận về bài giảng, tài liệu hoặc phương pháp giảng dạy..."
                               className="tku-cd-review-input"
                             />
                             <button
@@ -1733,7 +1784,14 @@ export const CourseDetailPage: React.FC = () => {
                                 }
                               }}
                             >
-                              {isSubmittingReview ? 'Đang gửi...' : 'Gửi đánh giá'}
+                              <Send size={14} aria-hidden="true" />
+                              <span>
+                                {isSubmittingReview
+                                  ? 'Đang lưu...'
+                                  : reviewsData?.myReview
+                                  ? 'Cập nhật đánh giá'
+                                  : 'Gửi đánh giá'}
+                              </span>
                             </button>
                           </div>
                         </div>
@@ -1741,30 +1799,77 @@ export const CourseDetailPage: React.FC = () => {
 
                       {reviewsData && reviewsData.reviews.length > 0 ? (
                         <div className="tku-cd-reviews-list">
-                          {reviewsData.reviews.slice(0, 8).map((rev) => (
-                            <div key={rev.id} className="tku-cd-review-card">
-                              <div className="tku-cd-review-card__top">
-                                <strong className="tku-cd-review-card__author">
-                                  {rev.studentName}
-                                </strong>
-                                <span className="tku-cd-review-card__stars">
-                                  {[1, 2, 3, 4, 5].map((s) => (
-                                    <Star
-                                      key={s}
-                                      size={13}
-                                      color="#f59e0b"
-                                      fill={s <= rev.rating ? '#f59e0b' : 'none'}
-                                    />
-                                  ))}
-                                </span>
-                              </div>
-                              {rev.comment && (
-                                <p className="tku-cd-review-card__comment">
-                                  {rev.comment}
-                                </p>
-                              )}
-                            </div>
-                          ))}
+                          {reviewsData.reviews.slice(0, 8).map((rev) => {
+                            const isMine = user?.id === rev.studentId;
+                            return (
+                              <article
+                                key={rev.id}
+                                className={`tku-cd-review-card ${isMine ? 'is-mine' : ''}`}
+                              >
+                                <div className="tku-cd-review-card__top">
+                                  <div className="tku-cd-review-card__author-wrap">
+                                    {rev.studentAvatarUrl ? (
+                                      <img
+                                        src={rev.studentAvatarUrl}
+                                        alt={rev.studentName}
+                                        className="tku-cd-review-card__avatar"
+                                        referrerPolicy="no-referrer"
+                                      />
+                                    ) : (
+                                      <div className="tku-cd-review-card__avatar-fallback">
+                                        {getInitials(rev.studentName)}
+                                      </div>
+                                    )}
+
+                                    <div className="tku-cd-review-card__meta">
+                                      <div className="tku-cd-review-card__author-row">
+                                        <strong className="tku-cd-review-card__author">
+                                          {rev.studentName}
+                                        </strong>
+                                        <span className="tku-cd-review-card__role-pill">
+                                          <GraduationCap size={11} aria-hidden="true" />
+                                          <span>Học viên</span>
+                                        </span>
+                                        {isMine && (
+                                          <span className="tku-cd-review-card__mine-pill">
+                                            Của bạn
+                                          </span>
+                                        )}
+                                      </div>
+                                      <span className="tku-cd-review-card__time">
+                                        <Clock size={12} aria-hidden="true" />
+                                        <span>{formatRelativeTime(rev.updatedAt)}</span>
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <div className="tku-cd-review-card__rating-pill">
+                                    <span className="tku-cd-review-card__stars" aria-label={`Đánh giá ${rev.rating} trên 5 sao`}>
+                                      {[1, 2, 3, 4, 5].map((s) => (
+                                        <Star
+                                          key={s}
+                                          size={13}
+                                          color="#f59e0b"
+                                          fill={s <= rev.rating ? '#f59e0b' : 'none'}
+                                        />
+                                      ))}
+                                    </span>
+                                    <strong className="tku-cd-review-card__score">{rev.rating}/5</strong>
+                                  </div>
+                                </div>
+
+                                {rev.comment ? (
+                                  <p className="tku-cd-review-card__comment">
+                                    {rev.comment}
+                                  </p>
+                                ) : (
+                                  <p className="tku-cd-review-card__comment tku-cd-review-card__comment--empty">
+                                    Học viên đánh giá {rev.rating}/5 sao cho khóa học này.
+                                  </p>
+                                )}
+                              </article>
+                            );
+                          })}
                         </div>
                       ) : (
                         <div className="tku-cd-reviews-empty">
