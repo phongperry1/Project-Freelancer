@@ -238,9 +238,9 @@ export const LoginForm: React.FC = () => {
             <label htmlFor="password" className="tku-form-label">
               Mật khẩu
             </label>
-            <a href="/forgot-password" className="tku-forgot-password-link">
+            <Link to="/forgot-password" className="tku-forgot-link">
               Quên mật khẩu?
-            </a>
+            </Link>
           </div>
           <div className="tku-input-wrapper">
             <Lock size={18} className="tku-input-icon" />
