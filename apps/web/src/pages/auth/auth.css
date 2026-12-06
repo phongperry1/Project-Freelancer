@@ -42,7 +42,7 @@
   grid-template-columns: 1fr 1.15fr;
   max-width: 980px;
   width: 100%;
-  min-height: 580px;
+  min-height: 610px;
   background-color: #ffffff;
   border-radius: var(--radius-2xl);
   overflow: hidden;
@@ -51,6 +51,24 @@
   z-index: 10;
   border: 1px solid rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(12px);
+}
+
+.tku-auth-panel-slot {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  background-color: #ffffff;
+  animation: tkuAuthPanelFade 0.16s ease-out;
+}
+
+@keyframes tkuAuthPanelFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .tku-auth-close-btn {
@@ -79,10 +97,11 @@
 .tku-auth-banner {
   background: linear-gradient(155deg, #5398f8 0%, #3e85f5 48%, #2771ec 100%);
   color: #ffffff;
-  padding: 40px 38px;
+  padding: 28px 32px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 20px;
   position: relative;
   overflow: hidden;
 }
@@ -182,14 +201,15 @@
 .tku-auth-banner__content {
   position: relative;
   z-index: 2;
-  margin: 20px 0 16px;
+  margin: 0;
+  padding: 0;
 }
 
 .tku-auth-banner__badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 11px;
+  padding: 5px 12px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
   border: 1px solid rgba(255, 255, 255, 0.25);
@@ -208,7 +228,7 @@
 .tku-auth-banner__slogan {
   font-size: 31px;
   font-weight: 800;
-  line-height: 1.22;
+  line-height: 1.2;
   color: #ffffff;
   margin: 0 0 10px;
   letter-spacing: -0.025em;
@@ -216,23 +236,23 @@
 
 .tku-auth-banner__desc {
   font-size: 13px;
-  line-height: 1.58;
-  color: rgba(255, 255, 255, 0.9);
-  margin: 0 0 18px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.92);
+  margin: 0 0 16px;
 }
 
 /* Feature cards - Unified Academic White Glass */
 .tku-auth-banner__features {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
 }
 
 .tku-auth-banner__feature {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 13px;
+  padding: 9px 12px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -276,6 +296,50 @@
   color: rgba(255, 255, 255, 0.82);
 }
 
+/* Bottom Academic Trust Strip */
+.tku-auth-banner__footer {
+  position: relative;
+  z-index: 2;
+  margin-top: 0;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.tku-auth-banner__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tku-auth-banner__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.tku-auth-banner__stat-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.tku-auth-banner__stat-label {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.82);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 
 .tku-auth-form-wrapper {
   padding: 44px 44px;
@@ -313,6 +377,7 @@
   border-radius: var(--radius-md);
   background-color: #ffffff;
   color: #1e293b;
+  font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -347,20 +412,41 @@
   font-weight: 500;
   white-space: nowrap;
 }
-.tku-auth-card--register {
-  max-width: 1020px;
-}
-
 .tku-auth-form-wrapper--register {
-  padding: 34px 44px;
+  padding: 28px 40px;
 }
 
-.tku-auth-form-wrapper--register .tku-form-group {
-  margin-bottom: 12px;
+.tku-auth-form-wrapper--register .tku-auth-form__header {
+  margin-bottom: 16px;
 }
 
 .tku-auth-form-wrapper--register .tku-auth-divider {
-  margin: 16px 0;
+  margin: 14px 0;
+}
+
+.tku-auth-form-wrapper--register .tku-form-group {
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.tku-auth-form-wrapper--register .tku-form-input {
+  padding: 10px 14px 10px 42px;
+}
+
+.tku-auth-form-wrapper--register .tku-form-input--pwd {
+  padding-right: 42px;
+}
+
+.tku-auth-form-wrapper--register .tku-auth-submit-btn {
+  margin-top: 4px;
+}
+
+.tku-auth-form-wrapper--register .tku-auth-footer {
+  margin-top: 14px;
+}
+
+.tku-auth-form-wrapper--register .tku-auth-switch {
+  margin: 0 0 8px;
 }
 .tku-auth-form {
   display: flex;
@@ -387,13 +473,17 @@
 }
 
 .tku-auth-form .tku-forgot-link {
-  font-size: 13px;
+  font-family: inherit;
+  font-size: 12.5px;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--color-primary);
   text-decoration: none;
+  transition: color var(--transition-fast);
 }
 
 .tku-auth-form .tku-forgot-link:hover {
+  color: var(--color-primary-hover);
   text-decoration: underline;
 }
 
@@ -415,6 +505,7 @@
   padding: 11px 14px 11px 42px;
   border: 1px solid #e2e8f0;
   border-radius: var(--radius-md);
+  font-family: inherit;
   font-size: 14px;
   color: #0f172a;
   outline: none;

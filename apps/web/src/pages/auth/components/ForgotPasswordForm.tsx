@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { authService } from '../../../services/auth.service';
 import { toast } from '../../../context/useToast';
@@ -287,9 +288,9 @@ export const ForgotPasswordForm: React.FC = () => {
         <div className="tku-auth-footer">
           <p className="tku-auth-switch">
             Nhớ lại mật khẩu?{' '}
-            <a href="/login" className="tku-auth-switch-link">
+            <Link to="/login" className="tku-auth-switch-link">
               Đăng nhập ngay
-            </a>
+            </Link>
           </p>
           <p className="tku-auth-note-bottom">
             Mã OTP sẽ được gửi tới email của bạn và chỉ có hiệu lực trong thời gian ngắn.
@@ -452,9 +453,9 @@ export const ForgotPasswordForm: React.FC = () => {
       </form>
 
       <div className="tku-auth-back-link-wrapper">
-        <a href="/login" className="tku-auth-back-link">
+        <Link to="/login" className="tku-auth-back-link">
           Quay lại đăng nhập
-        </a>
+        </Link>
       </div>
     </div>
   );

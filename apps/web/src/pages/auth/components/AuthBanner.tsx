@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
-import { BookOpen, TrendingUp, CheckCircle2, GraduationCap } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Award, BookOpen, Bot, CheckCircle2, GraduationCap, Sparkles, TrendingUp } from 'lucide-react';
 
 interface BannerFeature {
   icon: typeof BookOpen;
@@ -23,6 +24,23 @@ const BANNER_FEATURES: readonly BannerFeature[] = [
     title: 'Giải đáp & Đồng hành',
     sub: 'Hỏi đáp trọng tâm cùng trợ giảng',
   },
+  {
+    icon: Bot,
+    title: 'Gia sư AI & Tra cứu 24/7',
+    sub: 'Hỗ trợ giải thích phương trình & công thức tức thì',
+  },
+] as const;
+
+interface BannerHighlight {
+  icon: typeof BookOpen;
+  value: string;
+  label: string;
+}
+
+const BANNER_HIGHLIGHTS: readonly BannerHighlight[] = [
+  { icon: BookOpen, value: '10 · 11 · 12', label: 'Chuẩn GDPT mới' },
+  { icon: Sparkles, value: 'AI 24/7', label: 'Gia sư Hóa học' },
+  { icon: Award, value: 'Chứng chỉ', label: 'Xác thực mã QR' },
 ] as const;
 
 export const AuthBanner: React.FC = memo(function AuthBanner() {
@@ -36,7 +54,7 @@ export const AuthBanner: React.FC = memo(function AuthBanner() {
       </div>
 
       {/* Brand Header */}
-      <a href="/" className="tku-auth-banner__brand" title="Quay về trang chủ">
+      <Link to="/" className="tku-auth-banner__brand" title="Quay về trang chủ">
         <div className="tku-auth-banner__logo-box">
           <img
             src="/assets/logo.png"
@@ -54,7 +72,7 @@ export const AuthBanner: React.FC = memo(function AuthBanner() {
             TƯ DUY • KIẾN THỨC • ƯỚC MƠ
           </span>
         </div>
-      </a>
+      </Link>
 
       {/* Hero Content */}
       <div className="tku-auth-banner__content">
@@ -86,6 +104,24 @@ export const AuthBanner: React.FC = memo(function AuthBanner() {
                   <div className="tku-auth-banner__feature-title">{feature.title}</div>
                   <div className="tku-auth-banner__feature-sub">{feature.sub}</div>
                 </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Bottom Academic Trust Strip (Synced with TKU Footer & About Highlights) */}
+      <div className="tku-auth-banner__footer">
+        <div className="tku-auth-banner__stats">
+          {BANNER_HIGHLIGHTS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.value} className="tku-auth-banner__stat">
+                <div className="tku-auth-banner__stat-head">
+                  <Icon size={13} aria-hidden="true" />
+                  <span>{item.value}</span>
+                </div>
+                <span className="tku-auth-banner__stat-label">{item.label}</span>
               </div>
             );
           })}

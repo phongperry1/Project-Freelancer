@@ -1,10 +1,9 @@
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { LoadingSpinner } from './components/common/LoadingSpinner';
 
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastProvider';
-import { useAuth } from './context/useAuth';
 
 import { AdminRoute } from './components/auth/AdminRoute';
 import { LecturerRoute } from './components/auth/LecturerRoute';
@@ -14,7 +13,6 @@ import { PublicStudentLayout } from './components/layout/PublicStudentLayout';
 import { RouteTransitionLoader } from './components/common/RouteTransitionLoader';
 import { DocumentTitleUpdater } from './components/common/DocumentTitleUpdater';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { getRoleRedirectTarget } from './utils/authRedirect';
 
 import { SessionTerminatedPage } from './pages/auth/SessionTerminatedPage';
 import { LandingPage } from './pages/landing/LandingPage';
@@ -34,9 +32,7 @@ const CourseExamRoomPage = lazy(() => import('./pages/course/CourseExamRoomPage'
 const CourseExamResultPage = lazy(() => import('./pages/course/CourseExamResultPage'));
 const WrongQuestionsPage = lazy(() => import('./pages/course/WrongQuestionsPage'));
 const VerifyCertificatePage = lazy(() => import('./pages/course/VerifyCertificatePage'));
-const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
-const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
-const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
+const AuthPortal = lazy(() => import('./pages/auth/AuthPortal'));
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
 const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'));
@@ -79,25 +75,6 @@ const HomeRoute: React.FC = () => {
       <LandingPage />
     </StudentPublicRoute>
   );
-};
-
-const PublicAuthRoute: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
-  const { user, token, isLoading } = useAuth();
-  const location = useLocation();
-
-  if (isLoading) {
-    return <LoadingSpinner />;
-  }
-
-  if (token && user) {
-    const searchParams = new URLSearchParams(location.search);
-    const redirectParam = searchParams.get('redirect');
-    const targetUrl = getRoleRedirectTarget(user.role, redirectParam);
-    return <Navigate to={targetUrl} replace />;
-  }
-  return <>{children}</>;
 };
 
 export const App: React.FC = () => {
@@ -284,23 +261,11 @@ export const App: React.FC = () => {
                 }
               />
 
-              <Route
-                path="/login"
-                element={
-                  <PublicAuthRoute>
-                    <LoginPage />
-                  </PublicAuthRoute>
-                }
-              />
-              <Route
-                path="/register"
-                element={
-                  <PublicAuthRoute>
-                    <RegisterPage />
-                  </PublicAuthRoute>
-                }
-              />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route element={<AuthPortal />}>
+                <Route path="/login" element={null} />
+                <Route path="/register" element={null} />
+                <Route path="/forgot-password" element={null} />
+              </Route>
               <Route path="/thong-bao" element={<Navigate to="/notifications" replace />} />
               <Route path="/student/profile" element={<Navigate to="/profile" replace />} />
               <Route path="/session-terminated" element={<SessionTerminatedPage />} />
