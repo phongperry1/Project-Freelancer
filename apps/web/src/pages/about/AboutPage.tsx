@@ -8,12 +8,14 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardCheck,
+  Clock,
   Compass,
   FlaskConical,
   GraduationCap,
   Home,
   Layers,
   MessageCircleQuestion,
+  Phone,
   PlayCircle,
   ShieldCheck,
   Sparkles,
@@ -30,6 +32,36 @@ interface HeroStat {
   lbl: string;
   Icon: React.ComponentType<{ size?: number }>;
 }
+
+interface FaqCardMeta {
+  Icon: React.ComponentType<{ size?: number }>;
+  linkLabel: string;
+  to: string;
+}
+
+const DEFAULT_FAQ_CARD_META: FaqCardMeta = {
+  Icon: MessageCircleQuestion,
+  linkLabel: 'Tìm hiểu thêm',
+  to: '/courses',
+};
+
+const FAQ_CARD_META: Record<string, FaqCardMeta> = {
+  'about-what-is-tku': {
+    Icon: FlaskConical,
+    linkLabel: 'Khám phá danh mục khóa học',
+    to: '/courses',
+  },
+  'about-brand-disambiguation': {
+    Icon: ShieldCheck,
+    linkLabel: 'Câu hỏi thường gặp & hỗ trợ',
+    to: '/support',
+  },
+  'about-learning-ecosystem': {
+    Icon: GraduationCap,
+    linkLabel: 'Xem lộ trình học lớp 10 – 12',
+    to: '/roadmap',
+  },
+};
 
 const HERO_STATS: HeroStat[] = [
   {
@@ -91,9 +123,11 @@ const CORE_VALUES = [
 const PLATFORM_PILLARS = [
   {
     id: 'pillar-study',
+    badge: 'Học tập & Ghi nhớ',
+    tone: 'blue',
     title: 'Phòng học đa phương tiện hiện đại',
     description:
-      'Xem bài giảng video sắc nét, đánh dấu mốc thời gian quan trọng, ghi chú nhanh ngay cạnh video, tải tài liệu PDF và ôn tập bằng thẻ ghi nhớ Flashcards.',
+      'Xem bài giảng video sắc nét, đánh dấu mốc thời gian quan trọng, ghi chú nhanh ngay cạnh video, tải tài liệu PDF và ôn tập bằng Flashcards.',
     highlights: [
       'Ghi chú cá nhân gắn trực tiếp với giây đang xem',
       'Đánh dấu bài học trọng tâm để ôn lại nhanh',
@@ -103,9 +137,11 @@ const PLATFORM_PILLARS = [
   },
   {
     id: 'pillar-exam',
+    badge: 'Kiểm tra & Chứng chỉ',
+    tone: 'emerald',
     title: 'Hệ thống kiểm tra & đánh giá thông minh',
     description:
-      'Phòng thi trực tuyến có đếm ngược thời gian, tự động lưu nháp bài làm tránh rớt mạng, chấm điểm tức thì và lưu toàn bộ câu sai vào kho ôn tập riêng.',
+      'Phòng thi trực tuyến có đếm ngược thời gian, tự động lưu nháp bài làm tránh rớt mạng, chấm điểm tức thì và lưu câu sai vào kho ôn tập riêng.',
     highlights: [
       'Hỗ trợ trắc nghiệm, Đúng/Sai, điền đáp án',
       'Giải thích chi tiết đáp án ngay sau khi nộp bài',
@@ -115,6 +151,8 @@ const PLATFORM_PILLARS = [
   },
   {
     id: 'pillar-ai',
+    badge: 'Gia sư AI & Hỏi đáp',
+    tone: 'purple',
     title: 'Gia sư AI & Cộng đồng Hỏi đáp tận tâm',
     description:
       'Trợ lý AI hiểu ngữ cảnh từng bài học giải đáp 24/7, kết hợp khu vực Hỏi đáp giúp học sinh trao đổi trực tiếp với giảng viên và bạn học.',
@@ -130,31 +168,47 @@ const PLATFORM_PILLARS = [
 const LEARNING_FLOW = [
   {
     step: '01',
+    badge: 'Bước 01',
+    tone: 'blue',
     title: 'Đăng ký & Bảo mật tài khoản',
     desc: 'Tạo tài khoản bằng Email OTP hoặc đăng nhập nhanh với Google, an toàn với cơ chế xác thực thiết bị.',
+    outcome: 'Thiết lập nhanh trong 1 phút',
+    Icon: ShieldCheck,
   },
   {
     step: '02',
+    badge: 'Bước 02',
+    tone: 'emerald',
     title: 'Chọn khóa học & Lộ trình',
-    desc: 'Khám phá khóa học Hóa học Lớp 10, 11, 12, luyện thi THPT hoặc kích hoạt nhanh bằng mã Key.',
+    desc: 'Khám phá khóa học Hóa học Lớp 10, 11, 12, ôn thi THPT hoặc kích hoạt khóa học ngay bằng mã Key.',
+    outcome: 'Đúng khối lớp & mục tiêu',
+    Icon: Compass,
   },
   {
     step: '03',
+    badge: 'Bước 03',
+    tone: 'amber',
     title: 'Học tập chủ động mỗi ngày',
-    desc: 'Học video, làm ghi chú, lật Flashcards và duy trì chuỗi ngày học (Streak) cùng mục tiêu tuần.',
+    desc: 'Xem video bài giảng HD, ghi chú bài học, lật Flashcards và duy trì chuỗi Streak cùng mục tiêu tuần.',
+    outcome: 'Lưu tiến độ tự động',
+    Icon: PlayCircle,
   },
   {
     step: '04',
+    badge: 'Bước 04',
+    tone: 'purple',
     title: 'Thi thử & Nâng hạng điểm số',
-    desc: 'Luyện đề chuẩn cấu trúc, xem phân tích điểm yếu và nhận hỗ trợ từ Gia sư AI 24/7.',
+    desc: 'Luyện đề chuẩn cấu trúc GDPT mới, tự động lưu câu sai để ôn lại và hỏi đáp cùng Gia sư AI 24/7.',
+    outcome: 'Chinh phục điểm 8+ / 9+',
+    Icon: Target,
   },
 ] as const;
 
 const TARGET_AUDIENCE = [
-  'Học sinh THPT lớp 10, 11, 12 muốn lấy lại nền tảng vững chắc môn Hóa học.',
-  'Thí sinh ôn thi tốt nghiệp THPT Quốc gia và Đánh giá năng lực hướng tới điểm 8+ / 9+.',
-  'Học sinh yêu thích tự học chủ động, cần công cụ theo dõi tiến độ và giải đáp nhanh 24/7.',
-  'Giảng viên cần không gian quản lý giáo trình, ngân hàng câu hỏi và theo dõi tiến độ từng học viên.',
+  'Học sinh THPT lớp 10, 11, 12 muốn lấy lại nền tảng vững chắc và hiểu sâu bản chất Hóa học.',
+  'Thí sinh ôn thi tốt nghiệp THPT Quốc gia và Đánh giá năng lực hướng tới mục tiêu 8+ / 9+.',
+  'Học sinh yêu thích tự học chủ động, cần lộ trình rõ ràng, theo dõi tiến độ và giải đáp nhanh 24/7.',
+  'Học sinh cần luyện đề chuẩn cấu trúc GDPT mới, tự động lưu câu sai để ôn tập và nhận chứng chỉ QR.',
 ] as const;
 
 export const AboutPage: React.FC = () => {
@@ -232,9 +286,33 @@ export const AboutPage: React.FC = () => {
                   decoding="async"
                 />
               </div>
-              <div className="tku-about-story__caption">
-                <ShieldCheck size={18} />
-                <span>Đồng hành cùng học sinh Việt Nam chinh phục môn Hóa học GDPT mới</span>
+
+              <div className="tku-about-story__profile-card">
+                <div className="tku-about-story__profile-head">
+                  <div>
+                    <strong className="tku-about-story__teacher-name">Thầy NDK</strong>
+                    <span className="tku-about-story__teacher-role">
+                      Giảng viên Hóa học THPT & ĐGNL
+                    </span>
+                  </div>
+                  <span className="tku-about-story__brand-badge">TKU Center</span>
+                </div>
+
+                <div className="tku-about-story__highlights">
+                  <span className="tku-about-story__highlight-chip">
+                    <Layers size={14} aria-hidden="true" />
+                    <span>GDPT mới 10 · 11 · 12</span>
+                  </span>
+                  <span className="tku-about-story__highlight-chip">
+                    <Award size={14} aria-hidden="true" />
+                    <span>Video HD · Đề thi · AI 24/7</span>
+                  </span>
+                </div>
+
+                <div className="tku-about-story__caption">
+                  <ShieldCheck size={17} aria-hidden="true" />
+                  <span>Đồng hành cùng học sinh Việt Nam chinh phục môn Hóa học GDPT mới</span>
+                </div>
               </div>
             </div>
 
@@ -252,18 +330,20 @@ export const AboutPage: React.FC = () => {
 
               <div className="tku-about-values-list">
                 {CORE_VALUES.map((item) => (
-                  <div key={item.id} className="tku-about-value-item">
+                  <article key={item.id} className="tku-about-value-item">
                     <div className={`tku-about-value-item__icon tku-about-value-item__icon--${item.tone}`}>
                       <item.Icon size={20} />
                     </div>
-                    <div>
+                    <div className="tku-about-value-item__body">
                       <div className="tku-about-value-item__header">
-                        <span className="tku-about-value-item__tag">{item.tag}</span>
                         <h3>{item.title}</h3>
+                        <span className={`tku-about-value-item__tag tku-about-value-item__tag--${item.tone}`}>
+                          {item.tag}
+                        </span>
                       </div>
                       <p>{item.description}</p>
                     </div>
-                  </div>
+                  </article>
                 ))}
               </div>
 
@@ -273,6 +353,7 @@ export const AboutPage: React.FC = () => {
                   <ArrowRight size={17} />
                 </Link>
                 <Link to="/roadmap" className="tku-btn tku-btn--outline">
+                  <Compass size={16} />
                   <span>Xem lộ trình học tập</span>
                 </Link>
               </div>
@@ -299,8 +380,16 @@ export const AboutPage: React.FC = () => {
             <div className="tku-about-pillars-grid">
               {PLATFORM_PILLARS.map((pillar) => (
                 <article key={pillar.id} className="tku-about-pillar-card">
-                  <div className="tku-about-pillar-card__icon">
-                    <pillar.Icon size={22} />
+                  <div className="tku-about-pillar-card__head">
+                    <div
+                      className={`tku-about-pillar-card__icon tku-about-pillar-card__icon--${pillar.tone}`}
+                      aria-hidden="true"
+                    >
+                      <pillar.Icon size={20} />
+                    </div>
+                    <span className={`tku-about-pillar-card__badge tku-about-pillar-card__badge--${pillar.tone}`}>
+                      {pillar.badge}
+                    </span>
                   </div>
                   <h3 className="tku-about-pillar-card__title">{pillar.title}</h3>
                   <p className="tku-about-pillar-card__desc">{pillar.description}</p>
@@ -329,16 +418,45 @@ export const AboutPage: React.FC = () => {
               <h2 id="about-flow-heading" className="tku-about-heading">
                 Bắt đầu học tập trên TKU chỉ trong vài phút
               </h2>
+              <p className="tku-about-subtext">
+                Chỉ với 4 bước đơn giản, học sinh dễ dàng bắt nhịp lộ trình và học Hóa học hiệu quả mỗi ngày.
+              </p>
             </div>
 
             <div className="tku-about-steps-grid">
-              {LEARNING_FLOW.map((item) => (
-                <div key={item.step} className="tku-about-step-card">
-                  <span className="tku-about-step-card__num">{item.step}</span>
-                  <h3 className="tku-about-step-card__title">{item.title}</h3>
-                  <p className="tku-about-step-card__desc">{item.desc}</p>
-                </div>
-              ))}
+              {LEARNING_FLOW.map((item, idx) => {
+                const StepIcon = item.Icon;
+                const hasNext = idx < LEARNING_FLOW.length - 1;
+                return (
+                  <article key={item.step} className="tku-about-step-card">
+                    <div className="tku-about-step-card__head">
+                      <span className={`tku-about-step-card__badge tku-about-step-card__badge--${item.tone}`}>
+                        {item.badge}
+                      </span>
+                      <div
+                        className={`tku-about-step-card__icon tku-about-step-card__icon--${item.tone}`}
+                        aria-hidden="true"
+                      >
+                        <StepIcon size={18} />
+                      </div>
+                    </div>
+
+                    <h3 className="tku-about-step-card__title">{item.title}</h3>
+                    <p className="tku-about-step-card__desc">{item.desc}</p>
+
+                    <div className="tku-about-step-card__meta">
+                      <CheckCircle2 size={14} aria-hidden="true" />
+                      <span>{item.outcome}</span>
+                    </div>
+
+                    {hasNext && (
+                      <span className="tku-about-step-card__connector" aria-hidden="true">
+                        <ChevronRight size={14} />
+                      </span>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           </section>
 
@@ -349,24 +467,43 @@ export const AboutPage: React.FC = () => {
             <div className="tku-about-section-head">
               <span className="tku-about-eyebrow">
                 <MessageCircleQuestion size={14} />
-                <span>TKU Chemistry Center là gì?</span>
+                <span>Giải đáp nhanh</span>
               </span>
               <h2 id="about-aeo-heading" className="tku-about-heading">
-                Thông tin định danh & Câu hỏi thường gặp về nền tảng
+                Hiểu rõ về TKU Chemistry Center
               </h2>
               <p className="tku-about-subtext">
-                Giải đáp nhanh về mô hình đào tạo Hóa học trực tuyến cùng Thầy NDK dành cho học sinh THPT Việt Nam.
+                Những thông tin quan trọng giúp học sinh và phụ huynh nắm rõ mô hình học Hóa học trực tuyến cùng Thầy NDK.
               </p>
             </div>
 
-            <div className="tku-about-pillars-grid">
-              {ABOUT_AEO_FAQS.map((faq) => (
-                <article key={faq.id} className="tku-about-pillar-card">
-                  <span className="tku-about-value-item__tag">{faq.eyebrow}</span>
-                  <h3 className="tku-about-pillar-card__title">{faq.question}</h3>
-                  <p className="tku-about-pillar-card__desc">{faq.answer}</p>
-                </article>
-              ))}
+            <div className="tku-about-pillars-grid tku-about-faq-grid">
+              {ABOUT_AEO_FAQS.map((faq) => {
+                const meta = FAQ_CARD_META[faq.id] ?? DEFAULT_FAQ_CARD_META;
+                const CardIcon = meta.Icon;
+                return (
+                  <article key={faq.id} className="tku-about-pillar-card tku-about-faq-card">
+                    <div className="tku-about-faq-card__head">
+                      <div className="tku-about-faq-card__icon" aria-hidden="true">
+                        <CardIcon size={19} />
+                      </div>
+                      <span className="tku-about-value-item__tag">{faq.eyebrow}</span>
+                    </div>
+
+                    <h3 className="tku-about-pillar-card__title tku-about-faq-card__title">
+                      {faq.question}
+                    </h3>
+                    <p className="tku-about-pillar-card__desc tku-about-faq-card__desc">
+                      {faq.answer}
+                    </p>
+
+                    <Link to={meta.to} className="tku-about-faq-card__link">
+                      <span>{meta.linkLabel}</span>
+                      <ArrowRight size={15} />
+                    </Link>
+                  </article>
+                );
+              })}
             </div>
           </section>
 
@@ -375,7 +512,10 @@ export const AboutPage: React.FC = () => {
               ============================================================== */}
           <section className="tku-about-cta-banner" aria-labelledby="about-cta-heading">
             <div className="tku-about-cta-banner__audience">
-              <span className="tku-about-cta-banner__pill">Dành cho ai?</span>
+              <span className="tku-about-cta-banner__pill">
+                <Sparkles size={13} />
+                <span>Dành cho học sinh TKU</span>
+              </span>
               <h2 id="about-cta-heading">TKU Chemistry Center phù hợp với bạn nếu:</h2>
               <ul className="tku-about-cta-banner__list">
                 {TARGET_AUDIENCE.map((line) => (
@@ -388,12 +528,43 @@ export const AboutPage: React.FC = () => {
             </div>
 
             <div className="tku-about-cta-banner__action-box">
-              <h3>Sẵn sàng bứt phá môn Hóa học?</h3>
-              <p>
-                Khám phá ngay kho khóa học, xem thử bài giảng mở đầu miễn phí hoặc liên hệ tư vấn trực tiếp từ {SITE_BRAND_NAME} tại {SITE_CONTACT.city} qua Hotline/Zalo <strong>{SITE_CONTACT.phoneDisplay}</strong> ({SITE_CONTACT.supportHours}).
+              <div className="tku-about-cta-banner__action-head">
+                <span className="tku-about-cta-banner__action-icon" aria-hidden="true">
+                  <GraduationCap size={19} />
+                </span>
+                <div>
+                  <span className="tku-about-cta-banner__action-eyebrow">Bắt đầu học ngay</span>
+                  <h3>Sẵn sàng bứt phá môn Hóa học?</h3>
+                </div>
+              </div>
+
+              <p className="tku-about-cta-banner__action-desc">
+                Khám phá ngay kho khóa học lớp 10 – 12, học thử bài giảng mở đầu miễn phí và nhận lộ trình ôn luyện bài bản cùng {SITE_BRAND_NAME}.
               </p>
+
+              <div className="tku-about-cta-banner__contact">
+                <a href={SITE_CONTACT.phoneHref} className="tku-about-cta-banner__phone">
+                  <Phone size={14} />
+                  <span>
+                    Hotline / Zalo: <strong>{SITE_CONTACT.phoneDisplay}</strong>
+                  </span>
+                </a>
+                <span className="tku-about-cta-banner__hours">
+                  <Clock size={14} />
+                  <span>
+                    {SITE_CONTACT.supportHours} • {SITE_CONTACT.city}
+                  </span>
+                </span>
+              </div>
+
               <div className="tku-about-cta-banner__buttons">
+                <Link to="/courses" className="tku-about-cta-btn-primary">
+                  <BookOpen size={16} />
+                  <span>Khám phá khóa học</span>
+                  <ArrowRight size={15} />
+                </Link>
                 <Link to="/support" className="tku-about-cta-btn-secondary">
+                  <MessageCircleQuestion size={15} />
                   <span>Trung tâm hỗ trợ</span>
                 </Link>
               </div>
