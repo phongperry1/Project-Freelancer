@@ -260,9 +260,16 @@
 }
 
 .tku-qa-summary-count {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
   white-space: nowrap;
 }
 
@@ -312,6 +319,7 @@
 .tku-qa-card {
   background: var(--tku-hub-surface, #ffffff);
   border: 1px solid #e2e8f0;
+  border-left: 3.5px solid #cbd5e1;
   border-radius: 16px;
   padding: 20px 24px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
@@ -321,20 +329,24 @@
 
 .tku-qa-card:hover {
   border-color: #93c5fd;
+  border-left-color: #2563eb;
   box-shadow: 0 10px 24px -6px rgba(37, 99, 235, 0.1);
 }
 
 .tku-qa-card.is-teacher-answered {
   border-color: #bbf7d0;
+  border-left: 3.5px solid #10b981;
 }
 
 .tku-qa-card.is-teacher-answered:hover {
   border-color: #6ee7b7;
+  border-left-color: #059669;
   box-shadow: 0 10px 24px -6px rgba(16, 185, 129, 0.12);
 }
 
 .tku-qa-card.is-pinned {
   border-color: #fcd34d;
+  border-left: 3.5px solid #f59e0b;
   background: linear-gradient(180deg, #fffdf5 0%, #ffffff 42%);
 }
 
@@ -405,13 +417,15 @@
 
 /* Role Badges */
 .tku-qa-role-badge {
+  height: 22px;
   font-size: 11px;
   font-weight: 700;
-  padding: 1px 8px;
+  padding: 0 8px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
 }
 
 .tku-qa-role-badge--teacher {
@@ -427,6 +441,12 @@
 }
 
 .tku-qa-role-badge--student {
+  color: #1d68f2;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+}
+
+.tku-qa-role-badge--mine {
   color: #475569;
   background: #f1f5f9;
   border: 1px solid #e2e8f0;
@@ -444,12 +464,12 @@
 .tku-qa-card__context {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
   padding: 8px 12px;
-  margin-bottom: 12px;
-  border-radius: 10px;
-  background: #f8fafc;
-  border: 1px solid #f1f5f9;
+  margin-bottom: 14px;
+  border-radius: 11px;
+  background: #f8fbff;
+  border: 1px solid #e2ecff;
   font-size: 12.5px;
   color: #475569;
   text-decoration: none;
@@ -463,27 +483,36 @@
   color: #1d4ed8;
 }
 
+.tku-qa-card__context-course-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #dbeafe;
+  color: #1e40af;
+  max-width: 48%;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
 .tku-qa-card__context-icon {
   color: #2563eb;
   flex-shrink: 0;
 }
 
 .tku-qa-card__context-course {
-  font-weight: 600;
-  color: #334155;
-  max-width: 45%;
+  font-weight: 700;
+  font-size: 12px;
+  color: #1e40af;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.tku-qa-card__context:hover .tku-qa-card__context-course {
-  color: #1d4ed8;
-}
-
-.tku-qa-card__context-sep {
-  color: #cbd5e1;
-  flex-shrink: 0;
+.tku-qa-card__context:hover .tku-qa-card__context-course-pill {
+  border-color: #93c5fd;
 }
 
 .tku-qa-card__context-lesson {
@@ -492,15 +521,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #64748b;
+  font-weight: 600;
+  color: #334155;
 }
 
 .tku-qa-card__context:hover .tku-qa-card__context-lesson {
-  color: #2563eb;
+  color: #1d4ed8;
 }
 
 .tku-qa-card__context-arrow {
-  color: #94a3b8;
+  color: #64748b;
   flex-shrink: 0;
   transition: transform 0.18s ease;
 }
@@ -512,11 +542,15 @@
 
 /* Grade Pill */
 .tku-qa-grade-pill {
-  padding: 3px 9px;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .tku-qa-grade--10 {
@@ -553,14 +587,17 @@
 .tku-qa-timestamp-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  height: 26px;
   font-size: 11.5px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: #7c3aed;
   background: #f5f3ff;
   border: 1px solid #ddd6fe;
-  padding: 2px 8px;
+  padding: 0 10px;
   border-radius: 999px;
+  white-space: nowrap;
 }
 
 /* Pin Badge */
@@ -568,13 +605,15 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  height: 26px;
   font-size: 11.5px;
   font-weight: 700;
   color: #b45309;
   background: #fffbeb;
   border: 1px solid #fde68a;
-  padding: 2px 8px;
+  padding: 0 10px;
   border-radius: 999px;
+  white-space: nowrap;
 }
 
 /* Status Pill */
@@ -582,10 +621,12 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  height: 26px;
   font-size: 11.5px;
   font-weight: 700;
-  padding: 3px 10px;
+  padding: 0 10px;
   border-radius: var(--tku-hub-radius-pill, 999px);
+  white-space: nowrap;
 }
 
 .tku-qa-status-pill--answered {
@@ -603,10 +644,11 @@
 /* Card Content: Genuine question text */
 .tku-qa-card__content {
   font-size: 15px;
-  line-height: 1.65;
-  color: var(--tku-hub-text-title, #0f172a);
-  margin: 0 0 14px;
-  padding: 2px 0;
+  line-height: 1.68;
+  font-weight: 500;
+  color: #1e293b;
+  margin: 0 0 16px;
+  padding: 2px 2px;
   white-space: pre-line;
   word-break: break-word;
 }
@@ -634,7 +676,11 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-weight: 500;
+  font-weight: 600;
+}
+
+.tku-qa-card__meta-item--teacher {
+  color: #047857;
 }
 
 .tku-qa-card__actions-right {
@@ -1274,5 +1320,20 @@
   line-height: 1.6;
   color: #475569;
   margin: 0;
+}
+
+@media (max-width: 640px) {
+  .tku-qa-card__context {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .tku-qa-card__context-course-pill {
+    max-width: 100%;
+  }
+
+  .tku-qa-card__context-lesson {
+    flex-basis: calc(100% - 22px);
+  }
 }
 
