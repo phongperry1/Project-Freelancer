@@ -1,5 +1,6 @@
 import {
   CheckCircle2,
+  Clock,
   GraduationCap,
   Loader2,
   MessageSquare,
@@ -8,6 +9,8 @@ import {
 } from 'lucide-react';
 import React from 'react';
 import type { TeacherEvaluationItem } from '../../services/course.service';
+import { formatRelativeTime } from '../../utils/dateFormat';
+import { getInitials } from '../../utils/userDisplay';
 import './teacherEvaluationFeed.css';
 
 interface TeacherEvaluationFeedProps {
@@ -22,39 +25,6 @@ interface TeacherEvaluationFeedProps {
   onEdit?: (item: TeacherEvaluationItem) => void;
   onDelete?: (noteId: string) => void;
 }
-
-const formatRelativeDateTime = (dateStr: string): string => {
-  try {
-    const date = new Date(dateStr);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffSec = Math.floor(diffMs / 1000);
-    const diffMin = Math.floor(diffSec / 60);
-    const diffHour = Math.floor(diffMin / 60);
-    const diffDay = Math.floor(diffHour / 24);
-
-    if (diffSec < 45) return 'Vừa xong';
-    if (diffMin < 60) return `${diffMin} phút trước`;
-    if (diffHour < 24) return `${diffHour} giờ trước`;
-    if (diffDay < 7) return `${diffDay} ngày trước`;
-    return date.toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-  } catch {
-    return 'Gần đây';
-  }
-};
-
-const getAuthorInitials = (name?: string): string => {
-  if (!name) return 'GV';
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }
-  return name.slice(0, 2).toUpperCase();
-};
 
 export const TeacherEvaluationFeed: React.FC<TeacherEvaluationFeedProps> = React.memo(({
   evaluations,
@@ -104,7 +74,7 @@ export const TeacherEvaluationFeed: React.FC<TeacherEvaluationFeedProps> = React
                   />
                 ) : (
                   <div className="tku-eval-card__avatar-fallback">
-                    {getAuthorInitials(item.teacher.fullName)}
+                    {getInitials(item.teacher.fullName)}
                   </div>
                 )}
 
@@ -124,14 +94,21 @@ export const TeacherEvaluationFeed: React.FC<TeacherEvaluationFeedProps> = React
                   </div>
 
                   <div className="tku-eval-card__post-time">
-                    <span>
-                      {formatRelativeDateTime(item.updatedAt || item.createdAt)}
-                      {item.updatedAt ? ' (đã chỉnh sửa)' : ''}
+                    <span className="tku-eval-card__time-chip">
+                      <Clock size={12} aria-hidden="true" />
+                      <span>
+                        {formatRelativeTime(item.updatedAt || item.createdAt)}
+                        {item.updatedAt && item.updatedAt !== item.createdAt
+                          ? ' (đã chỉnh sửa)'
+                          : ''}
+                      </span>
                     </span>
                     {courseTitle && (
                       <>
                         <span className="tku-eval-card__sep">•</span>
-                        <span title={courseTitle}>{courseTitle}</span>
+                        <span className="tku-eval-card__course" title={courseTitle}>
+                          {courseTitle}
+                        </span>
                       </>
                     )}
                     {studentName && (
