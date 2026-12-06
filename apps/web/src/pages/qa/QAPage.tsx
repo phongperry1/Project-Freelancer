@@ -21,12 +21,14 @@ import {
   User,
   GraduationCap,
   Pin,
+  Play,
   Trash2,
   Loader2,
   ExternalLink,
   RotateCcw,
 } from 'lucide-react';
 import { CustomSelect, type CustomSelectOption } from '../../components/common/CustomSelect';
+import { MathText } from '../../components/common/MathText';
 import { useAuth } from '../../context/useAuth';
 import { toast } from '../../context/useToast';
 import {
@@ -897,9 +899,15 @@ export const QAPage: React.FC = () => {
                                   Học sinh
                                 </span>
                               )}
+                              {user?.id === question.userId && (
+                                <span className="tku-qa-role-badge tku-qa-role-badge--mine">
+                                  Của bạn
+                                </span>
+                              )}
                             </div>
 
                             <div className="tku-qa-card__author-meta">
+                              <Clock size={12} aria-hidden="true" />
                               <span>{formattedTime}</span>
                             </div>
                           </div>
@@ -915,8 +923,8 @@ export const QAPage: React.FC = () => {
                           Number.isFinite(question.videoTimestamp) &&
                           question.videoTimestamp >= 0 && (
                           <span className="tku-qa-timestamp-pill" title="Mốc thời gian trong video bài giảng">
-                            <Clock size={12} />
-                            <span>{formatVideoTime(question.videoTimestamp)}</span>
+                            <Play size={10} fill="currentColor" aria-hidden="true" />
+                            <span>Mốc {formatVideoTime(question.videoTimestamp)}</span>
                           </span>
                         )}
 
@@ -954,29 +962,38 @@ export const QAPage: React.FC = () => {
                       className="tku-qa-card__context"
                       title={`Mở bài học: ${question.courseTitle} — ${question.lessonTitle}`}
                     >
-                      <BookOpen size={13} className="tku-qa-card__context-icon" />
-                      <span className="tku-qa-card__context-course">{question.courseTitle}</span>
-                      <span className="tku-qa-card__context-sep">•</span>
+                      <span className="tku-qa-card__context-course-pill">
+                        <BookOpen size={12} className="tku-qa-card__context-icon" />
+                        <span className="tku-qa-card__context-course">{question.courseTitle}</span>
+                      </span>
                       <span className="tku-qa-card__context-lesson">{question.lessonTitle}</span>
-                      <ChevronRight size={13} className="tku-qa-card__context-arrow" />
+                      <ChevronRight size={14} className="tku-qa-card__context-arrow" />
                     </Link>
 
                     {/* Question Content Body */}
                     <div className="tku-qa-card__content">
-                      {question.content}
+                      <MathText content={question.content} />
                     </div>
 
                     {/* Card Footer: Metadata & Actions */}
                     <div className="tku-qa-card__footer">
                       <div className="tku-qa-card__meta-left">
-                        <span className="tku-qa-card__meta-item">
-                          <MessageSquare size={14} />
-                          <span>
-                            {question.replyCount > 0
-                              ? `${question.replyCount} thảo luận`
-                              : 'Chưa có thảo luận'}
+                        {question.hasTeacherReply ? (
+                          <span className="tku-qa-card__meta-item tku-qa-card__meta-item--teacher">
+                            <GraduationCap size={14} />
+                            <span>Giảng viên đã giải đáp • {question.replyCount} thảo luận</span>
                           </span>
-                        </span>
+                        ) : question.replyCount > 0 ? (
+                          <span className="tku-qa-card__meta-item">
+                            <MessageSquare size={14} />
+                            <span>{question.replyCount} thảo luận từ cộng đồng</span>
+                          </span>
+                        ) : (
+                          <span className="tku-qa-card__meta-item">
+                            <Clock size={14} />
+                            <span>Đang chờ Giảng viên &amp; cộng đồng giải đáp</span>
+                          </span>
+                        )}
                       </div>
 
                       <div className="tku-qa-card__actions-right">
@@ -1000,6 +1017,8 @@ export const QAPage: React.FC = () => {
                               ? 'Thu gọn'
                               : question.replyCount > 0
                               ? `Xem thảo luận (${question.replyCount})`
+                              : user?.id === question.userId
+                              ? 'Mở thảo luận'
                               : 'Trả lời câu hỏi'}
                           </span>
                           {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
@@ -1057,7 +1076,9 @@ export const QAPage: React.FC = () => {
                                     </span>
                                   </div>
 
-                                  <p className="tku-qa-reply-body">{reply.content}</p>
+                                  <div className="tku-qa-reply-body">
+                                    <MathText content={reply.content} />
+                                  </div>
 
                                   {canManage && (
                                     <div className="tku-qa-reply-actions">

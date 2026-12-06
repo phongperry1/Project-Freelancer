@@ -2,9 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  BookOpen,
   BookOpenCheck,
   CheckCircle2,
   ChevronRight,
+  Clock,
   Database,
   EyeOff,
   FileLock2,
@@ -12,6 +14,8 @@ import {
   KeyRound,
   Lock,
   MailCheck,
+  MessageCircleQuestion,
+  Phone,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -19,6 +23,7 @@ import {
   UserCog,
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
+import { SITE_BRAND_NAME, SITE_CONTACT } from '../../data/seo.data';
 import '../course/coursesPage.css';
 import './privacyPage.css';
 
@@ -397,24 +402,71 @@ export const PrivacyPolicyPage: React.FC = () => {
             <div className="tku-privacy-cta__content">
               <span className="tku-privacy-cta__tag">
                 <ShieldCheck size={14} />
-                <span>AN TÂM HỌC TẬP CÙNG TKU</span>
+                <span>An tâm học tập cùng TKU</span>
               </span>
               <h2 className="tku-privacy-cta__title">
                 Có câu hỏi về quyền riêng tư hoặc bảo mật tài khoản?
               </h2>
               <p className="tku-privacy-cta__desc">
-                Đội ngũ TKU luôn sẵn sàng hỗ trợ giải đáp thắc mắc về tài khoản, xác thực OTP, kích hoạt khóa học hoặc bảo vệ dữ liệu học tập của bạn.
+                Đội ngũ {SITE_BRAND_NAME} luôn sẵn sàng hỗ trợ giải đáp mọi thắc mắc về tài khoản, xác thực OTP, kích hoạt khóa học và bảo vệ dữ liệu học tập của bạn.
               </p>
+              <ul className="tku-privacy-cta__list">
+                <li>
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  <span>Mã hóa kết nối HTTPS / TLS và bảo vệ thiết bị mới qua mã OTP email.</span>
+                </li>
+                <li>
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  <span>Không quảng cáo, không bán hay chia sẻ dữ liệu học viên cho bên thứ ba.</span>
+                </li>
+                <li>
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  <span>Học viên toàn quyền kiểm tra hồ sơ, đổi mật khẩu và quản lý bảo mật.</span>
+                </li>
+              </ul>
             </div>
 
-            <div className="tku-privacy-cta__actions">
-              <Link to="/support" className="tku-privacy-cta__btn-primary">
-                <span>Đến Trung tâm Hỗ trợ</span>
-                <ArrowRight size={16} />
-              </Link>
-              <Link to="/courses" className="tku-privacy-cta__btn-secondary">
-                <span>Khám phá Khóa học</span>
-              </Link>
+            <div className="tku-privacy-cta__action-box">
+              <div className="tku-privacy-cta__action-head">
+                <span className="tku-privacy-cta__action-icon" aria-hidden="true">
+                  <Lock size={19} />
+                </span>
+                <div>
+                  <span className="tku-privacy-cta__action-eyebrow">Hỗ trợ tài khoản & Học vụ</span>
+                  <h3>Cần hỗ trợ nhanh về bảo mật?</h3>
+                </div>
+              </div>
+
+              <p className="tku-privacy-cta__action-desc">
+                Xem hướng dẫn sử dụng chi tiết tại Trung tâm Hỗ trợ hoặc liên hệ trực tiếp bộ phận chăm sóc học viên để được xử lý kịp thời.
+              </p>
+
+              <div className="tku-privacy-cta__contact">
+                <a href={SITE_CONTACT.phoneHref} className="tku-privacy-cta__phone">
+                  <Phone size={14} />
+                  <span>
+                    Hotline / Zalo: <strong>{SITE_CONTACT.phoneDisplay}</strong>
+                  </span>
+                </a>
+                <span className="tku-privacy-cta__hours">
+                  <Clock size={14} />
+                  <span>
+                    {SITE_CONTACT.supportHours} • {SITE_CONTACT.city}
+                  </span>
+                </span>
+              </div>
+
+              <div className="tku-privacy-cta__actions">
+                <Link to="/support" className="tku-privacy-cta__btn-primary">
+                  <MessageCircleQuestion size={16} />
+                  <span>Đến Trung tâm Hỗ trợ</span>
+                  <ArrowRight size={15} />
+                </Link>
+                <Link to="/courses" className="tku-privacy-cta__btn-secondary">
+                  <BookOpen size={15} />
+                  <span>Khám phá Khóa học</span>
+                </Link>
+              </div>
             </div>
           </section>
         </div>
