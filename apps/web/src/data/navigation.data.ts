@@ -70,6 +70,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
     links: [
       { label: 'Trung tâm Hỗ trợ & FAQ', href: '/support' },
       { label: 'Chính sách bảo mật', href: '/privacy' },
+      { label: 'Điều khoản sử dụng', href: '/terms' },
       { label: 'Khóa học của tôi', href: '/my-courses' },
       { label: 'Đăng nhập tài khoản', href: '/login' },
       { label: 'Đăng ký học viên mới', href: '/register' },

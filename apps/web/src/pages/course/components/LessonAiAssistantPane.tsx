@@ -933,7 +933,7 @@ export const LessonAiAssistantPane: React.FC<LessonAiAssistantPaneProps> = React
 
         <div className="tku-ai-input-footer">
           <span className="tku-ai-input-tip">
-            Nhấn <strong>Enter</strong> để gửi câu hỏi • Hỗ trợ công thức LaTeX chuẩn xác
+            Nhấn <strong>Enter</strong> để gửi • Phản hồi do AI tạo tự động chỉ mang tính tham khảo học tập
           </span>
           <span className="tku-ai-char-count">{inputValue.length}/3000</span>
         </div>

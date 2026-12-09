@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUp, Award, BookOpen, Clock, MapPin, Phone, Sparkles } from 'lucide-react';
 import { FOOTER_COLUMNS } from '../../data/navigation.data';
 import { SITE_BRAND_NAME, SITE_CONTACT } from '../../data/seo.data';
+import { openPolicyConsentSettings } from '../../utils/policyConsent';
 
 export const Footer: React.FC = memo(() => {
   const scrollToTop = () => {
@@ -97,6 +98,16 @@ export const Footer: React.FC = memo(() => {
               <Link to="/support">Hỗ trợ</Link>
               <span className="dot" aria-hidden="true">•</span>
               <Link to="/privacy">Chính sách bảo mật</Link>
+              <span className="dot" aria-hidden="true">•</span>
+              <Link to="/terms">Điều khoản sử dụng</Link>
+              <span className="dot" aria-hidden="true">•</span>
+              <button
+                type="button"
+                onClick={openPolicyConsentSettings}
+                className="tku-footer__legal-btn"
+              >
+                Tùy chọn quyền riêng tư
+              </button>
               <span className="dot" aria-hidden="true">•</span>
               <Link to="/verify-certificate">Tra cứu chứng chỉ</Link>
             </div>

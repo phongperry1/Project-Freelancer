@@ -146,6 +146,14 @@ export const PUBLIC_SEO_PAGES: readonly PublicSeoPageMeta[] = [
     breadcrumbName: 'Chính sách bảo mật',
   },
   {
+    path: '/terms',
+    title: 'Điều khoản Sử dụng Dịch vụ & Quy tắc Cộng đồng | TKU E-Learning',
+    description:
+      'Điều khoản sử dụng nền tảng học Hóa học trực tuyến TKU Chemistry Center: quy định tài khoản, kích hoạt mã Key, bản quyền học liệu, Hỏi đáp và Gia sư AI.',
+    keywords: 'điều khoản sử dụng TKU, quy định học viên TKU Chemistry Center, bản quyền khóa học TKU',
+    breadcrumbName: 'Điều khoản sử dụng',
+  },
+  {
     path: '/verify-certificate',
     title: 'Tra cứu & Xác thực Chứng chỉ Hoàn thành Khóa học | TKU E-Learning',
     description:

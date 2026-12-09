@@ -815,13 +815,20 @@
   flex-wrap: wrap;
 }
 
-.tku-footer__legal a {
+.tku-footer__legal a,
+.tku-footer__legal-btn {
   color: #94a3b8;
   text-decoration: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
   transition: color var(--transition-fast);
 }
 
-.tku-footer__legal a:hover {
+.tku-footer__legal a:hover,
+.tku-footer__legal-btn:hover {
   color: #ffffff;
 }
 

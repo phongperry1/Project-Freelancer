@@ -2,6 +2,8 @@ import {
   AlertCircle,
   Check,
   ChevronRight,
+  Database,
+  Download,
   Eye,
   EyeOff,
   Home,
@@ -16,6 +18,7 @@ import {
   Laptop,
   LogOut,
   Globe,
+  Trash2,
   X,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -50,6 +53,10 @@ export const SecurityPage: React.FC = () => {
   const [isLoadingDevices, setIsLoadingDevices] = useState<boolean>(true);
   const [revokingDeviceId, setRevokingDeviceId] = useState<string | null>(null);
   const [isRevokingOthers, setIsRevokingOthers] = useState<boolean>(false);
+
+  // Personal Data & AI Privacy Controls State
+  const [isExportingData, setIsExportingData] = useState<boolean>(false);
+  const [isClearingAiHistory, setIsClearingAiHistory] = useState<boolean>(false);
 
   const fetchDevices = useCallback(async () => {
     try {
@@ -113,6 +120,50 @@ export const SecurityPage: React.FC = () => {
       toast.error((err as Error)?.message || 'Đăng xuất thiết bị khác thất bại.');
     } finally {
       setIsRevokingOthers(false);
+    }
+  };
+
+  const handleExportPersonalData = async () => {
+    if (isExportingData) return;
+    try {
+      setIsExportingData(true);
+      const payload = await authService.exportMyData();
+      const jsonString = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+      const downloadUrl = URL.createObjectURL(blob);
+      const dateSlug = new Date().toISOString().slice(0, 10);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = `tku-du-lieu-ca-nhan-${dateSlug}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      toast.success('Đã tải xuống bản sao dữ liệu cá nhân của bạn.');
+    } catch (err: unknown) {
+      toast.error((err as Error)?.message || 'Xuất dữ liệu cá nhân thất bại.');
+    } finally {
+      setIsExportingData(false);
+    }
+  };
+
+  const handleClearAllAiHistory = async () => {
+    if (isClearingAiHistory) return;
+    if (
+      !window.confirm(
+        'Bạn có chắc muốn xóa toàn bộ lịch sử trò chuyện với Gia sư AI trên tài khoản này? Thao tác này không thể hoàn tác.',
+      )
+    ) {
+      return;
+    }
+    try {
+      setIsClearingAiHistory(true);
+      const res = await authService.clearMyAiHistory();
+      toast.success(res.message);
+    } catch (err: unknown) {
+      toast.error((err as Error)?.message || 'Xóa lịch sử Gia sư AI thất bại.');
+    } finally {
+      setIsClearingAiHistory(false);
     }
   };
 
@@ -743,6 +794,90 @@ export const SecurityPage: React.FC = () => {
                   ))}
                 </div>
               )}
+            </section>
+
+            {/* Panel 3: Quyền dữ liệu cá nhân & AI */}
+            <section className="tku-profile-main-panel">
+              <div className="tku-profile-panel-header">
+                <div className="tku-profile-panel-header__left">
+                  <div className="tku-profile-panel-header__icon-box">
+                    <Database size={24} />
+                  </div>
+                  <div>
+                    <h2 className="tku-profile-panel-header__title">
+                      Quyền dữ liệu cá nhân &amp; Dữ liệu AI
+                    </h2>
+                    <p className="tku-profile-panel-header__subtitle">
+                      Chủ động tải bản sao dữ liệu học tập hoặc xóa lịch sử tương tác AI theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 &amp; NĐ 356/2025/NĐ-CP.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="tku-privacy-controls-grid">
+                <div className="tku-privacy-control-card">
+                  <div className="tku-privacy-control-card__body">
+                    <h3 className="tku-privacy-control-card__title">
+                      Tải xuống bản sao dữ liệu cá nhân (.json)
+                    </h3>
+                    <p className="tku-privacy-control-card__desc">
+                      Xuất hồ sơ tài khoản, tiến độ khóa học, ghi chú cá nhân, bài đánh dấu, kết quả bài thi, chứng chỉ và lịch sử trao đổi của chính bạn.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportPersonalData}
+                    disabled={isExportingData}
+                    className="tku-btn-data-export"
+                  >
+                    {isExportingData ? (
+                      <Loader2 size={15} className="tku-spin" />
+                    ) : (
+                      <Download size={15} />
+                    )}
+                    <span>{isExportingData ? 'Đang tạo tệp...' : 'Tải bản sao dữ liệu'}</span>
+                  </button>
+                </div>
+
+                <div className="tku-privacy-control-card tku-privacy-control-card--danger">
+                  <div className="tku-privacy-control-card__body">
+                    <h3 className="tku-privacy-control-card__title">
+                      Xóa toàn bộ lịch sử Gia sư AI
+                    </h3>
+                    <p className="tku-privacy-control-card__desc">
+                      Xóa sạch các đoạn chat và câu hỏi đã lưu với Gia sư AI khỏi tài khoản của bạn mà không ảnh hưởng đến tiến độ khóa học hay chứng chỉ.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClearAllAiHistory}
+                    disabled={isClearingAiHistory}
+                    className="tku-btn-data-delete"
+                  >
+                    {isClearingAiHistory ? (
+                      <Loader2 size={15} className="tku-spin" />
+                    ) : (
+                      <Trash2 size={15} />
+                    )}
+                    <span>{isClearingAiHistory ? 'Đang xóa...' : 'Xóa dữ liệu AI'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="tku-profile-notice-box tku-profile-notice-box--compact">
+                <Shield size={18} className="tku-profile-notice-icon" />
+                <div className="tku-security-notice-content">
+                  Để rút lại sự đồng ý xử lý dữ liệu hoặc yêu cầu xóa vĩnh viễn tài khoản, vui lòng xem{' '}
+                  <Link to="/privacy" className="tku-security-policy-link">
+                    Chính sách bảo mật
+                  </Link>{' '}
+                  hoặc gửi yêu cầu qua{' '}
+                  <Link to="/support" className="tku-security-policy-link">
+                    Trung tâm Hỗ trợ
+                  </Link>
+                  .
+                </div>
+              </div>
             </section>
             </div>
 

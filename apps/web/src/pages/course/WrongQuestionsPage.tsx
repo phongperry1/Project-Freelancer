@@ -631,7 +631,7 @@ export const WrongQuestionsPage: React.FC = () => {
                     )}
 
                     {weaknessData.weakTopics.length > 0 && (
-                      <div className="tku-wq-weak-list">
+                        <div className="tku-wq-weak-list">
                         {weaknessData.weakTopics.slice(0, 3).map((w) => (
                           <div key={`${w.courseId}-${w.assessmentId}`} className="tku-wq-weak-item">
                             <div className="tku-wq-weak-item__info">
@@ -653,6 +653,11 @@ export const WrongQuestionsPage: React.FC = () => {
                         ))}
                       </div>
                     )}
+
+                    <p className="tku-wq-ai-disclaimer">
+                      Phân tích điểm yếu được xử lý tự động bởi AI dựa trên lịch sử bài làm của bạn, chỉ mang tính tham khảo học tập. Bạn có thể xem hoặc xuất bản sao dữ liệu tại{' '}
+                      <Link to="/profile/security">Bảo mật &amp; Quyền dữ liệu</Link>.
+                    </p>
                   </div>
                 ) : null}
             </section>
