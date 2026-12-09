@@ -1929,4 +1929,239 @@ export class AuthService {
       user: this.toUserResponse(updated),
     };
   }
+
+  /**
+   * Xuất bản sao dữ liệu cá nhân & học tập của người dùng đang đăng nhập
+   * (Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, NĐ 356/2025/NĐ-CP & Luật Dữ liệu).
+   */
+  async exportPersonalData(userId: string) {
+    const EXPORT_RECORD_LIMIT = 2000;
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      throw new NotFoundException('Không tìm thấy tài khoản người dùng.');
+    }
+
+    // Chia thành 2 đợt truy vấn song song nhỏ để tránh quá tải connection pool Postgres/Neon
+    const [
+      devices,
+      enrollments,
+      lessonProgresses,
+      lessonNotes,
+      lessonBookmarks,
+      flashcardProgresses,
+    ] = await Promise.all([
+      this.prisma.userDevice.findMany({
+        where: { userId },
+        orderBy: { lastLoginAt: 'desc' },
+        take: 100,
+        select: {
+          id: true,
+          deviceName: true,
+          ipAddress: true,
+          isTrusted: true,
+          lastLoginAt: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.courseEnrollment.findMany({
+        where: { studentId: userId },
+        orderBy: { enrolledAt: 'desc' },
+        take: EXPORT_RECORD_LIMIT,
+        select: {
+          courseId: true,
+          enrolledAt: true,
+          completedAt: true,
+          progressPercent: true,
+          teacherNote: true,
+          course: { select: { title: true, grade: true } },
+        },
+      }),
+      this.prisma.lessonProgress.findMany({
+        where: { studentId: userId },
+        orderBy: { updatedAt: 'desc' },
+        take: EXPORT_RECORD_LIMIT,
+        select: {
+          lessonId: true,
+          progressPercent: true,
+          lastPosition: true,
+          isCompleted: true,
+          completedAt: true,
+          updatedAt: true,
+          lesson: { select: { title: true } },
+        },
+      }),
+      this.prisma.lessonNote.findMany({
+        where: { studentId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: EXPORT_RECORD_LIMIT,
+        select: {
+          id: true,
+          lessonId: true,
+          videoTimestamp: true,
+          content: true,
+          createdAt: true,
+          updatedAt: true,
+          lesson: { select: { title: true } },
+        },
+      }),
+      this.prisma.lessonBookmark.findMany({
+        where: { studentId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: EXPORT_RECORD_LIMIT,
+        select: {
+          id: true,
+          lessonId: true,
+          createdAt: true,
+          lesson: { select: { title: true } },
+        },
+      }),
+      this.prisma.flashcardProgress.findMany({
+        where: { studentId: userId },
+        orderBy: { lastReviewedAt: 'desc' },
+        take: EXPORT_RECORD_LIMIT,
+        select: {
+          flashcardId: true,
+          isMastered: true,
+          reviewCount: true,
+          lastReviewedAt: true,
+        },
+      }),
+    ]);
+
+    const [
+      certificates,
+      assessmentSubmissions,
+      comments,
+      lessonFeedbacks,
+      courseReviews,
+      aiHistories,
+    ] = await Promise.all([
+      this.prisma.courseCertificate.findMany({
+        where: { studentId: userId },
+        orderBy: { issuedAt: 'desc' },
+        take: EXPORT_RECORD_LIMIT,
+        select: {
+          certificateCode: true,
+          courseId: true,
+          completedLessons: true,
+          totalLessons: true,
+          averageScore: true,
+          issuedAt: true,
+          course: { select: { title: true } },
+        },
+      }),
+      this.prisma.assessmentSubmission.findMany({
+        where: { studentId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: EXPORT_RECORD_LIMIT,
+        select: {
+          id: true,
+          assessmentId: true,
+          attemptNumber: true,
+          score: true,
+          feedback: true,
+          submittedAt: true,
+          createdAt: true,
+          assessment: { select: { title: true, type: true } },
+        },
+      }),
+      this.prisma.comment.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: EXPORT_RECORD_LIMIT,
+        select: {
+          id: true,
+          lessonId: true,
+          parentId: true,
+          content: true,
+          videoTimestamp: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.lessonFeedback.findMany({
+        where: { studentId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: EXPORT_RECORD_LIMIT,
+        select: {
+          id: true,
+          lessonId: true,
+          understanding: true,
+          rating: true,
+          comment: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.courseReview.findMany({
+        where: { studentId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: EXPORT_RECORD_LIMIT,
+        select: {
+          id: true,
+          courseId: true,
+          rating: true,
+          comment: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.aiHistory.findMany({
+        where: { studentId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: EXPORT_RECORD_LIMIT,
+        select: {
+          id: true,
+          lessonId: true,
+          sessionId: true,
+          question: true,
+          answer: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    return {
+      exportedAt: new Date().toISOString(),
+      schemaVersion: '1.0',
+      platform: 'TKU Chemistry Center (TKU E-Learning)',
+      maxRecordsPerCategory: EXPORT_RECORD_LIMIT,
+      dataSubject: this.toUserResponse(user),
+      devices,
+      enrollments,
+      learningRecords: {
+        lessonProgresses,
+        lessonNotes,
+        lessonBookmarks,
+        flashcardProgresses,
+      },
+      assessmentSubmissions,
+      certificates,
+      communityInteractions: {
+        comments,
+        lessonFeedbacks,
+        courseReviews,
+      },
+      aiInteractions: aiHistories,
+    };
+  }
+
+  /**
+   * Xóa toàn bộ lịch sử hội thoại Gia sư AI của người dùng theo quyền kiểm soát dữ liệu AI.
+   */
+  async clearAllAiHistory(
+    userId: string,
+  ): Promise<{ message: string; deletedCount: number }> {
+    const result = await this.prisma.aiHistory.deleteMany({
+      where: { studentId: userId },
+    });
+
+    return {
+      message:
+        result.count > 0
+          ? `Đã xóa toàn bộ ${result.count} lượt trao đổi với Gia sư AI khỏi tài khoản của bạn.`
+          : 'Tài khoản của bạn hiện không có dữ liệu hội thoại Gia sư AI nào để xóa.',
+      deletedCount: result.count,
+    };
+  }
 }
