@@ -24,6 +24,7 @@ export const RegisterForm: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
 
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [pendingEmail, setPendingEmail] = useState('');
@@ -101,6 +102,13 @@ export const RegisterForm: React.FC = () => {
 
     if (password !== confirmPassword) {
       toast.error('Mật khẩu và xác nhận mật khẩu không trùng khớp.');
+      return;
+    }
+
+    if (!acceptedPolicies) {
+      toast.error(
+        'Vui lòng đánh dấu đồng ý với Điều khoản sử dụng và Chính sách bảo mật trước khi đăng ký.',
+      );
       return;
     }
 
@@ -500,6 +508,26 @@ export const RegisterForm: React.FC = () => {
           </div>
         </div>
 
+        <label className="tku-auth-consent">
+          <input
+            type="checkbox"
+            checked={acceptedPolicies}
+            onChange={(e) => setAcceptedPolicies(e.target.checked)}
+            className="tku-auth-consent__checkbox"
+          />
+          <span>
+            Tôi đã đọc và đồng ý với{' '}
+            <Link to="/terms" target="_blank" rel="noopener noreferrer">
+              Điều khoản sử dụng
+            </Link>{' '}
+            và{' '}
+            <Link to="/privacy" target="_blank" rel="noopener noreferrer">
+              Chính sách bảo mật
+            </Link>{' '}
+            (bao gồm việc xử lý dữ liệu cá nhân phục vụ học tập).
+          </span>
+        </label>
+
         <button
           type="submit"
           disabled={isLoading}
@@ -528,9 +556,9 @@ export const RegisterForm: React.FC = () => {
         </p>
 
         <p className="tku-auth-legal">
-          Bằng việc đăng ký, bạn đồng ý với{' '}
-          <a href="#terms">Điều khoản sử dụng</a> và{' '}
-          <Link to="/privacy">Chính sách bảo mật</Link>.
+          Xem chi tiết{' '}
+          <Link to="/terms">Điều khoản sử dụng</Link> và{' '}
+          <Link to="/privacy">Chính sách bảo mật</Link> của TKU.
         </p>
       </div>
 

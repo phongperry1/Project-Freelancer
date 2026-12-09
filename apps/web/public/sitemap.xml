@@ -66,6 +66,11 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://tkuchemistry.vn/terms</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://tkuchemistry.vn/verify-certificate</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>

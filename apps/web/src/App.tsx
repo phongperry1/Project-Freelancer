@@ -14,6 +14,10 @@ import { RouteTransitionLoader } from './components/common/RouteTransitionLoader
 import { DocumentTitleUpdater } from './components/common/DocumentTitleUpdater';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 
+const PolicyConsentPopup = lazy(
+  () => import('./components/common/PolicyConsentPopup'),
+);
+
 import { SessionTerminatedPage } from './pages/auth/SessionTerminatedPage';
 import { LandingPage } from './pages/landing/LandingPage';
 
@@ -24,6 +28,7 @@ const RoadmapPage = lazy(() => import('./pages/roadmap/RoadmapPage'));
 const QAPage = lazy(() => import('./pages/qa/QAPage'));
 const SupportPage = lazy(() => import('./pages/support/SupportPage'));
 const PrivacyPolicyPage = lazy(() => import('./pages/privacy/PrivacyPolicyPage'));
+const TermsOfServicePage = lazy(() => import('./pages/terms/TermsOfServicePage'));
 const CategoryCoursesPage = lazy(() => import('./pages/course/CategoryCoursesPage'));
 const CourseDetailPage = lazy(() => import('./pages/course/CourseDetailPage'));
 const CourseLearningRoomPage = lazy(() => import('./pages/course/CourseLearningRoomPage'));
@@ -152,6 +157,15 @@ export const App: React.FC = () => {
                 />
                 <Route path="/privacy-policy" element={<Navigate to="/privacy" replace />} />
                 <Route path="/chinh-sach-bao-mat" element={<Navigate to="/privacy" replace />} />
+                <Route
+                  path="/terms"
+                  element={
+                    <StudentPublicRoute>
+                      <TermsOfServicePage />
+                    </StudentPublicRoute>
+                  }
+                />
+                <Route path="/dieu-khoan-su-dung" element={<Navigate to="/terms" replace />} />
                 <Route
                   path="/courses/category/:categoryKey"
                   element={
@@ -333,6 +347,9 @@ export const App: React.FC = () => {
               </Routes>
             </Suspense>
           </ErrorBoundary>
+          <Suspense fallback={null}>
+            <PolicyConsentPopup />
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </ToastProvider>

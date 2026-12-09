@@ -1,40 +1,30 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React from 'react';
 import {
-  ArrowRight,
   BookOpen,
   BookOpenCheck,
-  CheckCircle2,
-  ChevronRight,
-  Clock,
   Database,
   EyeOff,
   FileLock2,
-  Home,
   KeyRound,
   Lock,
   MailCheck,
   MessageCircleQuestion,
-  Phone,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   UserCheck,
   UserCog,
 } from 'lucide-react';
+import {
+  LegalDocumentLayout,
+  type LegalDocumentSection,
+  type LegalHeroStat,
+  type LegalHighlight,
+} from '../../components/common/LegalDocumentLayout';
 import { useAuth } from '../../context/useAuth';
-import { SITE_BRAND_NAME, SITE_CONTACT } from '../../data/seo.data';
-import '../course/coursesPage.css';
-import './privacyPage.css';
+import { SITE_BRAND_NAME } from '../../data/seo.data';
 
-interface HeroStat {
-  tone: 'blue' | 'amber' | 'emerald' | 'purple';
-  num: string;
-  lbl: string;
-  Icon: React.ComponentType<{ size?: number }>;
-}
-
-const HERO_STATS: HeroStat[] = [
+const HERO_STATS: readonly LegalHeroStat[] = [
   {
     tone: 'blue',
     num: 'HTTPS / TLS',
@@ -61,7 +51,7 @@ const HERO_STATS: HeroStat[] = [
   },
 ];
 
-const QUICK_HIGHLIGHTS = [
+const QUICK_HIGHLIGHTS: readonly LegalHighlight[] = [
   {
     id: 'hl-study',
     tone: 'blue',
@@ -83,18 +73,9 @@ const QUICK_HIGHLIGHTS = [
     desc: 'Chỉ gửi mã xác thực, cập nhật bài giảng và phản hồi học tập — không gửi thư rác thương mại.',
     Icon: MailCheck,
   },
-] as const;
+];
 
-interface PolicySection {
-  id: string;
-  step: string;
-  title: string;
-  summary: string;
-  Icon: React.ComponentType<{ size?: number }>;
-  points: string[];
-}
-
-const POLICY_SECTIONS: PolicySection[] = [
+const POLICY_SECTIONS: readonly LegalDocumentSection[] = [
   {
     id: 'thu-thap-thong-tin',
     step: 'Điều 01',
@@ -151,80 +132,57 @@ const POLICY_SECTIONS: PolicySection[] = [
     step: 'Điều 05',
     title: 'Lưu trữ, Cookie phiên & An toàn kỹ thuật',
     summary:
-      'Chúng tôi áp dụng các chuẩn bảo mật web phổ biến để giữ an toàn cho tài khoản, bài làm và dữ liệu trao đổi trên hệ thống.',
+      'Chúng tôi áp dụng các chuẩn bảo mật web phổ biến và tuân thủ Luật An ninh mạng, Nghị định 53/2022/NĐ-CP, Luật Giao dịch điện tử 2023 và Luật Dữ liệu (hiệu lực 01/07/2025).',
     Icon: Lock,
     points: [
-      'Mật khẩu tài khoản được băm (hash) một chiều trước khi lưu trữ; đội ngũ quản trị không thể xem được mật khẩu gốc của người dùng.',
+      'Mật khẩu tài khoản được băm một chiều bằng thuật toán Argon2 trước khi lưu trữ; đội ngũ quản trị không thể xem được mật khẩu gốc của người dùng.',
       'Toàn bộ trao đổi giữa trình duyệt và máy chủ được truyền qua giao thức mã hóa HTTPS/TLS nhằm ngăn chặn nghe lén dữ liệu.',
-      'Trình duyệt chỉ lưu dữ liệu phiên đăng nhập cần thiết để duy trì trạng thái học tập liên tục và nhớ giao diện bài học gần nhất.',
+      'Access Token phiên làm việc chỉ giữ trong bộ nhớ tạm (RAM) của trình duyệt; lưu trữ cục bộ chỉ ghi nhận định danh thiết bị phục vụ cảnh báo đăng nhập lạ và không sử dụng cookie quảng cáo bên thứ ba.',
     ],
   },
   {
     id: 'chia-se-du-lieu',
     step: 'Điều 06',
-    title: 'Cam kết không chia sẻ cho bên thứ ba',
+    title: 'Vai trò kiểm soát dữ liệu, Hạ tầng & Xử lý AI tự động',
     summary:
-      'TKU E-Learning tôn trọng tuyệt đối không gian học tập riêng tư của học sinh và phụ huynh.',
+      'TKU E-Learning phân định rõ vai trò Bên kiểm soát dữ liệu / Bên xử lý dữ liệu và tuyệt đối không bán, cho thuê hay trao đổi dữ liệu học viên cho bên thứ ba quảng cáo.',
     Icon: ShieldAlert,
     points: [
-      'Chúng tôi không bán, cho thuê hay trao đổi email và thông tin cá nhân của học viên cho đơn vị quảng cáo hoặc tiếp thị bên thứ ba.',
+      'Phân định vai trò dữ liệu: TKU Chemistry Center đóng vai trò Bên kiểm soát dữ liệu đối với tài khoản và hồ sơ học tập trên hệ thống; các nhà cung cấp hạ tầng kỹ thuật (lưu trữ đám mây, PostgreSQL, Google OAuth, Cloudinary, cổng email và mô hình AI) đóng vai trò Bên xử lý dữ liệu theo phạm vi tối thiểu được ủy quyền (không kèm mật khẩu hay thông tin thanh toán).',
       'Trong môi trường lớp học, giảng viên phụ trách chỉ xem được tiến độ và kết quả bài làm của học viên thuộc khóa học mình giảng dạy để hỗ trợ chuyên môn.',
-      'Chỉ tiết lộ thông tin khi có yêu cầu hợp pháp bằng văn bản từ cơ quan nhà nước có thẩm quyền theo quy định pháp luật hiện hành.',
+      'Minh bạch xử lý tự động bằng AI (Luật 71/2025/QH15 & NĐ 356/2025/NĐ-CP): Các tính năng Gia sư AI và Phân tích điểm yếu AI Coach chỉ xử lý câu hỏi bài học hoặc thống kê câu làm sai để tham khảo học tập, không dùng AI ra quyết định kỷ luật hay thay thế đánh giá chính thức của giảng viên; chỉ cung cấp dữ liệu khi có yêu cầu hợp pháp bằng văn bản từ cơ quan nhà nước có thẩm quyền.',
     ],
   },
   {
     id: 'quyen-cua-hoc-vien',
     step: 'Điều 07',
-    title: 'Quyền của học viên & Hỗ trợ bảo mật',
+    title: 'Quyền chủ thể dữ liệu (Luật 91/2025/QH15 & NĐ 356/2025/NĐ-CP)',
     summary:
-      'Bạn luôn có quyền chủ động kiểm tra, cập nhật hoặc yêu cầu hỗ trợ liên quan đến dữ liệu cá nhân và bảo mật tài khoản của mình.',
+      'Học viên và người giám hộ hợp pháp luôn toàn quyền kiểm soát, tải xuống bản sao hoặc xóa dữ liệu cá nhân của mình theo đúng Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 và Nghị định 356/2025/NĐ-CP.',
     Icon: UserCog,
     points: [
-      'Chủ động cập nhật thông tin cá nhân và ảnh đại diện tại trang Hồ sơ cá nhân bất kỳ lúc nào.',
-      'Thay đổi mật khẩu và kiểm tra bảo mật tài khoản nhanh chóng tại mục Bảo mật tài khoản.',
-      'Nếu phát hiện hoạt động đăng nhập lạ hoặc nghi ngờ lộ thông tin, vui lòng đổi mật khẩu ngay và liên hệ qua Trung tâm Hỗ trợ để được xử lý kịp thời.',
+      'Quyền truy cập, chỉnh sửa & tải bản sao dữ liệu: Tự cập nhật họ tên, số điện thoại, ngày sinh tại Hồ sơ cá nhân hoặc tải xuống bản sao toàn bộ dữ liệu cá nhân & học tập (.json) tại mục Bảo mật & Quyền dữ liệu bất kỳ lúc nào.',
+      'Quyền kiểm soát bảo mật & xóa dữ liệu AI: Đổi mật khẩu, thu hồi thiết bị đăng nhập từ xa và chủ động xóa từng phiên hoặc xóa toàn bộ lịch sử trò chuyện Gia sư AI ngay trên tài khoản.',
+      'Quyền rút lại sự đồng ý & yêu cầu xóa tài khoản: Gửi yêu cầu qua Trung tâm Hỗ trợ hoặc Hotline/Zalo; hệ thống sẽ xử lý ngừng xử lý hoặc xóa dữ liệu theo quy định, ngoại trừ dữ liệu bắt buộc lưu giữ để xác thực chứng chỉ hoàn thành hoặc nghĩa vụ chứng từ hợp pháp.',
+    ],
+  },
+  {
+    id: 'tre-vi-thanh-nien-va-thoi-han',
+    step: 'Điều 08',
+    title: 'Bảo vệ học sinh dưới 16 tuổi & Thời hạn lưu trữ dữ liệu',
+    summary:
+      'Do nền tảng phục vụ học sinh THPT (bao gồm học sinh từ 15–18 tuổi), chúng tôi đặc biệt chú trọng nguyên tắc bảo vệ dữ liệu người chưa thành niên.',
+    Icon: UserCheck,
+    points: [
+      'Việc thu thập và xử lý dữ liệu cá nhân chỉ thực hiện khi người dùng chủ động tick xác nhận đồng ý rõ ràng tại bước đăng ký tài khoản (không chọn sẵn mặc định).',
+      'Học sinh dưới 16 tuổi cần đăng ký và sử dụng nền tảng dưới sự đồng ý, hướng dẫn và giám sát của cha mẹ hoặc người giám hộ hợp pháp.',
+      'Dữ liệu tài khoản và lịch sử học tập được lưu trữ trong suốt thời gian tài khoản còn hoạt động để đảm bảo quyền lợi học tập, ôn lại câu sai và tra cứu chứng chỉ QR lâu dài, hoặc đến khi có yêu cầu xóa hợp lệ.',
     ],
   },
 ];
 
 export const PrivacyPolicyPage: React.FC = () => {
   const { isAuthenticated, user } = useAuth();
-  const [activeSectionId, setActiveSectionId] = useState<string>(POLICY_SECTIONS[0].id);
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, []);
-
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return undefined;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visibleEntry = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (visibleEntry?.target?.id) {
-          setActiveSectionId(visibleEntry.target.id);
-        }
-      },
-      { rootMargin: '-18% 0px -65% 0px', threshold: 0 },
-    );
-
-    POLICY_SECTIONS.forEach((sec) => {
-      const el = document.getElementById(sec.id);
-      if (el) observer.observe(el);
-    });
-
-    return () => observer.disconnect();
-  }, []);
-
-  const handleScrollToSection = (sectionId: string) => {
-    setActiveSectionId(sectionId);
-    const el = document.getElementById(sectionId);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
 
   const securityLink =
     isAuthenticated && user?.role === 'STUDENT' ? '/profile/security' : '/support';
@@ -234,244 +192,57 @@ export const PrivacyPolicyPage: React.FC = () => {
       : 'Xem hướng dẫn hỗ trợ bảo mật';
 
   return (
-    <div className="tku-app tku-courses-page-wrapper">
-      <main className="tku-courses-page-main">
-        {/* ================================================================
-            1. ACADEMIC HERO BANNER (ĐỒNG BỘ VỚI ABOUT / COURSES / SUPPORT)
-            ================================================================ */}
-        <section className="tku-courses-hub-hero">
-          <div className="tku-container">
-            <nav className="tku-hero-breadcrumbs" aria-label="Đường dẫn điều hướng">
-              <Link to="/" className="tku-hero-breadcrumb-link">
-                <Home size={14} />
-                <span>Trang chủ</span>
-              </Link>
-              <ChevronRight size={13} className="tku-hero-breadcrumb-sep" />
-              <span className="tku-hero-breadcrumb-current">Chính sách bảo mật</span>
-            </nav>
-
-            <div className="tku-courses-hub-hero__grid">
-              <div className="tku-courses-hub-hero__main">
-                <div className="tku-courses-hub-hero__tag-wrap">
-                  <span className="tku-courses-hub-hero__tag">
-                    <ShieldCheck size={14} />
-                    <span>CHÍNH SÁCH BẢO MẬT & QUYỀN RIÊNG TƯ</span>
-                  </span>
-                  <span className="tku-courses-hub-hero__subtag">
-                    Minh bạch • An toàn • Tin cậy
-                  </span>
-                </div>
-
-                <h1 className="tku-courses-hub-hero__title">
-                  Chính sách Bảo mật Thông tin Học viên TKU
-                </h1>
-
-                <p className="tku-courses-hub-hero__desc">
-                  Chúng tôi cam kết bảo vệ dữ liệu cá nhân, lịch sử học tập và quyền riêng tư của mỗi học viên và giảng viên khi học tập trực tuyến trên nền tảng TKU Chemistry Center.
-                </p>
-              </div>
-
-              <div className="tku-courses-hub-stats-grid">
-                {HERO_STATS.map((stat) => (
-                  <div key={stat.lbl} className="tku-hub-glass-card">
-                    <div className={`tku-hub-glass-card__icon tku-hub-glass-card__icon--${stat.tone}`}>
-                      <stat.Icon size={20} />
-                    </div>
-                    <div className="tku-hub-glass-card__content">
-                      <span className="tku-hub-glass-card__num">{stat.num}</span>
-                      <span className="tku-hub-glass-card__lbl">{stat.lbl}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <div className="tku-container tku-courses-hub-container">
-          {/* ==============================================================
-              2. TÓM TẮT NHANH 3 NGUYÊN TẮC BẢO MẬT
-              ============================================================== */}
-          <section
-            className="tku-privacy-highlights"
-            aria-label="Tóm tắt nguyên tắc bảo mật"
-          >
-            {QUICK_HIGHLIGHTS.map((item) => (
-              <div key={item.id} className="tku-privacy-highlight-card">
-                <div
-                  className={`tku-privacy-highlight-icon tku-privacy-highlight-icon--${item.tone}`}
-                >
-                  <item.Icon size={20} />
-                </div>
-                <div>
-                  <h2 className="tku-privacy-highlight-title">{item.title}</h2>
-                  <p className="tku-privacy-highlight-desc">{item.desc}</p>
-                </div>
-              </div>
-            ))}
-          </section>
-
-          {/* ==============================================================
-              3. MỤC LỤC BÁM DÍNH + NỘI DUNG CHI TIẾT 7 ĐIỀU KHOẢN
-              ============================================================== */}
-          <section className="tku-privacy-layout" aria-label="Nội dung chính sách bảo mật">
-            <aside className="tku-privacy-sidebar">
-              <div className="tku-privacy-toc-card">
-                <div className="tku-privacy-toc-header">
-                  <h2 className="tku-privacy-toc-title">Mục lục chính sách</h2>
-                  <span className="tku-privacy-toc-badge">7 mục</span>
-                </div>
-
-                <nav className="tku-privacy-toc-list" aria-label="Điều hướng mục lục bảo mật">
-                  {POLICY_SECTIONS.map((sec, idx) => (
-                    <button
-                      key={sec.id}
-                      type="button"
-                      onClick={() => handleScrollToSection(sec.id)}
-                      className={`tku-privacy-toc-link ${activeSectionId === sec.id ? 'is-active' : ''}`}
-                    >
-                      <span className="tku-privacy-toc-num">
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-                      <span>{sec.title}</span>
-                    </button>
-                  ))}
-                </nav>
-              </div>
-
-              <div className="tku-privacy-side-note">
-                <h3 className="tku-privacy-side-note__title">
-                  <ShieldCheck size={16} />
-                  <span>Kiểm tra an toàn tài khoản</span>
-                </h3>
-                <p className="tku-privacy-side-note__desc">
-                  Bạn có thể đổi mật khẩu hoặc xem hướng dẫn bảo vệ tài khoản trước đăng nhập lạ bất kỳ lúc nào.
-                </p>
-                <Link to={securityLink} className="tku-privacy-side-note__link">
-                  <span>{securityLinkLabel}</span>
-                  <ArrowRight size={14} />
-                </Link>
-              </div>
-            </aside>
-
-            <div className="tku-privacy-content">
-              <div className="tku-privacy-meta-bar">
-                <span>
-                  Áp dụng cho: <strong>Học viên, Phụ huynh & Giảng viên TKU E-Learning</strong>
-                </span>
-                <span>
-                  Cập nhật gần nhất: <strong>2026</strong>
-                </span>
-              </div>
-
-              {POLICY_SECTIONS.map((sec) => (
-                <article
-                  key={sec.id}
-                  id={sec.id}
-                  className="tku-privacy-section-card"
-                >
-                  <div className="tku-privacy-section-head">
-                    <div className="tku-privacy-section-icon" aria-hidden="true">
-                      <sec.Icon size={21} />
-                    </div>
-                    <div>
-                      <span className="tku-privacy-section-step">{sec.step}</span>
-                      <h2 className="tku-privacy-section-title">{sec.title}</h2>
-                    </div>
-                  </div>
-
-                  <p className="tku-privacy-section-summary">{sec.summary}</p>
-
-                  <ul className="tku-privacy-points">
-                    {sec.points.map((point) => (
-                      <li key={point} className="tku-privacy-point">
-                        <CheckCircle2 size={17} />
-                        <span>{point}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </article>
-              ))}
-            </div>
-          </section>
-
-          {/* ==============================================================
-              4. CTA BANNER ĐỒNG BỘ CUỐI TRANG
-              ============================================================== */}
-          <section className="tku-privacy-cta" aria-label="Hỗ trợ và bắt đầu học tập">
-            <div className="tku-privacy-cta__content">
-              <span className="tku-privacy-cta__tag">
-                <ShieldCheck size={14} />
-                <span>An tâm học tập cùng TKU</span>
-              </span>
-              <h2 className="tku-privacy-cta__title">
-                Có câu hỏi về quyền riêng tư hoặc bảo mật tài khoản?
-              </h2>
-              <p className="tku-privacy-cta__desc">
-                Đội ngũ {SITE_BRAND_NAME} luôn sẵn sàng hỗ trợ giải đáp mọi thắc mắc về tài khoản, xác thực OTP, kích hoạt khóa học và bảo vệ dữ liệu học tập của bạn.
-              </p>
-              <ul className="tku-privacy-cta__list">
-                <li>
-                  <CheckCircle2 size={16} aria-hidden="true" />
-                  <span>Mã hóa kết nối HTTPS / TLS và bảo vệ thiết bị mới qua mã OTP email.</span>
-                </li>
-                <li>
-                  <CheckCircle2 size={16} aria-hidden="true" />
-                  <span>Không quảng cáo, không bán hay chia sẻ dữ liệu học viên cho bên thứ ba.</span>
-                </li>
-                <li>
-                  <CheckCircle2 size={16} aria-hidden="true" />
-                  <span>Học viên toàn quyền kiểm tra hồ sơ, đổi mật khẩu và quản lý bảo mật.</span>
-                </li>
-              </ul>
-            </div>
-
-            <div className="tku-privacy-cta__action-box">
-              <div className="tku-privacy-cta__action-head">
-                <span className="tku-privacy-cta__action-icon" aria-hidden="true">
-                  <Lock size={19} />
-                </span>
-                <div>
-                  <span className="tku-privacy-cta__action-eyebrow">Hỗ trợ tài khoản & Học vụ</span>
-                  <h3>Cần hỗ trợ nhanh về bảo mật?</h3>
-                </div>
-              </div>
-
-              <p className="tku-privacy-cta__action-desc">
-                Xem hướng dẫn sử dụng chi tiết tại Trung tâm Hỗ trợ hoặc liên hệ trực tiếp bộ phận chăm sóc học viên để được xử lý kịp thời.
-              </p>
-
-              <div className="tku-privacy-cta__contact">
-                <a href={SITE_CONTACT.phoneHref} className="tku-privacy-cta__phone">
-                  <Phone size={14} />
-                  <span>
-                    Hotline / Zalo: <strong>{SITE_CONTACT.phoneDisplay}</strong>
-                  </span>
-                </a>
-                <span className="tku-privacy-cta__hours">
-                  <Clock size={14} />
-                  <span>
-                    {SITE_CONTACT.supportHours} • {SITE_CONTACT.city}
-                  </span>
-                </span>
-              </div>
-
-              <div className="tku-privacy-cta__actions">
-                <Link to="/support" className="tku-privacy-cta__btn-primary">
-                  <MessageCircleQuestion size={16} />
-                  <span>Đến Trung tâm Hỗ trợ</span>
-                  <ArrowRight size={15} />
-                </Link>
-                <Link to="/courses" className="tku-privacy-cta__btn-secondary">
-                  <BookOpen size={15} />
-                  <span>Khám phá Khóa học</span>
-                </Link>
-              </div>
-            </div>
-          </section>
-        </div>
-      </main>
-    </div>
+    <LegalDocumentLayout
+      breadcrumbLabel="Chính sách bảo mật"
+      heroTag="CHÍNH SÁCH BẢO MẬT & QUYỀN RIÊNG TƯ"
+      heroTagIcon={<ShieldCheck size={14} />}
+      heroSubtag="Minh bạch • An toàn • Tin cậy"
+      heroTitle="Chính sách Bảo mật Thông tin Học viên TKU"
+      heroDescription="Chúng tôi cam kết bảo vệ dữ liệu cá nhân, lịch sử học tập và quyền riêng tư của mỗi học viên và giảng viên khi học tập trực tuyến trên nền tảng TKU Chemistry Center."
+      heroStats={HERO_STATS}
+      highlightsAriaLabel="Tóm tắt nguyên tắc bảo mật"
+      highlights={QUICK_HIGHLIGHTS}
+      layoutAriaLabel="Nội dung chính sách bảo mật"
+      tocTitle="Mục lục chính sách"
+      tocAriaLabel="Điều hướng mục lục bảo mật"
+      sections={POLICY_SECTIONS}
+      sideNote={{
+        title: 'Kiểm tra an toàn tài khoản',
+        description:
+          'Bạn có thể đổi mật khẩu, tải bản sao dữ liệu cá nhân hoặc xem hướng dẫn bảo vệ tài khoản trước đăng nhập lạ bất kỳ lúc nào.',
+        linkTo: securityLink,
+        linkLabel: securityLinkLabel,
+        icon: <ShieldCheck size={16} />,
+      }}
+      metaAppliesTo="Học viên, Phụ huynh & Giảng viên TKU E-Learning"
+      metaDateLabel="Cập nhật gần nhất"
+      metaDateValue="2026"
+      cta={{
+        ariaLabel: 'Hỗ trợ và bắt đầu học tập',
+        tagLabel: 'An tâm học tập cùng TKU',
+        tagIcon: <ShieldCheck size={14} />,
+        title: 'Có câu hỏi về quyền riêng tư hoặc bảo mật tài khoản?',
+        description: `Đội ngũ ${SITE_BRAND_NAME} luôn sẵn sàng hỗ trợ giải đáp mọi thắc mắc về tài khoản, xác thực OTP, kích hoạt khóa học và bảo vệ dữ liệu học tập của bạn.`,
+        bullets: [
+          'Mã hóa kết nối HTTPS / TLS và bảo vệ thiết bị mới qua mã OTP email.',
+          'Không quảng cáo, không bán hay chia sẻ dữ liệu học viên cho bên thứ ba.',
+          'Học viên toàn quyền kiểm tra hồ sơ, xuất bản sao dữ liệu và quản lý bảo mật.',
+        ],
+        actionBox: {
+          icon: <Lock size={19} />,
+          eyebrow: 'Hỗ trợ tài khoản & Học vụ',
+          title: 'Cần hỗ trợ nhanh về bảo mật?',
+          description:
+            'Xem hướng dẫn sử dụng chi tiết tại Trung tâm Hỗ trợ hoặc liên hệ trực tiếp bộ phận chăm sóc học viên để được xử lý kịp thời.',
+          primaryTo: '/support',
+          primaryLabel: 'Đến Trung tâm Hỗ trợ',
+          primaryIcon: <MessageCircleQuestion size={16} />,
+          secondaryTo: '/courses',
+          secondaryLabel: 'Khám phá Khóa học',
+          secondaryIcon: <BookOpen size={15} />,
+        },
+      }}
+    />
   );
 };
 

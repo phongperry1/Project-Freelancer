@@ -22,6 +22,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 import {
   ApiBadRequestResponse,
@@ -565,5 +566,29 @@ export class AuthController {
     @CurrentUser('id') userId: string,
   ): Promise<{ avatarUrl: string; user: UserResponse }> {
     return this.authService.uploadAvatar(userId, file);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Get('export-my-data')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Xuất bản sao toàn bộ dữ liệu cá nhân & học tập của người dùng (JSON)',
+  })
+  async exportMyData(@CurrentUser('id') userId: string) {
+    return this.authService.exportPersonalData(userId);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Delete('ai-history')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Xóa toàn bộ lịch sử trò chuyện Gia sư AI của tài khoản hiện tại',
+  })
+  async clearMyAiHistory(
+    @CurrentUser('id') userId: string,
+  ): Promise<{ message: string; deletedCount: number }> {
+    return this.authService.clearAllAiHistory(userId);
   }
 }

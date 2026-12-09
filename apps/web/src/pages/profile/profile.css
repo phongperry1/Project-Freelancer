@@ -1292,3 +1292,94 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* ==========================================================================
+   7. PERSONAL DATA & AI PRIVACY CONTROLS
+   ========================================================================== */
+.tku-privacy-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tku-privacy-control-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.tku-privacy-control-card--danger {
+  background: #fffafb;
+  border-color: #fecdd3;
+}
+
+.tku-privacy-control-card__title {
+  margin: 0 0 6px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tku-privacy-control-card__desc {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.tku-btn-data-export,
+.tku-btn-data-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: fit-content;
+  padding: 9px 15px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tku-btn-data-export {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.tku-btn-data-export:hover:not(:disabled) {
+  background: #dbeafe;
+}
+
+.tku-btn-data-delete {
+  border: 1px solid #fecaca;
+  background: #fff5f5;
+  color: #dc2626;
+}
+
+.tku-btn-data-delete:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+.tku-btn-data-export:disabled,
+.tku-btn-data-delete:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .tku-privacy-controls-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tku-profile-notice-box--compact {
+  margin-top: 16px;
+  margin-bottom: 0;
+}
