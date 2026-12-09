@@ -21,6 +21,7 @@ import type {
   SetInitialPasswordPayload,
 } from '../types/auth.types';
 import { getOrCreateDeviceId, getDeviceName } from '../utils/device';
+import { isLegalConsentStorageKey } from '../utils/policyConsent';
 import { API_BASE_URL } from '../config/env';
 
 const SESSION_FLAG_KEY = 'tku_has_session';
@@ -58,7 +59,12 @@ const wipeLocalAuthState = (): void => {
     const keysToRemove = new Set<string>(LEGACY_STORAGE_KEYS);
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && key.startsWith('tku_') && key !== DEVICE_ID_STORAGE_KEY) {
+      if (
+        key &&
+        key.startsWith('tku_') &&
+        key !== DEVICE_ID_STORAGE_KEY &&
+        !isLegalConsentStorageKey(key)
+      ) {
         keysToRemove.add(key);
       }
     }
@@ -634,6 +640,22 @@ export const authService = {
       memoryUser = data.user;
     }
     return data;
+  },
+
+  async exportMyData(): Promise<Record<string, unknown>> {
+    return requestAuthJson<Record<string, unknown>>(
+      '/auth/export-my-data',
+      { method: 'GET' },
+      'Không thể tải bản sao dữ liệu cá nhân. Vui lòng thử lại sau.',
+    );
+  },
+
+  async clearMyAiHistory(): Promise<{ message: string; deletedCount: number }> {
+    return requestAuthJson<{ message: string; deletedCount: number }>(
+      '/auth/ai-history',
+      { method: 'DELETE' },
+      'Không thể xóa lịch sử Gia sư AI. Vui lòng thử lại sau.',
+    );
   },
 
   getStoredToken(): string | null {

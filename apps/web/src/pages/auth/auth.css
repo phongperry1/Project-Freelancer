@@ -585,6 +585,37 @@
 .tku-auth-legal a:hover {
   text-decoration: underline;
 }
+
+.tku-auth-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.5;
+  cursor: pointer;
+  margin: 2px 0 4px;
+  user-select: none;
+}
+
+.tku-auth-consent__checkbox {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.tku-auth-consent a {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tku-auth-consent a:hover {
+  text-decoration: underline;
+}
 .tku-otp-header {
   margin-bottom: 20px;
 }

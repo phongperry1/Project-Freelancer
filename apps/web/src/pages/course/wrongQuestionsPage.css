@@ -693,3 +693,17 @@
 .tku-wq-spinner {
   animation: tkuWqSpin 0.85s linear infinite;
 }
+
+.tku-wq-ai-disclaimer {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.tku-wq-ai-disclaimer a {
+  color: #4f46e5;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
